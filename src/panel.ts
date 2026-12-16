@@ -10,6 +10,8 @@ const ROW_H = 26
 const LANE_W = 14
 const PALETTE = ['#4f8ff7', '#ef6f6c', '#3fb27f', '#f0a33a', '#a074ec', '#2fb8c4', '#e26aa6', '#8fb339', '#d98a4e', '#6d7fe0']
 const laneColor = (i: number) => PALETTE[i % PALETTE.length]
+/** Accent for work in progress (the uncommitted row). */
+const WIP = '#f0a33a'
 
 interface DisplayCommit extends LogCommit {
 	uncommitted?: boolean
@@ -153,7 +155,7 @@ function buildRows(): void {
 	const commits: DisplayCommit[] = [...data.commits]
 	const showsHead = !state.branch || state.branch === data.head.branch
 	if (data.uncommitted > 0 && showsHead && data.head.hash) {
-		commits.unshift({ hash: UNCOMMITTED, parents: [data.head.hash], author: '', email: '', date: Date.now() / 1000, committed: Date.now() / 1000, subject: `Uncommitted changes (${data.uncommitted})`, uncommitted: true })
+		commits.unshift({ hash: UNCOMMITTED, parents: [data.head.hash], author: '', email: '', date: Date.now() / 1000, committed: Date.now() / 1000, subject: `${data.uncommitted} changed file${data.uncommitted === 1 ? '' : 's'}`, uncommitted: true })
 	}
 	const layout = layoutGraph(commits)
 	state.commits = commits
@@ -184,7 +186,7 @@ function refsByCommit(refs: RefInfo): Map<string, { kind: 'head' | 'remote' | 't
 	return map
 }
 
-function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean): SVGElement {
+function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = false): SVGElement {
 	const width = state.width * LANE_W + 8
 	const x = (col: number) => 4 + col * LANE_W + LANE_W / 2
 	const y = { top: 0, mid: ROW_H / 2, bottom: ROW_H }
@@ -194,21 +196,22 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean): SVGElement 
 		const d = x1 === x2
 			? `M${x1} ${y1}L${x2} ${y2}`
 			: `M${x1} ${y1}C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`
-		svg.append(s('path', { d, stroke: laneColor(seg.color), 'stroke-width': 2, fill: 'none', 'stroke-dasharray': commit.uncommitted && seg.fromY === 'mid' ? '3 2' : undefined }))
+		const wip = (commit.uncommitted && seg.fromY === 'mid') || (belowWip && seg.fromY === 'top' && seg.fromCol === row.col && seg.toCol === row.col)
+		svg.append(s('path', { d, stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': 2, fill: 'none', 'stroke-dasharray': wip ? '3 2.5' : undefined }))
 	}
 	const color = laneColor(row.color)
-	if (commit.uncommitted) svg.append(s('circle', { cx: x(row.col), cy: y.mid, r: 4, fill: 'var(--orca-background)', stroke: 'var(--orca-muted-foreground)', 'stroke-width': 2, 'stroke-dasharray': '2 2' }))
+	if (commit.uncommitted) svg.append(s('circle', { cx: x(row.col), cy: y.mid, r: 4.5, fill: 'var(--orca-background)', stroke: WIP, 'stroke-width': 2.5 }))
 	else if (isHead) svg.append(s('circle', { cx: x(row.col), cy: y.mid, r: 4.5, fill: 'var(--orca-background)', stroke: color, 'stroke-width': 2.5 }))
 	else svg.append(s('circle', { cx: x(row.col), cy: y.mid, r: commit.parents.length > 1 ? 3 : 4, fill: color }))
 	return svg
 }
 
-function groupHeader(label: string, passing: Row['segments'], width = state.width * LANE_W + 8): HTMLElement {
+function groupHeader(label: string, passing: Row['segments'], width = state.width * LANE_W + 8, wip = false): HTMLElement {
 	// Lanes that continue past the header are drawn straight through it.
 	const svg = s('svg', { width, height: 22, class: 'gl-graph' })
 	for (const seg of passing) {
 		const x = 4 + seg.toCol * LANE_W + LANE_W / 2
-		svg.append(s('path', { d: `M${x} 0L${x} 22`, stroke: laneColor(seg.color), 'stroke-width': 2, fill: 'none' }))
+		svg.append(s('path', { d: `M${x} 0L${x} 22`, stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': 2, fill: 'none', 'stroke-dasharray': wip ? '3 2.5' : undefined }))
 	}
 	return h('div', { class: 'gl-group', role: 'heading', 'aria-level': 3 }, h('div', { class: 'gl-cell-graph' }, svg as unknown as Node), h('span', {}, label))
 }
@@ -219,6 +222,9 @@ function messageCell(commit: DisplayCommit, pills: HTMLElement[]): HTMLElement {
 		return h('div', { class: 'gl-cell-msg', title: commit.subject }, ...pills,
 			h('span', { class: 'gl-badge' }, merge.badge),
 			h('span', { class: 'gl-subject' }, merge.branch))
+	}
+	if (commit.uncommitted) {
+		return h('div', { class: 'gl-cell-msg' }, h('span', { class: 'gl-badge gl-badge-wip' }, 'Uncommitted'), h('span', { class: 'gl-subject' }, commit.subject))
 	}
 	return h('div', { class: 'gl-cell-msg' }, ...pills, h('span', { class: 'gl-subject', title: commit.subject }, commit.subject))
 }
@@ -259,11 +265,11 @@ function renderList(): void {
 			const g = dateGroup(commit.committed, now)
 			if (g !== group) {
 				const passing = i > 0 ? state.rows[i - 1].segments.filter((seg) => seg.toY === 'bottom') : []
-				rows.push(groupHeader(g, passing))
+				rows.push(groupHeader(g, passing, undefined, i > 0 && !!state.commits[i - 1].uncommitted))
 				group = g
 			}
 		}
-		rows.push(commitRow(commit, graphSvg(row, commit, commit.hash === data.head.hash) as unknown as Node, row.color))
+		rows.push(commitRow(commit, graphSvg(row, commit, commit.hash === data.head.hash, i > 0 && !!state.commits[i - 1].uncommitted) as unknown as Node, row.color))
 	})
 	if (data.more) {
 		const btn = h('button', { class: 'gl-btn gl-more' }, `Load ${PAGE} more`)

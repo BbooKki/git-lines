@@ -37,7 +37,9 @@ button { font: inherit; color: inherit; }
 .gl-cell-msg { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
 .gl-subject { overflow: hidden; text-overflow: ellipsis; }
 .gl-row-merge .gl-subject { color: var(--orca-muted-foreground); }
-.gl-row-uncommitted .gl-subject { font-style: italic; color: var(--orca-muted-foreground); }
+.gl-row-uncommitted { background: color-mix(in srgb, #f0a33a 9%, transparent); box-shadow: inset 3px 0 0 #f0a33a; }
+.gl-row-uncommitted .gl-subject { font-weight: 600; color: var(--orca-foreground); }
+.gl-badge-wip { color: #1c1d26; background: #f0a33a; }
 .gl-cell-author, .gl-cell-date, .gl-cell-hash { overflow: hidden; text-overflow: ellipsis; color: var(--orca-muted-foreground); padding-left: 8px; }
 .gl-cell-hash { font-family: var(--orca-font-mono); font-size: 11.5px; }
 
@@ -45,7 +47,8 @@ button { font: inherit; color: inherit; }
 	padding: 0 7px; height: 18px; line-height: 1; border-radius: 9px; font-size: 11px; border: 1px solid var(--lane); cursor: default; }
 .gl-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 1px; }
 .gl-pill-head { background: color-mix(in srgb, var(--lane) 22%, transparent); }
-.gl-pill-current { background: var(--lane); color: #fff; font-weight: 600; }
+.gl-pill-current { background: color-mix(in srgb, var(--lane) 30%, transparent); border: 1.5px solid var(--lane); color: var(--orca-foreground); font-weight: 700; gap: 5px; }
+.gl-pill-current::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--lane); }
 .gl-pill-remote { border-style: dashed; color: var(--orca-muted-foreground); }
 .gl-pill-tag { border-color: var(--orca-border); color: var(--orca-muted-foreground); border-radius: 3px; }
 
