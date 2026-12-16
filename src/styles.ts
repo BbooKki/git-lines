@@ -72,10 +72,18 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 55%, #00
 
 /* ---- list ---- */
 .gl-list { flex: 1; overflow: auto; outline: none; }
-.gl-group { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; height: 24px; background: var(--orca-background);
-	font-size: 10.5px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--orca-muted-foreground); user-select: none;
-	box-shadow: 0 1px 0 color-mix(in srgb, var(--orca-border) 60%, transparent); }
-.gl-group .gl-cell-graph { height: 24px; }
+.gl-colhead { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: auto minmax(0, 1fr) 110px 74px 62px; align-items: center;
+	height: 26px; padding-right: 8px; background: color-mix(in srgb, var(--orca-card) 60%, var(--orca-background));
+	border-bottom: 1px solid var(--orca-border); font-size: 11.5px; font-weight: 600; color: var(--orca-muted-foreground); user-select: none; white-space: nowrap; }
+.gl-colhead > div { height: 100%; display: flex; align-items: center; overflow: hidden; }
+.gl-colhead > .gl-cell-graph { justify-content: center; border-right: 1px solid color-mix(in srgb, var(--orca-border) 70%, transparent); }
+.gl-colhead > .gl-cell-msg { padding-left: 8px; }
+.gl-group { position: sticky; top: 26px; z-index: 2; display: flex; align-items: stretch; height: 24px; background: var(--orca-background);
+	font-size: 10.5px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--orca-muted-foreground); user-select: none; }
+.gl-group-graph { position: relative; flex: none; height: auto; }
+.gl-group-graph svg { position: absolute; inset: 0; height: 100%; }
+/* The divider runs under the label only, never across the lanes. */
+.gl-group-label { flex: 1; display: flex; align-items: center; box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--orca-border) 60%, transparent); }
 .gl-badge { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 650; line-height: 1;
 	color: var(--fg-strong); background: color-mix(in srgb, var(--orca-primary) 20%, transparent); }
 .gl-row { --row-bg: var(--orca-background); display: grid; grid-template-columns: auto minmax(0, 1fr) 110px 74px 62px; align-items: center;
@@ -217,6 +225,6 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 55%, #00
 /* Medium width: toolbar buttons become icon-only (their tooltips keep the names). */
 @container (max-width: 880px) { .gl-collapsible > span { display: none; } .gl-collapsible.gl-btn-md { padding: 0 8px; } }
 /* Narrow sidebar: drop author, then hash. */
-@container (max-width: 640px) { .gl-row { grid-template-columns: auto minmax(0, 1fr) 70px 62px; } .gl-cell-author { display: none; } }
-@container (max-width: 460px) { .gl-row { grid-template-columns: auto minmax(0, 1fr) 64px; } .gl-cell-hash { display: none; } .gl-pill { max-width: 38%; } }
+@container (max-width: 640px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 70px 62px; } .gl-cell-author { display: none !important; } }
+@container (max-width: 460px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 64px; } .gl-cell-hash { display: none !important; } .gl-pill { max-width: 38%; } }
 `

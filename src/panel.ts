@@ -281,12 +281,15 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 
 function groupHeader(label: string, passing: Row['segments'], width = state.width * LANE_W + 8, wip = false): HTMLElement {
 	// Lanes that continue past the header are drawn straight through it.
-	const svg = s('svg', { width, height: 22, class: 'gl-graph' })
+	// Full-height lines (y2 = 100%), so they meet the rows above and below with no gap at any zoom level.
+	const svg = s('svg', { width, height: '100%', class: 'gl-graph', preserveAspectRatio: 'none' })
 	for (const seg of passing) {
 		const x = 4 + seg.toCol * LANE_W + LANE_W / 2
-		svg.append(s('path', { d: `M${x} 0L${x} 22`, stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': LINE_W, fill: 'none', 'stroke-dasharray': wip ? '3 2.5' : seg.color === SIDE ? '2 3' : undefined }))
+		svg.append(s('line', { x1: x, x2: x, y1: 0, y2: '100%', stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': LINE_W, 'stroke-dasharray': wip ? '3 2.5' : seg.color === SIDE ? '2 3' : undefined }))
 	}
-	return h('div', { class: 'gl-group', role: 'heading', 'aria-level': 3 }, h('div', { class: 'gl-cell-graph' }, svg as unknown as Node), h('span', {}, label))
+	return h('div', { class: 'gl-group', role: 'heading', 'aria-level': 3 },
+		h('div', { class: 'gl-cell-graph gl-group-graph', style: `width:${width}px` }, svg as unknown as Node),
+		h('span', { class: 'gl-group-label' }, label))
 }
 
 function messageCell(commit: DisplayCommit, pills: HTMLElement[]): HTMLElement {
@@ -329,11 +332,21 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 	)
 }
 
+/** Column titles, in the same grid as the rows so each title sits over its column. */
+function columnHeader(graphWidth: number): HTMLElement {
+	return h('div', { class: 'gl-colhead', role: 'row' },
+		h('div', { class: 'gl-cell-graph', style: `width:${graphWidth}px`, role: 'columnheader' }, 'Graph'),
+		h('div', { class: 'gl-cell-msg', role: 'columnheader' }, 'Description'),
+		h('div', { class: 'gl-cell-author', role: 'columnheader' }, 'Author'),
+		h('div', { class: 'gl-cell-date', role: 'columnheader' }, 'Date'),
+		h('div', { class: 'gl-cell-hash', role: 'columnheader' }, 'Commit'))
+}
+
 function renderList(): void {
 	if (state.results) { renderResults(); return }
 	const data = state.data as LoadOutput
 	const now = Date.now()
-	const rows: HTMLElement[] = []
+	const rows: HTMLElement[] = [columnHeader(state.width * LANE_W + 8)]
 	let group = ''
 	state.commits.forEach((commit, i) => {
 		const row = state.rows[i]
@@ -350,7 +363,7 @@ function renderList(): void {
 	if (data.more) {
 		rows.push(h('div', { class: 'gl-more-row' }, btn(`Load ${PAGE} more`, { size: 'sm', onClick: () => void reload(true) })))
 	}
-	if (rows.length === 0) rows.push(h('div', { class: 'gl-empty' }, 'No commits yet.'))
+	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, 'No commits yet.'))
 	list.replaceChildren(...rows)
 	const n = data.commits.length
 	const sync = data.head.upstream ? ` · ${data.head.ahead || data.head.behind ? `↑${data.head.ahead} ↓${data.head.behind}` : 'in sync with'} ${data.head.upstream}` : data.head.branch ? ' · not pushed yet' : ''
@@ -362,7 +375,7 @@ function renderList(): void {
 function renderResults(): void {
 	const results = state.results as LogCommit[]
 	const now = Date.now()
-	const rows: HTMLElement[] = []
+	const rows: HTMLElement[] = [columnHeader(LANE_W + 8)]
 	let group = ''
 	for (const commit of results) {
 		const g = dateGroup(commit.committed, now)
@@ -371,7 +384,7 @@ function renderResults(): void {
 		svg.append(s('circle', { cx: 4 + LANE_W / 2, cy: ROW_H / 2, r: commit.parents.length > 1 ? 3 : 4, fill: 'var(--orca-muted-foreground)' }))
 		rows.push(commitRow(commit, svg as unknown as Node, 0))
 	}
-	if (rows.length === 0) rows.push(h('div', { class: 'gl-empty' }, `No commits match "${state.query}".`))
+	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, `No commits match "${state.query}".`))
 	list.replaceChildren(...rows)
 	status.textContent = `${results.length}${state.resultsTruncated ? '+' : ''} result${results.length === 1 && !state.resultsTruncated ? '' : 's'} for "${state.query}" · Esc to clear`
 }
