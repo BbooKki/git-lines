@@ -50,8 +50,11 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 55%, #00
 .gl-btn-danger-solid:hover { background: color-mix(in srgb, var(--danger) 88%, #000); }
 .gl-busy .gl-ico { animation: gl-spin 1s linear infinite; }
 @keyframes gl-spin { to { transform: rotate(360deg); } }
-.gl-btn-cluster { display: inline-flex; gap: 4px; }
-.gl-btn-cluster-end { margin-left: auto; }
+.gl-btn-cluster { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+/* Groups line up from the left in reading order and are separated by extra space (not a divider, which
+   would start a wrapped line; not right-pushing, which looked random once the row wrapped).
+   Red styling alone marks the destructive group. */
+
 
 /* ---- toolbar ---- */
 .gl-toolbar { display: flex; align-items: center; gap: 6px; padding: 7px 8px; flex-wrap: wrap; border-bottom: 1px solid var(--orca-border); }
@@ -131,7 +134,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 55%, #00
 .gl-x-title { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; color: var(--fg-strong); }
 .gl-x-meta { color: var(--orca-muted-foreground); font-size: 12px; }
 .gl-x-msg { margin: 4px 0 0; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--orca-foreground) 5%, transparent); border: 1px solid color-mix(in srgb, var(--orca-border) 70%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.45; color: var(--fg-strong); max-height: 220px; overflow: auto; }
-.gl-x-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 8px; margin-top: 2px; border-top: 1px solid color-mix(in srgb, var(--orca-border) 70%, transparent); }
+.gl-x-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 8px; margin-top: 2px; border-top: 1px solid color-mix(in srgb, var(--orca-border) 70%, transparent); }
 .gl-x-files { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .gl-x-sub { color: var(--orca-muted-foreground); font-size: 12px; margin-bottom: 4px; }
 .gl-strong { color: var(--fg-strong); }
