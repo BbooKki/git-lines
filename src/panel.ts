@@ -203,7 +203,7 @@ function renderList(): void {
 				style: `--lane:${laneColor(row.color)}`,
 				title: ref.kind === 'tag' ? `Tag ${ref.name}` : ref.kind === 'remote' ? `Remote branch ${ref.name}` : current ? `${ref.name} (checked out)` : `Branch ${ref.name}`,
 				'data-ref': ref.name, 'data-kind': ref.kind
-			}, ref.kind === 'tag' ? `⌂ ${ref.name}` : ref.name)
+			}, h('span', { class: 'gl-pill-text' }, ref.kind === 'tag' ? `⌂ ${ref.name}` : ref.name))
 		})
 		const el = h('div', {
 			class: `gl-row${commit.uncommitted ? ' gl-row-uncommitted' : ''}${commit.parents.length > 1 ? ' gl-row-merge' : ''}${state.selected === commit.hash ? ' gl-row-selected' : ''}`,

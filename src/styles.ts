@@ -33,8 +33,9 @@ button { font: inherit; color: inherit; }
 .gl-cell-author, .gl-cell-date, .gl-cell-hash { overflow: hidden; text-overflow: ellipsis; color: var(--orca-muted-foreground); padding-left: 8px; }
 .gl-cell-hash { font-family: var(--orca-font-mono); font-size: 11.5px; }
 
-.gl-pill { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; height: 18px; line-height: 17px;
-	border-radius: 9px; font-size: 11px; border: 1px solid var(--lane); cursor: default; }
+.gl-pill { flex: none; display: inline-flex; align-items: center; justify-content: center; max-width: 220px;
+	padding: 0 7px; height: 18px; line-height: 1; border-radius: 9px; font-size: 11px; border: 1px solid var(--lane); cursor: default; }
+.gl-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 1px; }
 .gl-pill-head { background: color-mix(in srgb, var(--lane) 22%, transparent); }
 .gl-pill-current { background: var(--lane); color: #fff; font-weight: 600; }
 .gl-pill-remote { border-style: dashed; color: var(--orca-muted-foreground); }
