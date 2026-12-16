@@ -1,0 +1,197 @@
+// Git command lines and parsers. Pure functions: the worker runs the commands,
+// these build their arguments and read their output.
+
+export const FIELD = '\x1f'
+export const RECORD = '\x1e'
+
+export interface LogCommit {
+	hash: string
+	parents: string[]
+	author: string
+	email: string
+	/** Unix seconds. */
+	date: number
+	subject: string
+}
+
+export interface RefInfo {
+	/** Local branches, short names. */
+	heads: { name: string; hash: string }[]
+	/** Remote branches, e.g. `origin/dev`. */
+	remotes: { name: string; hash: string }[]
+	tags: { name: string; hash: string }[]
+}
+
+export interface FileChange {
+	/** A added, M modified, D deleted, R renamed, C copied, U untracked, T type change. */
+	status: string
+	path: string
+	oldPath?: string
+	additions: number | null
+	deletions: number | null
+}
+
+export interface LogOptions {
+	max: number
+	skip: number
+	/** Branch names to show; empty shows every branch. */
+	branches: string[]
+	remotes: boolean
+}
+
+export function logArgs(o: LogOptions): string[] {
+	const args = [
+		'-c', 'log.showSignature=false',
+		'log', '--date-order',
+		`--format=%H${FIELD}%P${FIELD}%an${FIELD}%ae${FIELD}%at${FIELD}%s${RECORD}`,
+		`--max-count=${o.max}`, `--skip=${o.skip}`
+	]
+	if (o.branches.length > 0) {
+		args.push(...o.branches.map((b) => (b.startsWith('-') ? `refs/heads/${b}` : b)))
+	} else {
+		args.push('--branches', '--tags')
+		if (o.remotes) args.push('--remotes')
+		args.push('HEAD')
+	}
+	args.push('--')
+	return args
+}
+
+export function parseLog(out: string): LogCommit[] {
+	const commits: LogCommit[] = []
+	for (const raw of out.split(RECORD)) {
+		const rec = raw.replace(/^\n/, '')
+		if (!rec) continue
+		const [hash, parents, author, email, date, subject] = rec.split(FIELD)
+		if (!hash) continue
+		commits.push({
+			hash,
+			parents: parents ? parents.split(' ').filter(Boolean) : [],
+			author: author ?? '',
+			email: email ?? '',
+			date: Number(date) || 0,
+			subject: subject ?? ''
+		})
+	}
+	return commits
+}
+
+export const REFS_ARGS = ['for-each-ref', `--format=%(objectname)${FIELD}%(*objectname)${FIELD}%(refname)`, 'refs/heads', 'refs/remotes', 'refs/tags']
+
+export function parseRefs(out: string): RefInfo {
+	const refs: RefInfo = { heads: [], remotes: [], tags: [] }
+	for (const line of out.split('\n')) {
+		if (!line) continue
+		const [object, peeled, name] = line.split(FIELD)
+		const hash = peeled || object
+		if (name.startsWith('refs/heads/')) refs.heads.push({ name: name.slice(11), hash })
+		else if (name.startsWith('refs/remotes/')) {
+			const short = name.slice(13)
+			if (!short.endsWith('/HEAD')) refs.remotes.push({ name: short, hash })
+		} else if (name.startsWith('refs/tags/')) refs.tags.push({ name: name.slice(10), hash })
+	}
+	return refs
+}
+
+/** `git status --porcelain=v1 -z`: one FileChange per path, staged or not. */
+export function parseStatus(out: string): FileChange[] {
+	const files: FileChange[] = []
+	const parts = out.split('\0')
+	for (let i = 0; i < parts.length; i++) {
+		const entry = parts[i]
+		if (entry.length < 4) continue
+		const x = entry[0]
+		const y = entry[1]
+		const path = entry.slice(3)
+		if (x === '?' && y === '?') {
+			files.push({ status: 'U', path, additions: null, deletions: null })
+			continue
+		}
+		if (x === '!' ) continue
+		let status = x !== ' ' ? x : y
+		let oldPath: string | undefined
+		if (x === 'R' || x === 'C') {
+			oldPath = parts[++i]
+		}
+		if (status === 'U' || (x === 'A' && y === 'A') || (x === 'D' && y === 'D')) status = 'M' // unmerged: show as modified
+		files.push({ status, path, oldPath, additions: null, deletions: null })
+	}
+	return files
+}
+
+/** `--name-status -z` output of diff / diff-tree. */
+export function parseNameStatus(out: string): FileChange[] {
+	const files: FileChange[] = []
+	const parts = out.split('\0').filter((p, i, all) => !(p === '' && i === all.length - 1))
+	for (let i = 0; i < parts.length; i++) {
+		const code = parts[i]
+		if (!code) continue
+		const status = code[0]
+		if (status === 'R' || status === 'C') {
+			files.push({ status, oldPath: parts[i + 1], path: parts[i + 2], additions: null, deletions: null })
+			i += 2
+		} else {
+			files.push({ status, path: parts[i + 1], additions: null, deletions: null })
+			i += 1
+		}
+	}
+	return files
+}
+
+/** `--numstat -z`: added/deleted per path (binary files report null). */
+export function parseNumstat(out: string): Map<string, { additions: number | null; deletions: number | null }> {
+	const stats = new Map<string, { additions: number | null; deletions: number | null }>()
+	const parts = out.split('\0')
+	for (let i = 0; i < parts.length; i++) {
+		const head = parts[i]
+		if (!head) continue
+		const [a, d, path] = head.split('\t')
+		const additions = a === '-' ? null : Number(a)
+		const deletions = d === '-' ? null : Number(d)
+		if (path === '' || path === undefined) {
+			// Rename: path is in the next two parts (old, new).
+			const newPath = parts[i + 2]
+			i += 2
+			if (newPath !== undefined) stats.set(newPath, { additions, deletions })
+		} else {
+			stats.set(path, { additions, deletions })
+		}
+	}
+	return stats
+}
+
+export function withStats(files: FileChange[], stats: ReturnType<typeof parseNumstat>): FileChange[] {
+	return files.map((f) => {
+		const s = stats.get(f.path)
+		return s ? { ...f, ...s } : f
+	})
+}
+
+export const SHOW_FORMAT = `%H${FIELD}%P${FIELD}%an${FIELD}%ae${FIELD}%at${FIELD}%cn${FIELD}%ce${FIELD}%ct${FIELD}%B`
+
+export interface CommitInfo {
+	hash: string
+	parents: string[]
+	author: string
+	authorEmail: string
+	authorDate: number
+	committer: string
+	committerEmail: string
+	commitDate: number
+	body: string
+}
+
+export function parseShow(out: string): CommitInfo {
+	const [hash, parents, author, authorEmail, ad, committer, committerEmail, cd, ...body] = out.split(FIELD)
+	return {
+		hash: hash.trim(),
+		parents: parents ? parents.split(' ').filter(Boolean) : [],
+		author,
+		authorEmail,
+		authorDate: Number(ad) || 0,
+		committer,
+		committerEmail,
+		commitDate: Number(cd) || 0,
+		body: body.join(FIELD).replace(/\s+$/, '')
+	}
+}

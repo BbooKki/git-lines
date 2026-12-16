@@ -1,0 +1,30 @@
+{
+  "manifestVersion": 2,
+  "id": "git-lanes",
+  "name": "Git Lanes",
+  "version": "0.1.0",
+  "description": "A commit graph for Orca: branches as colored lanes, commit details, uncommitted changes and quick actions.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "git-lanes",
+        "title": "Git Lanes",
+        "icon": "branch",
+        "entry": "src/panel.ts",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "storage:own" }
+  ]
+}

@@ -1,0 +1,427 @@
+// Git Lanes panel: an HTML panel drawn with plain DOM and SVG.
+import { layoutGraph, type Row } from './graph'
+import type { FileChange, LogCommit, RefInfo } from './git'
+import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
+import { STYLES } from './styles'
+
+const PAGE = 200
+const ROW_H = 26
+const LANE_W = 14
+const PALETTE = ['#4f8ff7', '#ef6f6c', '#3fb27f', '#f0a33a', '#a074ec', '#2fb8c4', '#e26aa6', '#8fb339', '#d98a4e', '#6d7fe0']
+const laneColor = (i: number) => PALETTE[i % PALETTE.length]
+
+interface DisplayCommit extends LogCommit {
+	uncommitted?: boolean
+}
+
+interface State {
+	repos: RepoEntry[]
+	repo: string | null
+	branch: string // '' = all
+	remotes: boolean
+	data: LoadOutput | null
+	commits: DisplayCommit[]
+	rows: Row[]
+	width: number
+	selected: string | null
+	details: DetailsOutput | null
+	loading: boolean
+}
+
+const state: State = {
+	repos: [], repo: null, branch: '', remotes: true, data: null,
+	commits: [], rows: [], width: 1, selected: null, details: null, loading: false
+}
+
+// ---------- small DOM helpers ----------
+type Attrs = Record<string, string | number | boolean | undefined>
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string | null | undefined | false)[]): HTMLElementTagNameMap[K] {
+	const el = document.createElement(tag)
+	for (const [k, v] of Object.entries(attrs)) {
+		if (v === undefined || v === false) continue
+		if (k === 'class') el.className = String(v)
+		else el.setAttribute(k, v === true ? '' : String(v))
+	}
+	for (const c of children) if (c !== null && c !== undefined && c !== false) el.append(c)
+	return el
+}
+const SVGNS = 'http://www.w3.org/2000/svg'
+function s(tag: string, attrs: Attrs): SVGElement {
+	const el = document.createElementNS(SVGNS, tag)
+	for (const [k, v] of Object.entries(attrs)) if (v !== undefined) el.setAttribute(k, String(v))
+	return el
+}
+
+function relativeTime(seconds: number): string {
+	const diff = Date.now() / 1000 - seconds
+	const units: [number, string][] = [[31536000, 'y'], [2592000, 'mo'], [604800, 'w'], [86400, 'd'], [3600, 'h'], [60, 'm']]
+	for (const [size, unit] of units) if (diff >= size) return `${Math.floor(diff / size)}${unit} ago`
+	return 'just now'
+}
+const fullDate = (seconds: number) => new Date(seconds * 1000).toLocaleString()
+
+// ---------- worker calls ----------
+async function call<T>(p: Promise<T>): Promise<T | null> {
+	try { return await p } catch (e) { toast(String((e as Error).message || e), true); return null }
+}
+
+async function runAction(p: Promise<{ error: string | null }>, ok?: string): Promise<boolean> {
+	const r = await call(p)
+	if (!r) return false
+	if (r.error) { toast(r.error, true); return false }
+	if (ok) toast(ok)
+	return true
+}
+
+// ---------- layout ----------
+const root = h('div', { class: 'gl' })
+const toolbar = h('div', { class: 'gl-toolbar' })
+const list = h('div', { class: 'gl-list', tabindex: 0 })
+const detailsPane = h('div', { class: 'gl-details', hidden: true })
+const status = h('div', { class: 'gl-status' })
+root.append(toolbar, list, detailsPane, status)
+
+const repoSelect = h('select', { class: 'gl-select', title: 'Repository' })
+const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown' })
+const remotesBox = h('input', { type: 'checkbox', checked: true })
+const fetchBtn = h('button', { class: 'gl-btn', title: 'Fetch all remotes' }, 'Fetch')
+const refreshBtn = h('button', { class: 'gl-btn', title: 'Refresh' }, '↻')
+toolbar.append(
+	repoSelect, branchSelect,
+	h('label', { class: 'gl-check' }, remotesBox, 'Remotes'),
+	h('span', { class: 'gl-spacer' }), fetchBtn, refreshBtn
+)
+
+// ---------- data loading ----------
+async function loadRepos(): Promise<void> {
+	const r = await call(orca.plugin.request('lanes.repos'))
+	if (!r) return
+	state.repos = r.repos
+	repoSelect.replaceChildren(...r.repos.map((repo) => h('option', { value: repo.path, selected: repo.path === r.selected }, repo.label)))
+	if (r.repos.length === 0) {
+		list.replaceChildren(h('div', { class: 'gl-empty' }, 'No local Git repositories in Orca yet. Add a project to see its history.'))
+		return
+	}
+	if (r.selected && r.selected !== state.repo) await selectRepo(r.selected)
+}
+
+async function selectRepo(repo: string): Promise<void> {
+	state.repo = repo
+	state.branch = ''
+	state.selected = null
+	state.details = null
+	repoSelect.value = repo
+	void orca.plugin.request('lanes.select', { repo })
+	await reload()
+}
+
+async function reload(more = false): Promise<void> {
+	if (!state.repo || state.loading) return
+	state.loading = true
+	status.textContent = 'Loading…'
+	const skip = more && state.data ? state.data.commits.length : 0
+	const max = more ? PAGE : Math.max(PAGE, state.data && !more ? state.data.commits.length : 0)
+	const r = await call(orca.plugin.request('lanes.load', {
+		repo: state.repo, branches: state.branch ? [state.branch] : [], remotes: state.remotes, max, skip
+	}, { timeoutMs: 60000 }))
+	state.loading = false
+	if (!r) return
+	if ('error' in r) { list.replaceChildren(h('div', { class: 'gl-empty' }, r.error)); status.textContent = ''; return }
+	state.data = more && state.data ? { ...r, commits: [...state.data.commits, ...r.commits] } : r
+	buildRows()
+	renderBranches()
+	renderList()
+	if (state.selected) void showDetails(state.selected, true)
+}
+
+function buildRows(): void {
+	const data = state.data as LoadOutput
+	const commits: DisplayCommit[] = [...data.commits]
+	const showsHead = !state.branch || state.branch === data.head.branch
+	if (data.uncommitted > 0 && showsHead && data.head.hash) {
+		commits.unshift({ hash: UNCOMMITTED, parents: [data.head.hash], author: '', email: '', date: Date.now() / 1000, subject: `Uncommitted changes (${data.uncommitted})`, uncommitted: true })
+	}
+	const layout = layoutGraph(commits)
+	state.commits = commits
+	state.rows = layout.rows
+	state.width = Math.max(1, layout.width)
+}
+
+function renderBranches(): void {
+	const refs = (state.data as LoadOutput).refs
+	const opts = [h('option', { value: '' }, 'All branches')]
+	for (const b of refs.heads) opts.push(h('option', { value: b.name, selected: b.name === state.branch }, b.name))
+	if (state.remotes) for (const b of refs.remotes) opts.push(h('option', { value: b.name, selected: b.name === state.branch }, b.name))
+	branchSelect.replaceChildren(...opts)
+	branchSelect.value = state.branch
+}
+
+// ---------- rendering ----------
+function refsByCommit(refs: RefInfo): Map<string, { kind: 'head' | 'remote' | 'tag'; name: string }[]> {
+	const map = new Map<string, { kind: 'head' | 'remote' | 'tag'; name: string }[]>()
+	const add = (hash: string, kind: 'head' | 'remote' | 'tag', name: string) => {
+		const list = map.get(hash) ?? []
+		list.push({ kind, name })
+		map.set(hash, list)
+	}
+	refs.heads.forEach((r) => add(r.hash, 'head', r.name))
+	if (state.remotes) refs.remotes.forEach((r) => add(r.hash, 'remote', r.name))
+	refs.tags.forEach((r) => add(r.hash, 'tag', r.name))
+	return map
+}
+
+function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean): SVGElement {
+	const width = state.width * LANE_W + 8
+	const x = (col: number) => 4 + col * LANE_W + LANE_W / 2
+	const y = { top: 0, mid: ROW_H / 2, bottom: ROW_H }
+	const svg = s('svg', { width, height: ROW_H, class: 'gl-graph' })
+	for (const seg of row.segments) {
+		const x1 = x(seg.fromCol), y1 = y[seg.fromY], x2 = x(seg.toCol), y2 = y[seg.toY]
+		const d = x1 === x2
+			? `M${x1} ${y1}L${x2} ${y2}`
+			: `M${x1} ${y1}C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`
+		svg.append(s('path', { d, stroke: laneColor(seg.color), 'stroke-width': 2, fill: 'none', 'stroke-dasharray': commit.uncommitted && seg.fromY === 'mid' ? '3 2' : undefined }))
+	}
+	const color = laneColor(row.color)
+	if (commit.uncommitted) svg.append(s('circle', { cx: x(row.col), cy: y.mid, r: 4, fill: 'var(--orca-background)', stroke: 'var(--orca-muted-foreground)', 'stroke-width': 2, 'stroke-dasharray': '2 2' }))
+	else if (isHead) svg.append(s('circle', { cx: x(row.col), cy: y.mid, r: 4.5, fill: 'var(--orca-background)', stroke: color, 'stroke-width': 2.5 }))
+	else svg.append(s('circle', { cx: x(row.col), cy: y.mid, r: commit.parents.length > 1 ? 3 : 4, fill: color }))
+	return svg
+}
+
+function renderList(): void {
+	const data = state.data as LoadOutput
+	const refMap = refsByCommit(data.refs)
+	const rows: HTMLElement[] = []
+	state.commits.forEach((commit, i) => {
+		const row = state.rows[i]
+		const isHead = commit.hash === data.head.hash
+		const pills = (refMap.get(commit.hash) ?? []).map((ref) => {
+			const current = ref.kind === 'head' && ref.name === data.head.branch
+			return h('span', {
+				class: `gl-pill gl-pill-${ref.kind}${current ? ' gl-pill-current' : ''}`,
+				style: `--lane:${laneColor(row.color)}`,
+				title: ref.kind === 'tag' ? `Tag ${ref.name}` : ref.kind === 'remote' ? `Remote branch ${ref.name}` : current ? `${ref.name} (checked out)` : `Branch ${ref.name}`,
+				'data-ref': ref.name, 'data-kind': ref.kind
+			}, ref.kind === 'tag' ? `⌂ ${ref.name}` : ref.name)
+		})
+		const el = h('div', {
+			class: `gl-row${commit.uncommitted ? ' gl-row-uncommitted' : ''}${commit.parents.length > 1 ? ' gl-row-merge' : ''}${state.selected === commit.hash ? ' gl-row-selected' : ''}`,
+			'data-hash': commit.hash, role: 'row'
+		},
+			h('div', { class: 'gl-cell-graph' }, graphSvg(row, commit, isHead) as unknown as Node),
+			h('div', { class: 'gl-cell-msg' }, ...pills, h('span', { class: 'gl-subject', title: commit.subject }, commit.subject)),
+			h('div', { class: 'gl-cell-author', title: commit.email }, commit.uncommitted ? '' : commit.author),
+			h('div', { class: 'gl-cell-date', title: commit.uncommitted ? '' : fullDate(commit.date) }, commit.uncommitted ? '' : relativeTime(commit.date)),
+			h('div', { class: 'gl-cell-hash' }, commit.uncommitted ? '' : commit.hash.slice(0, 7))
+		)
+		rows.push(el)
+	})
+	if (data.more) {
+		const btn = h('button', { class: 'gl-btn gl-more' }, `Load ${PAGE} more`)
+		btn.addEventListener('click', () => void reload(true))
+		rows.push(h('div', { class: 'gl-more-row' }, btn))
+	}
+	if (rows.length === 0) rows.push(h('div', { class: 'gl-empty' }, 'No commits yet.'))
+	list.replaceChildren(...rows)
+	const n = data.commits.length
+	status.textContent = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}`
+}
+
+// ---------- details ----------
+async function showDetails(hash: string, keepScroll = false): Promise<void> {
+	if (!state.repo) return
+	state.selected = hash
+	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
+	list.querySelector(`[data-hash="${CSS.escape(hash)}"]`)?.classList.add('gl-row-selected')
+	const r = await call(orca.plugin.request('lanes.details', { repo: state.repo, hash }))
+	if (!r || state.selected !== hash) return
+	if ('error' in r) { toast(r.error, true); return }
+	state.details = r
+	const scroll = detailsPane.scrollTop
+	renderDetails(hash, r)
+	if (keepScroll) detailsPane.scrollTop = scroll
+}
+
+function fileRow(f: FileChange, clickable: boolean): HTMLElement {
+	const name = f.path.split('/').pop() as string
+	const dir = f.path.slice(0, f.path.length - name.length)
+	const el = h('div', { class: `gl-file${clickable ? ' gl-file-link' : ''}`, title: f.oldPath ? `${f.oldPath} → ${f.path}` : f.path },
+		h('span', { class: `gl-st gl-st-${f.status}` }, f.status),
+		h('span', { class: 'gl-file-name' }, name),
+		h('span', { class: 'gl-file-dir' }, dir),
+		h('span', { class: 'gl-file-stat' },
+			f.additions !== null ? h('span', { class: 'gl-add' }, `+${f.additions}`) : null,
+			f.deletions !== null ? h('span', { class: 'gl-del' }, `−${f.deletions}`) : null)
+	)
+	if (clickable) el.addEventListener('click', () => {
+		void runAction(orca.plugin.request('lanes.openDiff', { repo: state.repo as string, path: f.path, status: f.status }))
+	})
+	return el
+}
+
+function renderDetails(hash: string, d: DetailsOutput): void {
+	const close = h('button', { class: 'gl-btn gl-close', title: 'Close' }, '✕')
+	close.addEventListener('click', () => { detailsPane.hidden = true; state.selected = null; list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected')) })
+	const uncommitted = hash === UNCOMMITTED
+	const head = uncommitted
+		? h('div', { class: 'gl-d-head' }, h('div', { class: 'gl-d-title' }, 'Uncommitted changes'), close)
+		: h('div', { class: 'gl-d-head' }, h('div', { class: 'gl-d-title' }, (d.info?.body ?? '').split('\n')[0]), close)
+	const meta = d.info ? h('div', { class: 'gl-d-meta' },
+		h('span', {}, d.info.author), ' · ', h('span', { title: fullDate(d.info.authorDate) }, relativeTime(d.info.authorDate)), ' · ',
+		copyable(d.info.hash.slice(0, 10), d.info.hash),
+		d.info.parents.length > 1 ? h('span', { class: 'gl-d-merge' }, ` · merge of ${d.info.parents.length} parents`) : null
+	) : null
+	const bodyRest = d.info ? d.info.body.split('\n').slice(1).join('\n').trim() : ''
+	const body = bodyRest ? h('pre', { class: 'gl-d-body' }, bodyRest) : null
+	const files = h('div', { class: 'gl-d-files' },
+		h('div', { class: 'gl-d-sub' }, `${d.files.length} file${d.files.length === 1 ? '' : 's'} changed${uncommitted ? ' · click a file to open its diff' : ''}`),
+		...d.files.map((f) => fileRow(f, uncommitted)))
+	detailsPane.replaceChildren(head, meta ?? '', body ?? '', files)
+	detailsPane.hidden = false
+}
+
+function copyable(label: string, text: string): HTMLElement {
+	const el = h('button', { class: 'gl-link', title: 'Copy' }, label)
+	el.addEventListener('click', () => void runAction(orca.plugin.request('lanes.copy', { text }), 'Copied'))
+	return el
+}
+
+// ---------- context menu ----------
+let menu: HTMLElement | null = null
+function closeMenu(): void { menu?.remove(); menu = null }
+
+function openMenu(x: number, y: number, items: ({ label: string; run: () => void; danger?: boolean } | null)[]): void {
+	closeMenu()
+	menu = h('div', { class: 'gl-menu', role: 'menu' })
+	for (const item of items) {
+		if (!item) { menu.append(h('div', { class: 'gl-menu-sep' })); continue }
+		const el = h('button', { class: 'gl-menu-item', role: 'menuitem' }, item.label)
+		el.addEventListener('click', () => { closeMenu(); item.run() })
+		menu.append(el)
+	}
+	root.append(menu)
+	const box = menu.getBoundingClientRect()
+	menu.style.left = `${Math.min(x, window.innerWidth - box.width - 4)}px`
+	menu.style.top = `${Math.min(y, window.innerHeight - box.height - 4)}px`
+}
+
+function rowMenu(commit: DisplayCommit, x: number, y: number, clickedRef: { name: string; kind: string } | null): void {
+	const data = state.data as LoadOutput
+	const repo = state.repo as string
+	if (commit.uncommitted) {
+		openMenu(x, y, [{ label: 'Show changed files', run: () => void showDetails(UNCOMMITTED) }])
+		return
+	}
+	const refs = refsByCommit(data.refs).get(commit.hash) ?? []
+	const branchItems = refs
+		.filter((r) => r.kind !== 'tag' && !(r.kind === 'head' && r.name === data.head.branch))
+		.filter((r) => !clickedRef || r.name === clickedRef.name)
+		.map((r) => ({ label: `Check out ${r.name}`, run: () => void checkout(r.name, r.kind === 'remote') }))
+	openMenu(x, y, [
+		...branchItems,
+		...(branchItems.length ? [null] : []),
+		{ label: 'Create branch here…', run: () => createBranchDialog(commit) },
+		null,
+		{ label: 'Copy commit hash', run: () => void runAction(orca.plugin.request('lanes.copy', { text: commit.hash }), 'Hash copied') },
+		{ label: 'Copy subject', run: () => void runAction(orca.plugin.request('lanes.copy', { text: commit.subject }), 'Subject copied') },
+		...(clickedRef ? [{ label: `Copy name "${clickedRef.name}"`, run: () => void runAction(orca.plugin.request('lanes.copy', { text: clickedRef.name }), 'Name copied') }] : []),
+		{ label: 'Show branch only', run: () => { if (clickedRef && clickedRef.kind !== 'tag') { state.branch = clickedRef.name; void reload() } else toast('Right-click a branch label to filter by it.') } }
+	].filter((item, i, all) => item !== null || (i > 0 && all[i - 1] !== null)))
+	void repo
+}
+
+async function checkout(ref: string, remote: boolean): Promise<void> {
+	if (await runAction(orca.plugin.request('lanes.checkout', { repo: state.repo as string, ref, remote }), `Checked out ${remote ? ref.slice(ref.indexOf('/') + 1) : ref}`)) void reload()
+}
+
+// ---------- dialog ----------
+function createBranchDialog(commit: DisplayCommit): void {
+	const input = h('input', { class: 'gl-input', placeholder: 'feature/my-change', spellcheck: false })
+	const checkoutBox = h('input', { type: 'checkbox', checked: true })
+	const ok = h('button', { class: 'gl-btn gl-primary' }, 'Create')
+	const cancel = h('button', { class: 'gl-btn' }, 'Cancel')
+	const backdrop = h('div', { class: 'gl-backdrop' },
+		h('div', { class: 'gl-dialog', role: 'dialog' },
+			h('div', { class: 'gl-dialog-title' }, 'Create branch'),
+			h('div', { class: 'gl-dialog-sub' }, `at ${commit.hash.slice(0, 7)} · ${commit.subject}`),
+			input,
+			h('label', { class: 'gl-check' }, checkoutBox, 'Check it out'),
+			h('div', { class: 'gl-dialog-actions' }, cancel, ok)))
+	const done = () => backdrop.remove()
+	cancel.addEventListener('click', done)
+	backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') done() })
+	const submit = async () => {
+		const name = input.value.trim()
+		if (!name) { input.focus(); return }
+		ok.setAttribute('disabled', '')
+		const success = await runAction(orca.plugin.request('lanes.createBranch', { repo: state.repo as string, name, at: commit.hash, checkout: checkoutBox.checked }), `Created ${name}`)
+		ok.removeAttribute('disabled')
+		if (success) { done(); void reload() }
+	}
+	ok.addEventListener('click', () => void submit())
+	input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void submit() })
+	root.append(backdrop)
+	input.focus()
+}
+
+// ---------- toast ----------
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+function toast(text: string, error = false): void {
+	root.querySelector('.gl-toast')?.remove()
+	const el = h('div', { class: `gl-toast${error ? ' gl-toast-error' : ''}`, role: 'status' }, text)
+	root.append(el)
+	clearTimeout(toastTimer)
+	toastTimer = setTimeout(() => el.remove(), error ? 6000 : 2000)
+}
+
+// ---------- events ----------
+list.addEventListener('click', (e) => {
+	const row = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')
+	if (row?.dataset.hash) void showDetails(row.dataset.hash)
+})
+list.addEventListener('dblclick', (e) => {
+	const pill = (e.target as HTMLElement).closest<HTMLElement>('.gl-pill')
+	if (pill && pill.dataset.kind !== 'tag' && !pill.classList.contains('gl-pill-current')) void checkout(pill.dataset.ref as string, pill.dataset.kind === 'remote')
+})
+list.addEventListener('contextmenu', (e) => {
+	const row = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')
+	if (!row) return
+	e.preventDefault()
+	const commit = state.commits.find((c) => c.hash === row.dataset.hash)
+	const pill = (e.target as HTMLElement).closest<HTMLElement>('.gl-pill')
+	if (commit) rowMenu(commit, e.clientX, e.clientY, pill ? { name: pill.dataset.ref as string, kind: pill.dataset.kind as string } : null)
+})
+document.addEventListener('click', (e) => { if (menu && !menu.contains(e.target as Node)) closeMenu() })
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu() })
+window.addEventListener('blur', closeMenu)
+
+repoSelect.addEventListener('change', () => void selectRepo(repoSelect.value))
+branchSelect.addEventListener('change', () => { state.branch = branchSelect.value; void reload() })
+remotesBox.addEventListener('change', () => { state.remotes = remotesBox.checked; if (!state.remotes && state.branch.includes('/')) state.branch = ''; void reload() })
+refreshBtn.addEventListener('click', () => void reload())
+fetchBtn.addEventListener('click', async () => {
+	fetchBtn.setAttribute('disabled', '')
+	fetchBtn.textContent = 'Fetching…'
+	const ok = await runAction(orca.plugin.request('lanes.fetch', { repo: state.repo as string }, { timeoutMs: 120000 }), 'Fetched')
+	fetchBtn.removeAttribute('disabled')
+	fetchBtn.textContent = 'Fetch'
+	if (ok) void reload()
+})
+
+orca.plugin.on('lanes.changed', ({ repo }) => { if (repo === state.repo) void reload() })
+// Follow the focused Orca workspace, but only when focus really moves (not on terminal changes).
+let lastWorkspace: string | undefined | null = null
+orca.on('workspace.changed', ({ context }) => {
+	const id = context?.workspaceId
+	if (id === lastWorkspace) return
+	lastWorkspace = id
+	void loadRepos()
+})
+
+// ---------- start ----------
+const style = document.createElement('style')
+style.textContent = STYLES
+document.head.append(style)
+document.body.append(root)
+if (lastWorkspace === null) void loadRepos()

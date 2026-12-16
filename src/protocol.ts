@@ -1,0 +1,53 @@
+// The panel <-> worker contract, read by src/panel.ts and src/worker.ts.
+import type { CommitInfo, FileChange, LogCommit, RefInfo } from './git'
+
+export const UNCOMMITTED = '*'
+
+export interface RepoEntry {
+	path: string
+	label: string
+}
+
+export interface LoadInput {
+	repo: string
+	branches: string[]
+	remotes: boolean
+	max: number
+	skip: number
+}
+
+export interface LoadOutput {
+	commits: LogCommit[]
+	refs: RefInfo
+	head: { hash: string | null; branch: string | null }
+	/** Number of changed files in the working tree; 0 when clean. */
+	uncommitted: number
+	/** True when more commits exist past this page. */
+	more: boolean
+}
+
+export interface DetailsOutput {
+	info: CommitInfo | null
+	files: FileChange[]
+}
+
+/** Every action answers null on success or an error message. */
+export type ActionResult = { error: string | null }
+
+declare module 'orca' {
+	interface PluginRequests {
+		'lanes.repos': { output: { repos: RepoEntry[]; selected: string | null } }
+		'lanes.select': { input: { repo: string }; output: ActionResult }
+		'lanes.load': { input: LoadInput; output: LoadOutput | { error: string } }
+		'lanes.details': { input: { repo: string; hash: string }; output: DetailsOutput | { error: string } }
+		'lanes.openDiff': { input: { repo: string; path: string; status: string }; output: ActionResult }
+		'lanes.checkout': { input: { repo: string; ref: string; remote: boolean }; output: ActionResult }
+		'lanes.createBranch': { input: { repo: string; name: string; at: string; checkout: boolean }; output: ActionResult }
+		'lanes.fetch': { input: { repo: string }; output: ActionResult }
+		'lanes.copy': { input: { text: string }; output: ActionResult }
+	}
+	interface PluginPanelEvents {
+		/** The watched repo changed on disk (commit, checkout, edit...). */
+		'lanes.changed': { repo: string }
+	}
+}
