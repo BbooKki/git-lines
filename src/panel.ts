@@ -131,7 +131,12 @@ async function reload(more = false): Promise<void> {
 	buildRows()
 	renderBranches()
 	renderList()
-	if (state.selected) void showDetails(state.selected, true)
+	if (state.selected && !state.commits.some((c) => c.hash === state.selected)) {
+		// The selected row is gone (e.g. uncommitted changes were committed or discarded).
+		state.selected = null
+		state.details = null
+		detailsPane.hidden = true
+	} else if (state.selected) void showDetails(state.selected, true)
 }
 
 function buildRows(): void {
@@ -423,5 +428,6 @@ orca.on('workspace.changed', ({ context }) => {
 const style = document.createElement('style')
 style.textContent = STYLES
 document.head.append(style)
+list.append(h('div', { class: 'gl-empty' }, 'Loading repositories…'))
 document.body.append(root)
 if (lastWorkspace === null) void loadRepos()

@@ -87,5 +87,5 @@ button { font: inherit; color: inherit; }
 
 /* Narrow sidebar: drop author, then hash. */
 @container (max-width: 640px) { .gl-row { grid-template-columns: auto minmax(0, 1fr) 70px 62px; } .gl-cell-author { display: none; } }
-@container (max-width: 460px) { .gl-row { grid-template-columns: auto minmax(0, 1fr) 64px; } .gl-cell-hash { display: none; } }
+@container (max-width: 460px) { .gl-row { grid-template-columns: auto minmax(0, 1fr) 64px; } .gl-cell-hash { display: none; } .gl-pill { max-width: 38%; } }
 `

@@ -85,6 +85,10 @@ test('details: a merge lists its changes against the first parent; uncommitted l
 	const unc = await worker.request('lanes.details', { repo, hash: '*' })
 	if ('error' in unc) throw new Error(unc.error)
 	assert.deepEqual(unc.files.map((f) => [f.status, f.path, f.additions]), [['M', 'a.txt', 1], ['U', 'c.txt', null]])
+	// Every answer must survive Orca's JSON-only transport.
+	for (const answer of [load, merge, unc]) {
+		assert.ok(!JSON.stringify(answer, (_k, v) => (v === undefined ? '__undefined__' : v)).includes('__undefined__'), 'answer has an undefined field')
+	}
 	await worker.deactivate()
 })
 

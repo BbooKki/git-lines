@@ -44,8 +44,8 @@ test('parses refs: peeled tags, remote HEAD skipped', () => {
 test('parses porcelain status: modified, staged add, rename, untracked', () => {
 	const out = [' M lib/a.dart', 'A  lib/new.dart', 'R  lib/to.dart', 'lib/from.dart', '?? notes.txt', ''].join('\0')
 	assert.deepEqual(parseStatus(out), [
-		{ status: 'M', path: 'lib/a.dart', oldPath: undefined, additions: null, deletions: null },
-		{ status: 'A', path: 'lib/new.dart', oldPath: undefined, additions: null, deletions: null },
+		{ status: 'M', path: 'lib/a.dart', additions: null, deletions: null },
+		{ status: 'A', path: 'lib/new.dart', additions: null, deletions: null },
 		{ status: 'R', path: 'lib/to.dart', oldPath: 'lib/from.dart', additions: null, deletions: null },
 		{ status: 'U', path: 'notes.txt', additions: null, deletions: null }
 	])
@@ -65,4 +65,16 @@ test('parses show output with a multi-line body', () => {
 	assert.deepEqual(info.parents, ['p1', 'p2'])
 	assert.equal(info.body, 'Subject\n\nBody line')
 	assert.equal(info.commitDate, 20)
+})
+
+// Orca refuses answers that are not plain JSON (an undefined field is enough).
+const isPlainJson = (v: unknown) => JSON.stringify(JSON.parse(JSON.stringify(v))) === JSON.stringify(v) && !JSON.stringify(v, (_k, x) => (x === undefined ? '__undefined__' : x)).includes('__undefined__')
+
+test('parsed status and diffs contain no undefined fields', () => {
+	const status = parseStatus([' M a.ts', 'R  new.ts', 'old.ts', '?? n.txt', ''].join('\0'))
+	const diff = parseNameStatus(['M', 'a.ts', 'R100', 'old.ts', 'new.ts', ''].join('\0'))
+	assert.ok(isPlainJson(status), JSON.stringify(status))
+	assert.ok(isPlainJson(diff), JSON.stringify(diff))
+	assert.ok(status.every((f) => Object.values(f).every((v) => v !== undefined)))
+	assert.ok(diff.every((f) => Object.values(f).every((v) => v !== undefined)))
 })

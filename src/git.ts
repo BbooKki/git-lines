@@ -109,12 +109,11 @@ export function parseStatus(out: string): FileChange[] {
 		}
 		if (x === '!' ) continue
 		let status = x !== ' ' ? x : y
-		let oldPath: string | undefined
-		if (x === 'R' || x === 'C') {
-			oldPath = parts[++i]
-		}
 		if (status === 'U' || (x === 'A' && y === 'A') || (x === 'D' && y === 'D')) status = 'M' // unmerged: show as modified
-		files.push({ status, path, oldPath, additions: null, deletions: null })
+		// Orca only carries JSON: leave oldPath out rather than set it to undefined.
+		const file: FileChange = { status, path, additions: null, deletions: null }
+		if (x === 'R' || x === 'C') file.oldPath = parts[++i]
+		files.push(file)
 	}
 	return files
 }
