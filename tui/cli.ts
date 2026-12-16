@@ -4,17 +4,19 @@ import path from 'node:path'
 import { loadRepo, repoRoot } from '../src/core/runner.ts'
 import { detectColorMode } from './ansi.ts'
 import { runTui } from './app.ts'
+import { detectGraphMode } from './image_graph.ts'
 import { renderGraphView, renderHeaderBar } from './render.ts'
 
 async function main(): Promise<void> {
 	const args = process.argv.slice(2)
 	if (args.includes('--help') || args.includes('-h')) {
 		process.stdout.write(
-			'Usage: git-lanes [path] [--snapshot] [--remotes]\n\n' +
+			'Usage: git-lanes [path] [--snapshot] [--remotes] [--graph=image|text]\n\n' +
 			'Options:\n' +
-			'  --snapshot   Print one rendered graph frame and exit (non-interactive)\n' +
-			'  --remotes    Include remote branches in snapshot mode\n' +
-			'  -h, --help   Show this help\n'
+			'  --snapshot           Print one rendered graph frame and exit (non-interactive)\n' +
+			'  --remotes            Include remote branches in snapshot mode\n' +
+			'  --graph=image|text   Force image (OSC 1337) or text (box-drawing) graph\n' +
+			'  -h, --help           Show this help\n'
 		)
 		return
 	}
@@ -54,7 +56,7 @@ async function main(): Promise<void> {
 		return
 	}
 
-	await runTui(root)
+	await runTui(root, detectGraphMode(args))
 }
 
 void main()

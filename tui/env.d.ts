@@ -2,6 +2,23 @@
 declare function setTimeout(fn: () => void, ms: number): unknown
 declare function clearTimeout(id: unknown): void
 
+interface Buffer extends Uint8Array {
+	toString(encoding?: 'base64' | 'utf8' | 'ascii'): string
+	subarray(begin?: number, end?: number): Buffer
+	writeUInt32BE(value: number, offset: number): number
+	readUInt32BE(offset: number): number
+}
+declare const Buffer: {
+	alloc(size: number): Buffer
+	from(data: Uint8Array | readonly number[] | string, encoding?: string): Buffer
+	concat(list: readonly Uint8Array[]): Buffer
+}
+
+declare module 'node:zlib' {
+	export function deflateSync(buf: Uint8Array): Buffer
+	export function inflateSync(buf: Uint8Array): Buffer
+}
+
 declare const process: {
 	argv: string[]
 	cwd(): string

@@ -9,6 +9,10 @@ import {
 import { buildActionMenu, type MenuEntry } from './actions_menu.ts'
 import { detectColorMode, type ColorMode } from './ansi.ts'
 import {
+	detectGraphMode, formatIterm2Image, imageGraphCols, queryCellSize, renderGraphStripPng,
+	type CellSize, type GraphMode
+} from './image_graph.ts'
+import {
 	buildItems, highlightRow, renderActionMenuView, renderConfirmView, renderDetailsView, renderDiffView, renderFooterBar,
 	renderGraphView, renderHeaderBar, renderHelpView, renderInputPromptView, type GraphViewOutput, type ListItem
 } from './render.ts'
@@ -69,7 +73,18 @@ interface GraphCache {
 	width: number
 	remotes: boolean
 	mode: ColorMode
+	graphMode: GraphMode
 	output: GraphViewOutput
+}
+
+interface ImageStripCache {
+	page: RepoPage
+	scroll: number
+	bodyHeight: number
+	remotes: boolean
+	cellW: number
+	cellH: number
+	seq: string
 }
 
 export interface TuiState {
@@ -84,6 +99,9 @@ export interface TuiState {
 	selected: number
 	graphScroll: number
 	graphCache: GraphCache | null
+	graphMode: GraphMode
+	cellSize: CellSize | null
+	imageStripCache: ImageStripCache | null
 	searchQuery: string | null
 	searchDraft: string
 	searchingInput: boolean
@@ -165,6 +183,9 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 		selected: 0,
 		graphScroll: 0,
 		graphCache: null,
+		graphMode: 'text',
+		cellSize: null,
+		imageStripCache: null,
 		searchQuery: null,
 		searchDraft: '',
 		searchingInput: false,
@@ -182,12 +203,13 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 	}
 }
 
-export async function runTui(repo: string): Promise<void> {
+export async function runTui(repo: string, requestedGraphMode: GraphMode = detectGraphMode()): Promise<void> {
 	if (!process.stdin.isTTY || !process.stdout.isTTY) {
 		throw new Error('git-lanes TUI requires an interactive terminal (TTY).')
 	}
 
 	const state = createInitialState(repo)
+	state.graphMode = requestedGraphMode
 	let cleanedUp = false
 
 	const watcher = new RepoWatcher(() => {
@@ -216,19 +238,58 @@ export async function runTui(repo: string): Promise<void> {
 	}
 
 	const getGraphOutput = (page: RepoPage, width: number): GraphViewOutput => {
+		const useImage = state.graphMode === 'image' && state.cellSize !== null
+		const activeMode: GraphMode = useImage ? 'image' : 'text'
 		const c = state.graphCache
-		if (c && c.page === page && c.width === width && c.remotes === state.remotes && c.mode === state.mode) {
+		if (c && c.page === page && c.width === width && c.remotes === state.remotes && c.mode === state.mode && c.graphMode === activeMode) {
 			return c.output
 		}
 		// Render with selectedIndex: -1 once so scrolling only highlights the active row.
-		const output = renderGraphView(page, {
+		let output = renderGraphView(page, {
 			width,
 			selectedIndex: -1,
 			mode: state.mode,
-			showRemotes: state.remotes
+			showRemotes: state.remotes,
+			blankGraph: useImage
 		})
-		state.graphCache = { page, width, remotes: state.remotes, mode: state.mode, output }
+		if (useImage && state.cellSize) {
+			const cols = imageGraphCols(output.graphWidth, state.cellSize)
+			if (cols !== output.graphCols) {
+				output = renderGraphView(page, {
+					width,
+					selectedIndex: -1,
+					mode: state.mode,
+					showRemotes: state.remotes,
+					blankGraph: true,
+					graphColsOverride: cols
+				})
+			}
+		}
+		state.graphCache = { page, width, remotes: state.remotes, mode: state.mode, graphMode: activeMode, output }
 		return output
+	}
+
+	const getImageOverlay = (page: RepoPage, out: GraphViewOutput, scroll: number, bodyHeight: number): string => {
+		if (state.graphMode !== 'image' || !state.cellSize) return ''
+		const visibleRows = out.rowDescriptors.slice(scroll, scroll + bodyHeight)
+		if (visibleRows.length === 0) return ''
+		const { width: cellW, height: cellH } = state.cellSize
+		const ic = state.imageStripCache
+		if (
+			ic &&
+			ic.page === page &&
+			ic.scroll === scroll &&
+			ic.bodyHeight === bodyHeight &&
+			ic.remotes === state.remotes &&
+			ic.cellW === cellW &&
+			ic.cellH === cellH
+		) {
+			return `\x1b[2;2H${ic.seq}`
+		}
+		const png = renderGraphStripPng(visibleRows, out.graphWidth, out.graphCols, state.cellSize, 2)
+		const seq = formatIterm2Image(png, out.graphCols, visibleRows.length)
+		state.imageStripCache = { page, scroll, bodyHeight, remotes: state.remotes, cellW, cellH, seq }
+		return `\x1b[2;2H${seq}`
 	}
 
 	const render = () => {
@@ -258,7 +319,7 @@ export async function runTui(repo: string): Promise<void> {
 		} else if (state.loading && !state.page) {
 			bodyLines = [' Loading repository…']
 		} else if (state.view === 'help') {
-			bodyLines = renderHelpView(state.mode)
+			bodyLines = renderHelpView(state.mode, state.graphMode === 'image' && state.cellSize ? 'image' : 'text')
 			scroll = clampScroll(state.helpScroll, bodyLines.length, bodyHeight)
 			state.helpScroll = scroll
 		} else if (state.view === 'confirm' && state.confirm) {
@@ -342,8 +403,14 @@ export async function runTui(repo: string): Promise<void> {
 			mode: state.mode
 		})
 
+		let imageOverlay = ''
+		if (state.view === 'graph' && state.page && state.items.length > 0 && !state.error) {
+			const out = getGraphOutput(state.page, width)
+			imageOverlay = getImageOverlay(state.page, out, scroll, bodyHeight)
+		}
+
 		const frame = [header, ...visibleBody, footer].map((l) => `\x1b[2K${l}`).join('\n')
-		process.stdout.write(`\x1b[H${frame}`)
+		process.stdout.write(`\x1b[H${frame}${imageOverlay}`)
 	}
 
 	const reload = async () => {
@@ -368,6 +435,7 @@ export async function runTui(repo: string): Promise<void> {
 			state.page = res
 		}
 		state.graphCache = null
+		state.imageStripCache = null
 		state.items = buildItems(state.page)
 		state.selected = Math.min(state.selected, Math.max(0, state.items.length - 1))
 		render()
@@ -843,6 +911,12 @@ export async function runTui(repo: string): Promise<void> {
 	if (process.stdin.setRawMode) process.stdin.setRawMode(true)
 	process.stdin.resume()
 	process.stdin.setEncoding('utf8')
+
+	if (state.graphMode === 'image') {
+		state.cellSize = await queryCellSize(150)
+		if (!state.cellSize) state.graphMode = 'text'
+	}
+
 	process.stdin.on('data', onData)
 	process.stdout.on('resize', onResize)
 	process.on('SIGINT', () => { cleanup(); process.exit(0) })

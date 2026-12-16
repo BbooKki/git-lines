@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { detectColorMode, rgbTo256, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
 import { parseInputKeys } from './app.ts'
-import { renderDetailsView, renderDiffView, renderGraphView, renderHeaderBar, renderHelpView } from './render.ts'
+import { renderDetailsView, renderDiffView, renderGraphNode, renderGraphView, renderHeaderBar, renderHelpView } from './render.ts'
 
 const NOW_SEC = 1_765_872_000
 const NOW_MS = NOW_SEC * 1000
@@ -67,18 +67,19 @@ test('graph view renders Dylan mock structure: date group, HEAD, connector, merg
 		now: NOW_MS
 	})
 
-	assert.deepEqual(itemLineMap, [1, 3, 4])
+	assert.deepEqual(itemLineMap, [1, 2, 3], 'no connector rows between commits')
 	assert.equal(lines[0].trim(), 'YESTERDAY')
-	assert.ok(lines[1].includes('◉'))
+	assert.ok(lines[1].includes('◉─╮'), 'the fork is drawn on the HEAD row: ' + lines[1])
 	assert.ok(lines[1].includes('[dev]'))
 	assert.ok(lines[1].includes('┆origin/dev┆'))
 	assert.ok(lines[1].includes('PR #174'))
 	assert.ok(lines[1].includes('171cdb9'))
-	assert.equal(lines[2], ' │╮')
-	assert.ok(lines[3].includes('│●'))
-	assert.ok(lines[3].includes('stop reporting offline API failures'))
-	assert.ok(lines[4].includes('○╯'))
-	assert.ok(lines[4].includes('PR #173'))
+	assert.ok(lines[2].includes('│ ●'), lines[2])
+	assert.ok(lines[2].includes('stop reporting offline API failures'))
+	// 966c4c9 is a merge: the fix/1360 lane comes down into it and its second parent leaves down the same
+	// column, so that lane both joins and continues: a tee.
+	assert.ok(lines[3].includes('○─┤'), 'the merge is drawn on the merge row: ' + lines[3])
+	assert.ok(lines[3].includes('PR #173'))
 
 	const hiddenRemotes = renderGraphView(page, {
 		width: 115,
@@ -244,4 +245,31 @@ test('parseInputKeys splits bundled arrow keys, SS3 keys, and SGR mouse wheel ev
 	assert.deepEqual(parseInputKeys('\x1bOA\x1bOBq'), ['\x1b[A', '\x1b[B', 'q'])
 	assert.deepEqual(parseInputKeys('\x1b[<64;12;8M\x1b[<65;12;8M\x1b[<0;12;8M\x1b[<0;12;8m'), ['wheel-up', 'wheel-down'])
 	assert.deepEqual(parseInputKeys('\x1b'), ['\x1b'])
+})
+
+// Joins drawn on the commit row with solid box-drawing (two characters per lane).
+const seg = (fromCol: number, fromY: 'top' | 'mid', toCol: number, toY: 'mid' | 'bottom', color: number) => ({ fromCol, fromY, toCol, toY, color })
+const node = (row: Parameters<typeof renderGraphNode>[0], width: number, head = false, merge = false) =>
+	renderGraphNode(row, width, { isHead: head, isMerge: merge, isSide: false }, 'none')
+
+test('two branches forking from one commit step through rounded corners: ◉─╮─╮', () => {
+	const row = { col: 0, color: 0, segments: [seg(0, 'mid', 0, 'bottom', 0), seg(0, 'mid', 1, 'bottom', 1), seg(0, 'mid', 2, 'bottom', 2)] }
+	assert.equal(node(row, 3, true), '◉─╮─╮')
+})
+
+test('a merge crossing a pass-through lane uses ┼: ○─┼─╯', () => {
+	const row = { col: 0, color: 0, segments: [seg(0, 'top', 0, 'mid', 0), seg(1, 'top', 1, 'bottom', 1), seg(2, 'top', 0, 'mid', 2), seg(0, 'mid', 0, 'bottom', 0)] }
+	assert.equal(node(row, 3, false, true), '○─┼─╯')
+})
+
+test('merges and forks to the left use ╰ and ╭; pass-through lanes stay │', () => {
+	const left = { col: 2, color: 2, segments: [seg(0, 'top', 0, 'bottom', 0), seg(1, 'top', 2, 'mid', 1)] }
+	assert.equal(node(left, 3), '│ ╰─●')
+	const fork = { col: 1, color: 1, segments: [seg(1, 'mid', 0, 'bottom', 1)] }
+	assert.equal(node(fork, 2), '╭─●')
+})
+
+test('a lane that merges in and forks off on the same row becomes a tee', () => {
+	const row = { col: 0, color: 0, segments: [seg(1, 'top', 0, 'mid', 1), seg(0, 'mid', 1, 'bottom', 2)] }
+	assert.equal(node(row, 2), '●─┤')
 })

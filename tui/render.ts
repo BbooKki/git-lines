@@ -9,6 +9,7 @@ import {
 	bg, fg, padLeft, padRight, style, truncateText, visibleWidth, type ColorMode
 } from './ansi.ts'
 import type { MenuEntry } from './actions_menu.ts'
+import type { GraphMode, GraphRowDescriptor } from './image_graph.ts'
 
 export interface ListItem {
 	kind: 'uncommitted' | 'commit'
@@ -34,104 +35,70 @@ export function laneHex(colorIndex: number): string {
 	return LANE_HEX[((colorIndex % LANE_HEX.length) + LANE_HEX.length) % LANE_HEX.length]
 }
 
-/** Render the graph columns for a single commit row. */
+/** Each lane takes two characters (lane + gap), so horizontal joins have room: lane c sits at 2c. */
+export function graphChars(laneCount: number): number {
+	return Math.max(laneCount, 1) * 2 - 1
+}
+
+/**
+ * Render the graph cells for one commit row, joining every branch on the row itself with solid
+ * box-drawing characters: forks `○─╮`, merges `○─╯`, several at once `○─╮─╮`, crossings `┼`.
+ * No in-between connector rows, so each line meets the next row directly.
+ */
 export function renderGraphNode(
 	row: Row,
 	graphWidth: number,
 	opts: { isHead: boolean; isMerge: boolean; isSide: boolean },
 	mode: ColorMode
 ): string {
-	const cells: string[] = []
-	const w = Math.max(graphWidth, 1)
-	for (let c = 0; c < w; c++) {
-		if (c === row.col) {
-			const glyph = opts.isHead ? '◉' : opts.isSide ? '■' : opts.isMerge ? '○' : '●'
-			const hex = laneHex(row.color)
-			cells.push(style(glyph, mode, fg(hex, mode), opts.isHead ? BOLD : ''))
-			continue
+	const n = graphChars(graphWidth)
+	const cells: { ch: string; hex: string; bold?: boolean }[] = Array.from({ length: n }, () => ({ ch: ' ', hex: '' }))
+	const at = (col: number) => col * 2
+	const vertical = (color: number) => (color === SIDE ? '┆' : '│')
+
+	// 1. Lanes passing straight through this row.
+	for (const s of row.segments) {
+		if (s.fromY === 'top' && s.toY === 'bottom' && s.fromCol === s.toCol && s.fromCol !== row.col && at(s.fromCol) < n) {
+			cells[at(s.fromCol)] = { ch: vertical(s.color), hex: laneHex(s.color) }
 		}
-		// Adjacent right-to-left join on the commit row itself (e.g. ○╯).
-		const adjacentJoin = row.segments.find(
-			(s) => s.fromY === 'top' && s.toY === 'mid' && s.fromCol === c && s.toCol === row.col && c === row.col + 1
-		)
-		const pass = row.segments.find((s) => s.fromY === 'top' && s.toY === 'bottom' && s.fromCol === c && s.toCol === c)
-		if (adjacentJoin && !pass) {
-			cells.push(style('╯', mode, fg(laneHex(adjacentJoin.color), mode)))
-			continue
-		}
-		if (pass) {
-			const ch = pass.color === SIDE ? '┆' : '│'
-			cells.push(style(ch, mode, fg(laneHex(pass.color), mode)))
-			continue
-		}
-		cells.push(' ')
 	}
-	return cells.join('')
+
+	// 2. Horizontal bars from the commit to every lane that merges in (from above) or forks off (going down).
+	const joins = row.segments.filter((s) => s.fromCol !== s.toCol && ((s.fromY === 'top' && s.toY === 'mid') || (s.fromY === 'mid' && s.toY === 'bottom')))
+	for (const s of joins) {
+		const other = s.fromY === 'top' ? s.fromCol : s.toCol
+		const [lo, hi] = other > row.col ? [at(row.col) + 1, at(other) - 1] : [at(other) + 1, at(row.col) - 1]
+		for (let i = lo; i <= hi && i < n; i++) {
+			const cell = cells[i]
+			if (cell.ch === '│' || cell.ch === '┆' || cell.ch === '┼') cells[i] = { ch: '┼', hex: cell.hex }
+			else if (cell.ch === ' ') cells[i] = { ch: '─', hex: laneHex(s.color) }
+		}
+	}
+
+	// 3. Rounded corners where each bar turns: ╯/╰ for merges (comes from above), ╮/╭ for forks (goes down).
+	for (const s of joins) {
+		const merge = s.fromY === 'top'
+		const other = merge ? s.fromCol : s.toCol
+		if (at(other) >= n) continue
+		const right = other > row.col
+		const corner = merge ? (right ? '╯' : '╰') : (right ? '╮' : '╭')
+		const prev = cells[at(other)].ch
+		// A lane that both merges in and forks off on the same row becomes a tee.
+		const tee = (prev === '╯' && corner === '╮') || (prev === '╮' && corner === '╯') ? '┤'
+			: (prev === '╰' && corner === '╭') || (prev === '╭' && corner === '╰') ? '├' : corner
+		cells[at(other)] = { ch: tee, hex: laneHex(s.color) }
+	}
+
+	// 4. The commit itself.
+	const glyph = opts.isHead ? '◉' : opts.isSide ? '■' : opts.isMerge ? '○' : '●'
+	if (at(row.col) < n) cells[at(row.col)] = { ch: glyph, hex: laneHex(row.color), bold: opts.isHead }
+
+	return cells.map((c) => (c.ch === ' ' ? ' ' : style(c.ch, mode, fg(c.hex, mode), c.bold ? BOLD : ''))).join('')
 }
 
-/** Render an optional connector line between `row` and `nextRow` when lanes fork or join non-adjacently. */
-export function renderConnector(row: Row, nextRow: Row | undefined, graphWidth: number, mode: ColorMode): string | null {
-	const forks = row.segments.filter((s) => s.fromY === 'mid' && s.toY === 'bottom' && s.fromCol !== s.toCol)
-	const nonAdjacentJoins = nextRow
-		? nextRow.segments.filter((s) => {
-			if (s.fromY !== 'top' || s.toY !== 'mid' || s.fromCol === s.toCol) return false
-			if (s.fromCol === nextRow.col + 1) {
-				const blocked = nextRow.segments.some((p) => p.fromY === 'top' && p.toY === 'bottom' && p.fromCol === s.fromCol)
-				return blocked
-			}
-			return true
-		})
-		: []
-
-	if (forks.length === 0 && nonAdjacentJoins.length === 0) return null
-
-	const w = Math.max(graphWidth, 1)
-	const cells: { ch: string; hex: string }[] = Array.from({ length: w }, () => ({ ch: ' ', hex: '' }))
-
-	for (const s of row.segments) {
-		if (s.toY === 'bottom' && s.fromCol === s.toCol && s.fromCol < w) {
-			cells[s.fromCol] = { ch: s.color === SIDE ? '┆' : '│', hex: laneHex(s.color) }
-		}
-	}
-
-	for (const s of forks) {
-		const hex = laneHex(s.color)
-		if (s.toCol > s.fromCol && s.toCol < w) {
-			cells[s.toCol] = { ch: '╮', hex }
-			for (let c = s.fromCol + 1; c < s.toCol; c++) {
-				if (cells[c].ch === ' ') cells[c] = { ch: '─', hex }
-			}
-		} else if (s.toCol < s.fromCol && s.toCol >= 0) {
-			cells[s.toCol] = { ch: '╭', hex }
-			for (let c = s.toCol + 1; c < s.fromCol; c++) {
-				if (cells[c].ch === ' ') cells[c] = { ch: '─', hex }
-			}
-		}
-	}
-
-	for (const s of nonAdjacentJoins) {
-		const hex = laneHex(s.color)
-		if (s.fromCol > s.toCol && s.fromCol < w) {
-			cells[s.fromCol] = { ch: '╯', hex }
-			for (let c = s.toCol + 1; c < s.fromCol; c++) {
-				if (cells[c].ch === ' ') cells[c] = { ch: '─', hex }
-			}
-		} else if (s.fromCol < s.toCol && s.fromCol >= 0) {
-			cells[s.fromCol] = { ch: '╰', hex }
-			for (let c = s.fromCol + 1; c < s.toCol; c++) {
-				if (cells[c].ch === ' ') cells[c] = { ch: '─', hex }
-			}
-		}
-	}
-
-	// Trim trailing spaces so connector lines stay crisp.
-	let last = cells.length - 1
-	while (last >= 0 && cells[last].ch === ' ') last--
-	if (last < 0) return null
-	return cells
-		.slice(0, last + 1)
-		.map((cell) => (cell.ch === ' ' ? ' ' : style(cell.ch, mode, fg(cell.hex, mode))))
-		.join('')
+/** Connector rows are no longer used: every join is drawn on the commit row (see renderGraphNode). */
+export function renderConnector(_row: Row, _nextRow: Row | undefined, _graphWidth: number, _mode: ColorMode): string | null {
+	return null
 }
 
 function buildRefIndex(refs: RefInfo): {
@@ -155,6 +122,7 @@ function renderDateGroupPrefix(row: Row, graphWidth: number, mode: ColorMode, un
 	const w = Math.max(graphWidth, 1)
 	const cells: string[] = []
 	for (let c = 0; c < w; c++) {
+		if (c > 0) cells.push(' ')
 		const incoming = row.segments.find((s) => s.fromY === 'top' && s.fromCol === c)
 		if (incoming) {
 			const ch = incoming.color === SIDE ? '┆' : '│'
@@ -204,6 +172,9 @@ export interface GraphViewOutput {
 	lines: string[]
 	/** Line index in `lines` for each item in `buildItems(page)`. */
 	itemLineMap: number[]
+	graphWidth: number
+	graphCols: number
+	rowDescriptors: GraphRowDescriptor[]
 }
 
 export interface GraphViewOptions {
@@ -213,6 +184,8 @@ export interface GraphViewOptions {
 	now?: number
 	showDateGroups?: boolean
 	showRemotes?: boolean
+	blankGraph?: boolean
+	graphColsOverride?: number
 }
 
 export function renderGraphView(
@@ -223,10 +196,12 @@ export function renderGraphView(
 	const nowMs = opts.now ?? Date.now()
 	const showDateGroups = opts.showDateGroups ?? true
 	const showRemotes = opts.showRemotes ?? true
+	const blankGraph = opts.blankGraph ?? false
 	const items = buildItems(page)
 	const refIdx = buildRefIndex(page.refs)
 	const lines: string[] = []
 	const itemLineMap: number[] = []
+	const rowDescriptors: GraphRowDescriptor[] = []
 
 	// Layout only real commits (stash entries in commits have side: true if present).
 	const stashHashes = new Set(page.stashes.map((s) => s.hash))
@@ -237,6 +212,7 @@ export function renderGraphView(
 	}))
 	const layout = layoutGraph(graphCommits)
 	const graphWidth = Math.max(layout.width, 1)
+	const graphCols = opts.graphColsOverride ?? graphChars(graphWidth) // characters the graph column takes
 
 	let lastGroup = ''
 	let commitIdx = 0
@@ -247,16 +223,18 @@ export function renderGraphView(
 
 		if (item.kind === 'uncommitted') {
 			itemLineMap.push(lines.length)
-			const graphCol = padRight(style('◌', mode, fg(UNCOMMITTED_HEX, mode), BOLD), graphWidth)
+			rowDescriptors.push({ kind: 'uncommitted' })
+			const graphCol = blankGraph
+				? ' '.repeat(graphCols)
+				: padRight(style('◌', mode, fg(UNCOMMITTED_HEX, mode), BOLD), graphCols)
 			const label = `Uncommitted changes (${page.uncommitted} file${page.uncommitted === 1 ? '' : 's'})`
-			const rowText = ` ${graphCol}  ${style(truncateText(label, Math.max(10, width - graphWidth - 4)), mode, fg(UNCOMMITTED_HEX, mode), BOLD)}`
+			const rowText = ` ${graphCol}  ${style(truncateText(label, Math.max(10, width - graphCols - 4)), mode, fg(UNCOMMITTED_HEX, mode), BOLD)}`
 			lines.push(highlightRow(rowText, width, isSelected, mode))
 			continue
 		}
 
 		const c = item.commit!
 		const row = layout.rows[commitIdx]
-		const nextRow = layout.rows[commitIdx + 1]
 		commitIdx++
 
 		if (showDateGroups) {
@@ -264,7 +242,11 @@ export function renderGraphView(
 			if (group !== lastGroup) {
 				lastGroup = group
 				const uncommittedCol = page.uncommitted > 0 && commitIdx === 1 ? 0 : undefined
-				const prefix = renderDateGroupPrefix(row, graphWidth, mode, uncommittedCol)
+				const passing = row.segments.filter((s) => s.fromY === 'top')
+				rowDescriptors.push({ kind: 'date', passing, uncommittedCol })
+				const prefix = blankGraph
+					? ' '.repeat(graphCols)
+					: renderDateGroupPrefix(row, graphWidth, mode, uncommittedCol)
 				lines.push(` ${prefix}  ${style(group, mode, fg(HEADER_HEX, mode), BOLD)}`)
 			}
 		}
@@ -274,9 +256,13 @@ export function renderGraphView(
 		const isHead = page.head.hash === c.hash
 		const isMerge = c.parents.length > 1
 		const isSide = row.color === SIDE
+		const belowWip = page.uncommitted > 0 && commitIdx === 1
+		rowDescriptors.push({ kind: 'commit', row, isHead, isMerge, isSide, belowWip })
 		const hex = laneHex(row.color)
 
-		const graphStr = padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide }, mode), graphWidth)
+		const graphStr = blankGraph
+			? ' '.repeat(graphCols)
+			: padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide }, mode), graphCols)
 		const pills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode)
 
 		const timeStr = padLeft(shortTime(c.committed, nowMs), 12).trimStart()
@@ -286,7 +272,7 @@ export function renderGraphView(
 		const authorStr = padRight(authorPlain, 12)
 		const rightMetaPlainWidth = 2 + 12 + 2 + 6 + 2 + 7 // "  author  time  hash" = 31
 
-		const leftPrefixWidth = 1 + graphWidth + 2 + (pills ? visibleWidth(pills) + 2 : 0)
+		const leftPrefixWidth = 1 + graphCols + 2 + (pills ? visibleWidth(pills) + 2 : 0)
 		const availSubject = Math.max(12, width - leftPrefixWidth - rightMetaPlainWidth - 1)
 
 		const mi = mergeInfo(c.subject)
@@ -307,13 +293,9 @@ export function renderGraphView(
 
 		lines.push(highlightRow(fullLine, width, isSelected, mode))
 
-		const connector = renderConnector(row, nextRow, graphWidth, mode)
-		if (connector) {
-			lines.push(` ${connector}`)
-		}
 	}
 
-	return { lines, itemLineMap }
+	return { lines, itemLineMap, graphWidth, graphCols, rowDescriptors }
 }
 
 export function highlightRow(line: string, width: number, selected: boolean, mode: ColorMode): string {
@@ -444,7 +426,7 @@ export function renderDiffView(
 	return lines
 }
 
-export function renderHelpView(mode: ColorMode): string[] {
+export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text'): string[] {
 	const keys: [string, string][] = [
 		['↑ / k, ↓ / j', 'Move selection / scroll'],
 		['PgUp / PgDn', 'Page up / down'],
@@ -464,6 +446,7 @@ export function renderHelpView(mode: ColorMode): string[] {
 	]
 	const lines = [
 		` ${style('Git Lanes TUI — Keybindings', mode, fg(LANE_HEX[0], mode), BOLD)}`,
+		` ${style(`Graph mode: ${graphMode === 'image' ? 'image (OSC 1337)' : 'text (box-drawing)'}`, mode, fg(MUTED_HEX, mode))}`,
 		''
 	]
 	for (const [k, desc] of keys) {
