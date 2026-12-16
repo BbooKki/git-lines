@@ -1,0 +1,51 @@
+// A small set of 24x24 line icons drawn for Git Lanes. Each is one or more SVG path strings,
+// stroked with the current text colour so they follow the theme.
+const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
+
+export const ICONS = {
+	search: [circle(11, 11, 6.5), 'M20 20l-4.2-4.2'],
+	fetch: ['M12 4v10.5', 'M7.5 10l4.5 4.5 4.5-4.5', 'M5 19.5h14'],
+	refresh: ['M19.5 12a7.5 7.5 0 1 1-2.2-5.3', 'M19.5 4.5V9H15'],
+	cloud: ['M7.5 18.5h9.5a4 4 0 0 0 .5-7.97A5.75 5.75 0 0 0 6.4 9.8a4.35 4.35 0 0 0 1.1 8.7z'],
+	checkout: ['M13.5 5.5h4.5a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-4.5', 'M10 16l4-4-4-4', 'M14 12H4.5'],
+	branch: [circle(7, 5.5, 2), circle(7, 18.5, 2), circle(17, 7.5, 2), 'M7 7.5v9', 'M17 9.5c0 4.5-6 3.5-9.4 7.4'],
+	tag: ['M4 12.2V4.5a.5.5 0 0 1 .5-.5h7.7l7.6 7.6a1 1 0 0 1 0 1.4l-6.8 6.8a1 1 0 0 1-1.4 0z', circle(8.5, 8.5, 1.2)],
+	cherry: [circle(7.5, 16.5, 3), circle(16.5, 17.5, 3), 'M7.5 13.5c.5-4.5 3.5-8 8.5-9.5', 'M16.5 14.5c-1-3.5-1-7 -.5-10.5'],
+	revert: ['M9 13.5L4.5 9 9 4.5', 'M4.5 9h10a5 5 0 0 1 0 10H11'],
+	reset: ['M4 12a8 8 0 1 0 2.4-5.7L4 8.7', 'M4 4v4.7h4.7', 'M12 8v4.2l2.8 1.8'],
+	stash: ['M3.5 5h17v4h-17z', 'M5 9v9.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9', 'M10 13h4'],
+	trash: ['M4.5 7h15', 'M9.5 7V4.5h5V7', 'M6.5 7l.8 12a1 1 0 0 0 1 1h7.4a1 1 0 0 0 1-1l.8-12'],
+	clean: ['M4 20h8', 'M13.6 4.4l6 6a1 1 0 0 1 0 1.4L12 19.4H7.6l-3.3-3.3a1 1 0 0 1 0-1.4l7.9-7.9', 'M9 9.5l5.5 5.5'],
+	open: ['M14 4.5h5.5V10', 'M19.5 4.5L11 13', 'M17.5 14v4.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1H10'],
+	plus: ['M12 5.5v13', 'M5.5 12h13'],
+	minus: ['M5.5 12h13'],
+	undo: ['M9 13.5L4.5 9 9 4.5', 'M4.5 9h10a5 5 0 0 1 0 10H11'],
+	close: ['M6.5 6.5l11 11', 'M17.5 6.5l-11 11'],
+	chevron: ['M7 10l5 5 5-5'],
+	copy: ['M9 9.5h9.5a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-9.5a1 1 0 0 1 1-1z', 'M15.5 9.5V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1h3'],
+	merge: [circle(6.5, 5.5, 2), circle(6.5, 18.5, 2), circle(17.5, 12, 2), 'M6.5 7.5v9', 'M6.5 7.5c0 3.5 4 4.5 9 4.5']
+} as const
+
+export type IconName = keyof typeof ICONS
+
+const SVGNS = 'http://www.w3.org/2000/svg'
+
+export function icon(name: IconName, size = 14): SVGSVGElement {
+	const svg = document.createElementNS(SVGNS, 'svg')
+	svg.setAttribute('width', String(size))
+	svg.setAttribute('height', String(size))
+	svg.setAttribute('viewBox', '0 0 24 24')
+	svg.setAttribute('fill', 'none')
+	svg.setAttribute('stroke', 'currentColor')
+	svg.setAttribute('stroke-width', '1.8')
+	svg.setAttribute('stroke-linecap', 'round')
+	svg.setAttribute('stroke-linejoin', 'round')
+	svg.setAttribute('aria-hidden', 'true')
+	svg.setAttribute('class', 'gl-ico')
+	for (const d of ICONS[name]) {
+		const p = document.createElementNS(SVGNS, 'path')
+		p.setAttribute('d', d)
+		svg.append(p)
+	}
+	return svg
+}

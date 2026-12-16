@@ -5,6 +5,7 @@ import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from
 import { STYLES } from './styles'
 import { dateGroup, mergeInfo } from './format'
 import { describe, isDestructive, type Action, type ResetMode } from './actions'
+import { icon, type IconName } from './icons'
 
 const PAGE = 200
 const ROW_H = 26
@@ -64,6 +65,21 @@ function s(tag: string, attrs: Attrs): SVGElement {
 	return el
 }
 
+type Variant = 'default' | 'primary' | 'ghost' | 'danger'
+interface BtnOpts { icon?: IconName; variant?: Variant; size?: 'sm' | 'md'; title?: string; label?: string; onClick?: (e: MouseEvent) => void }
+
+/** The one button used everywhere: variant + size + optional leading icon (icon-only when there is no text). */
+function btn(text: string, o: BtnOpts = {}): HTMLButtonElement {
+	const b = h('button', {
+		class: `gl-btn gl-btn-${o.variant ?? 'default'} gl-btn-${o.size ?? 'md'}${text ? '' : ' gl-btn-icon'}`,
+		title: o.title, 'aria-label': o.label ?? (text ? undefined : o.title), type: 'button'
+	})
+	if (o.icon) b.append(icon(o.icon, o.size === 'sm' ? 13 : 14))
+	if (text) b.append(h('span', {}, text))
+	if (o.onClick) b.addEventListener('click', (e) => { e.stopPropagation(); o.onClick?.(e) })
+	return b
+}
+
 function relativeTime(seconds: number): string {
 	const diff = Date.now() / 1000 - seconds
 	const units: [number, string][] = [[31536000, 'y'], [2592000, 'mo'], [604800, 'w'], [86400, 'd'], [3600, 'h'], [60, 'm']]
@@ -93,16 +109,18 @@ const banner = h('div', { class: 'gl-banner', hidden: true })
 const status = h('div', { class: 'gl-status' })
 root.append(toolbar, banner, list, status)
 
-const repoSelect = h('select', { class: 'gl-select', title: 'Repository' })
-const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown' })
-const remotesBox = h('input', { type: 'checkbox', checked: true })
-const fetchBtn = h('button', { class: 'gl-btn', title: 'Fetch all remotes' }, 'Fetch')
-const refreshBtn = h('button', { class: 'gl-btn', title: 'Refresh' }, '↻')
+const repoSelect = h('select', { class: 'gl-select', title: 'Repository', 'aria-label': 'Repository' })
+const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 'aria-label': 'Branches shown' })
+const remotesBtn = btn('Remotes', { icon: 'cloud', variant: 'ghost', title: 'Show remote branches' })
+remotesBtn.setAttribute('aria-pressed', 'true')
+const fetchBtn = btn('Fetch', { icon: 'fetch', title: 'Fetch all remotes (git fetch --all --prune)' })
+const refreshBtn = btn('', { icon: 'refresh', variant: 'ghost', title: 'Refresh' })
 const searchBox = h('input', { class: 'gl-search', type: 'search', placeholder: 'Search message, author or hash', 'aria-label': 'Search commits', spellcheck: false })
+const pickerOf = (sel: HTMLSelectElement, ico: IconName) => h('label', { class: 'gl-picker' }, icon(ico, 13), sel, icon('chevron', 12))
 toolbar.append(
-	repoSelect, branchSelect, searchBox,
-	h('label', { class: 'gl-check' }, remotesBox, 'Remotes'),
-	h('span', { class: 'gl-spacer' }), fetchBtn, refreshBtn
+	pickerOf(repoSelect, 'stash'), pickerOf(branchSelect, 'branch'),
+	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
+	remotesBtn, fetchBtn, refreshBtn
 )
 
 // ---------- data loading ----------
@@ -223,15 +241,17 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 	}
 	const color = laneColor(row.color)
 	const cx = x(row.col), cy = y.mid
+	// A ring of row background around every dot keeps lines from touching it.
+	svg.append(s('circle', { cx, cy, r: isHead ? 7 : 6, fill: 'var(--row-bg)' }))
 	if (commit.uncommitted) {
-		svg.append(s('circle', { cx, cy, r: 4.5, fill: 'var(--orca-background)', stroke: WIP, 'stroke-width': 2 }))
+		svg.append(s('circle', { cx, cy, r: 4.5, fill: 'var(--row-bg)', stroke: WIP, 'stroke-width': 2 }))
 	} else if (isHead) {
 		// Checked out: a ring with a dot inside.
-		svg.append(s('circle', { cx, cy, r: 5, fill: 'var(--orca-background)', stroke: color, 'stroke-width': LINE_W }))
+		svg.append(s('circle', { cx, cy, r: 5, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
 		svg.append(s('circle', { cx, cy, r: 2.3, fill: color }))
 	} else if (commit.parents.length > 1) {
 		// Merge commits: hollow rings.
-		svg.append(s('circle', { cx, cy, r: 4, fill: 'var(--orca-background)', stroke: color, 'stroke-width': LINE_W }))
+		svg.append(s('circle', { cx, cy, r: 4, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
 	} else {
 		svg.append(s('circle', { cx, cy, r: 3.6, fill: color }))
 	}
@@ -304,9 +324,7 @@ function renderList(): void {
 		rows.push(commitRow(commit, graphSvg(row, commit, commit.hash === data.head.hash, i > 0 && !!state.commits[i - 1].uncommitted) as unknown as Node, row.color))
 	})
 	if (data.more) {
-		const btn = h('button', { class: 'gl-btn gl-more' }, `Load ${PAGE} more`)
-		btn.addEventListener('click', () => void reload(true))
-		rows.push(h('div', { class: 'gl-more-row' }, btn))
+		rows.push(h('div', { class: 'gl-more-row' }, btn(`Load ${PAGE} more`, { size: 'sm', onClick: () => void reload(true) })))
 	}
 	if (rows.length === 0) rows.push(h('div', { class: 'gl-empty' }, 'No commits yet.'))
 	list.replaceChildren(...rows)
@@ -392,17 +410,18 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 	if (!rowEl) return
 	const uncommitted = hash === UNCOMMITTED
 	const commit = state.commits.find((c) => c.hash === hash) as DisplayCommit
-	const close = h('button', { class: 'gl-icon-btn', 'aria-label': 'Close details', title: 'Close' }, '✕')
-	close.addEventListener('click', closeDetails)
+	const close = btn('', { icon: 'close', variant: 'ghost', size: 'sm', title: 'Close details', onClick: closeDetails })
+	close.classList.add('gl-x-close')
 
 	const info = uncommitted
 		? h('div', { class: 'gl-x-info' },
 			h('div', { class: 'gl-x-title' }, 'Uncommitted changes'),
 			h('div', { class: 'gl-x-meta' }, `On ${state.data?.head.branch ?? 'detached HEAD'} · ${d.files.filter((f) => f.staged).length} staged, ${d.files.filter((f) => f.unstaged).length} not staged`),
-			buttonRow([
-				['Stash…', () => stashDialog()],
-				['Discard all…', () => discardAllDialog(), true],
-				['Clean untracked…', () => confirmAction({ title: 'Clean untracked files', text: 'Deletes every untracked file and folder (ignored files are kept). This cannot be undone.', build: () => ({ kind: 'clean' }) }), true]
+			actionBar([
+				[btn('Stash…', { icon: 'stash', size: 'sm', title: 'git stash push', onClick: () => stashDialog() })]
+			], [
+				btn('Discard all…', { icon: 'trash', variant: 'danger', size: 'sm', title: 'git reset --hard', onClick: () => discardAllDialog() }),
+				btn('Clean…', { icon: 'clean', variant: 'danger', size: 'sm', title: 'Delete untracked files (git clean)', onClick: () => confirmAction({ title: 'Clean untracked files', text: 'Deletes every untracked file and folder (ignored files are kept). This cannot be undone.', build: () => ({ kind: 'clean' }) }) })
 			]))
 		: h('div', { class: 'gl-x-info' },
 			h('div', { class: 'gl-x-title' }, (d.info?.body ?? commit.subject).split('\n')[0]),
@@ -411,14 +430,18 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 				copyable(d.info.hash.slice(0, 10), d.info.hash),
 				d.info.committer !== d.info.author ? ` · committed by ${d.info.committer}` : '',
 				d.info.parents.length > 1 ? ` · merge of ${d.info.parents.map((p) => p.slice(0, 7)).join(' + ')}` : '') : null,
-			(() => { const rest = d.info ? d.info.body.split('\n').slice(1).join('\n').trim() : ''; return rest ? h('pre', { class: 'gl-x-body' }, rest) : null })(),
-			buttonRow([
-				['Check out', () => void runAndReload({ kind: 'checkoutCommit', hash }, 'Checked out (detached HEAD)')],
-				['Branch…', () => createBranchDialog(commit)],
-				['Tag…', () => tagDialog(commit)],
-				['Cherry-pick', () => confirmAction({ title: 'Cherry-pick', text: `Applies this commit on top of ${currentName()}.`, build: () => ({ kind: 'cherryPick', hash, merge: commit.parents.length > 1 }) })],
-				['Revert', () => confirmAction({ title: 'Revert', text: `Adds a new commit on ${currentName()} that undoes this one.`, build: () => ({ kind: 'revert', hash, merge: commit.parents.length > 1 }) })],
-				['Reset…', () => resetDialog(commit), true]
+			(() => { const rest = d.info ? d.info.body.split('\n').slice(1).join('\n').trim() : ''; return rest ? h('pre', { class: 'gl-x-msg' }, rest) : null })(),
+			actionBar([
+				[
+					btn('Check out', { icon: 'checkout', size: 'sm', title: 'Check out this commit (detached HEAD)', onClick: () => void runAndReload({ kind: 'checkoutCommit', hash }, 'Checked out (detached HEAD)') }),
+					btn('Branch', { icon: 'branch', size: 'sm', title: 'Create a branch here', onClick: () => createBranchDialog(commit) }),
+					btn('Tag', { icon: 'tag', size: 'sm', title: 'Create a tag here', onClick: () => tagDialog(commit) })
+				], [
+					btn('Cherry-pick', { icon: 'cherry', size: 'sm', title: `Apply this commit on top of ${currentName()}`, onClick: () => confirmAction({ title: 'Cherry-pick', text: `Applies this commit on top of ${currentName()}.`, build: () => ({ kind: 'cherryPick', hash, merge: commit.parents.length > 1 }) }) }),
+					btn('Revert', { icon: 'revert', size: 'sm', title: 'Add a commit that undoes this one', onClick: () => confirmAction({ title: 'Revert', text: `Adds a new commit on ${currentName()} that undoes this one.`, build: () => ({ kind: 'revert', hash, merge: commit.parents.length > 1 }) }) })
+				]
+			], [
+				btn('Reset…', { icon: 'reset', variant: 'danger', size: 'sm', title: `Move ${currentName()} to this commit`, onClick: () => resetDialog(commit) })
 			]))
 
 	const files = h('div', { class: 'gl-x-files' },
@@ -434,12 +457,11 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 	rowEl.after(box)
 }
 
-function buttonRow(items: [string, () => void, boolean?][]): HTMLElement {
-	return h('div', { class: 'gl-x-actions' }, ...items.map(([label, run, danger]) => {
-		const b = h('button', { class: `gl-btn${danger ? ' gl-btn-danger' : ''}` }, label)
-		b.addEventListener('click', (e) => { e.stopPropagation(); run() })
-		return b
-	}))
+/** Actions in related groups, with destructive ones set apart at the end. */
+function actionBar(groups: HTMLElement[][], danger: HTMLElement[] = []): HTMLElement {
+	return h('div', { class: 'gl-x-actions' },
+		...groups.map((g) => h('div', { class: 'gl-btn-cluster' }, ...g)),
+		danger.length ? h('div', { class: 'gl-btn-cluster gl-btn-cluster-end' }, ...danger) : null)
 }
 
 function fileRow(hash: string, f: FileChange): HTMLElement {
@@ -449,15 +471,15 @@ function fileRow(hash: string, f: FileChange): HTMLElement {
 	const key = `${hash}:${f.path}`
 	const tools: HTMLElement[] = []
 	if (uncommitted) {
-		const add = (label: string, title: string, run: () => void, danger = false) => {
-			const b = h('button', { class: `gl-file-tool${danger ? ' gl-file-tool-danger' : ''}`, title }, label)
-			b.addEventListener('click', (e) => { e.stopPropagation(); run() })
+		const add = (ico: IconName, title: string, run: () => void, danger = false) => {
+			const b = btn('', { icon: ico, variant: danger ? 'danger' : 'ghost', size: 'sm', title, onClick: run })
+			b.classList.add('gl-file-tool')
 			tools.push(b)
 		}
-		add('Open', 'Open the diff in an Orca tab', () => void runAction(orca.plugin.request('lanes.openDiff', { repo: state.repo as string, path: f.path, status: f.status })))
-		if (f.unstaged) add('Stage', 'git add', () => void runAndReload({ kind: 'stage', path: f.path }))
-		if (f.staged) add('Unstage', 'git restore --staged', () => void runAndReload({ kind: 'unstage', path: f.path }))
-		add('Discard', 'Throw away this file’s changes', () => confirmAction({
+		add('open', 'Open the diff in an Orca tab', () => void runAction(orca.plugin.request('lanes.openDiff', { repo: state.repo as string, path: f.path, status: f.status })))
+		if (f.unstaged) add('plus', 'Stage (git add)', () => void runAndReload({ kind: 'stage', path: f.path }))
+		if (f.staged) add('minus', 'Unstage (git restore --staged)', () => void runAndReload({ kind: 'unstage', path: f.path }))
+		add('undo', 'Discard this file’s changes', () => confirmAction({
 			title: 'Discard changes', text: f.status === 'U' ? `Deletes the untracked file ${f.path}.` : `Restores ${f.path} to the last commit. Your changes to it are lost.`,
 			build: () => ({ kind: 'discardFile', path: f.path, untracked: f.status === 'U' })
 		}), true)
@@ -604,7 +626,7 @@ function confirmAction(o: { title: string; text: string; fields?: Field[]; build
 	const inputs: (HTMLInputElement | HTMLSelectElement)[] = []
 	const rows = (o.fields ?? []).map((f) => {
 		if (f.kind === 'select') {
-			const sel = h('select', { class: 'gl-select gl-dialog-field' }, ...(f.options ?? []).map(([v, l]) => h('option', { value: v, selected: v === f.value }, l)))
+			const sel = h('select', { class: 'gl-dialog-field' }, ...(f.options ?? []).map(([v, l]) => h('option', { value: v, selected: v === f.value }, l)))
 			inputs.push(sel)
 			return h('label', { class: 'gl-field' }, h('span', {}, f.label), sel)
 		}
@@ -619,19 +641,19 @@ function confirmAction(o: { title: string; text: string; fields?: Field[]; build
 	})
 	const values = () => inputs.map((i) => (i instanceof HTMLInputElement && i.type === 'checkbox' ? i.checked : i.value))
 	const preview = h('code', { class: 'gl-cmd' })
-	const ok = h('button', { class: 'gl-btn gl-primary' }, o.ok ?? o.title)
+	const ok = btn(o.ok ?? o.title, { variant: 'primary' })
 	const update = () => {
 		const a = o.build(values())
 		preview.textContent = describe(a)
-		ok.className = `gl-btn ${isDestructive(a) ? 'gl-btn-danger-solid' : 'gl-primary'}`
+		ok.className = `gl-btn gl-btn-md ${isDestructive(a) ? 'gl-btn-danger-solid' : 'gl-btn-primary'}`
 	}
-	const cancel = h('button', { class: 'gl-btn' }, 'Cancel')
+	const cancel = btn('Cancel', { variant: 'ghost' })
 	const backdrop = h('div', { class: 'gl-backdrop' },
 		h('div', { class: 'gl-dialog', role: 'dialog', 'aria-label': o.title },
 			h('div', { class: 'gl-dialog-title' }, o.title),
 			h('div', { class: 'gl-dialog-text' }, o.text),
 			...rows,
-			preview,
+			h('div', { class: 'gl-cmd-wrap' }, h('span', { class: 'gl-cmd-label' }, 'Runs'), preview),
 			h('div', { class: 'gl-dialog-actions' }, cancel, ok)))
 	const done = () => backdrop.remove()
 	inputs.forEach((i) => { i.addEventListener('input', update); i.addEventListener('change', update) })
@@ -700,8 +722,8 @@ function discardAllDialog(): void {
 function createBranchDialog(commit: DisplayCommit): void {
 	const input = h('input', { class: 'gl-input', placeholder: 'feature/my-change', spellcheck: false })
 	const checkoutBox = h('input', { type: 'checkbox', checked: true })
-	const ok = h('button', { class: 'gl-btn gl-primary' }, 'Create')
-	const cancel = h('button', { class: 'gl-btn' }, 'Cancel')
+	const ok = btn('Create', { variant: 'primary' })
+	const cancel = btn('Cancel', { variant: 'ghost' })
 	const backdrop = h('div', { class: 'gl-backdrop' },
 		h('div', { class: 'gl-dialog', role: 'dialog' },
 			h('div', { class: 'gl-dialog-title' }, 'Create branch'),
@@ -765,14 +787,21 @@ searchBox.addEventListener('keydown', (e) => {
 })
 repoSelect.addEventListener('change', () => { searchBox.value = ''; state.query = ''; state.results = null; void selectRepo(repoSelect.value) })
 branchSelect.addEventListener('change', () => { state.branch = branchSelect.value; void reload() })
-remotesBox.addEventListener('change', () => { state.remotes = remotesBox.checked; if (!state.remotes && state.branch.includes('/')) state.branch = ''; void reload() })
+remotesBtn.addEventListener('click', () => {
+	state.remotes = !state.remotes
+	remotesBtn.setAttribute('aria-pressed', String(state.remotes))
+	if (!state.remotes && state.branch.includes('/')) state.branch = ''
+	void reload()
+})
 refreshBtn.addEventListener('click', () => void reload())
 fetchBtn.addEventListener('click', async () => {
 	fetchBtn.setAttribute('disabled', '')
-	fetchBtn.textContent = 'Fetching…'
+	fetchBtn.lastElementChild!.textContent = 'Fetching…'
+	fetchBtn.classList.add('gl-busy')
 	const ok = await runAction(orca.plugin.request('lanes.fetch', { repo: state.repo as string }, { timeoutMs: 120000 }), 'Fetched')
 	fetchBtn.removeAttribute('disabled')
-	fetchBtn.textContent = 'Fetch'
+	fetchBtn.lastElementChild!.textContent = 'Fetch'
+	fetchBtn.classList.remove('gl-busy')
 	if (ok) void reload()
 })
 
