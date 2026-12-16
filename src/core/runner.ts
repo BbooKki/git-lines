@@ -1,6 +1,6 @@
 // Shared git command runner and repository operations for both the Orca worker and the TUI.
 import { execFile } from 'node:child_process'
-import fs from 'node:fs'
+import fs, { type FSWatcher } from 'node:fs'
 import { DEFAULT_PROTECTED, commands, protectionProblem, validate, type Action, type InProgress } from './actions.ts'
 import { escapeRegex, looksLikeHash } from './format.ts'
 import {
@@ -256,4 +256,73 @@ export async function runAction(
 
 export async function fetchAll(repo: string): Promise<{ error: string | null }> {
 	return toActionResult(await git(['fetch', '--all', '--prune'], repo))
+}
+
+const GIT_FILES = /^(HEAD|index|packed-refs|FETCH_HEAD|ORIG_HEAD|MERGE_HEAD|config|refs\/.*)$/
+const SKIP_DIRS = /(^|\/)(node_modules|\.dart_tool|build|\.gradle|Pods|\.idea|\.next|dist|\.orca)(\/|$)/
+
+/** Event-driven repo watcher (macOS FSEvents via fs.watch, zero polling, no network/fetch). */
+export class RepoWatcher {
+	private watchers: FSWatcher[] = []
+	private repo: string | null = null
+	private timer: ReturnType<typeof setTimeout> | null = null
+	private pending = new Set<string>()
+	private gitChanged = false
+	private readonly onChange: (repo: string) => void
+	quietUntil = 0
+
+	constructor(onChange: (repo: string) => void) {
+		this.onChange = onChange
+	}
+
+	async watch(repo: string): Promise<void> {
+		if (repo === this.repo) return
+		this.stop()
+		this.repo = repo
+		const dirs = await git(['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'], repo)
+		if (!dirs.ok || this.repo !== repo) return
+		for (const dir of new Set(dirs.out.split('\n').filter(Boolean))) {
+			this.add(dir, (rel) => { if (GIT_FILES.test(rel)) { this.gitChanged = true; this.schedule() } })
+		}
+		this.add(repo, (rel) => {
+			if (rel === '.git' || rel.startsWith('.git/') || SKIP_DIRS.test(rel)) return
+			this.pending.add(rel)
+			this.schedule()
+		})
+	}
+
+	stop(): void {
+		this.watchers.forEach((w) => w.close())
+		this.watchers = []
+		this.repo = null
+		if (this.timer) clearTimeout(this.timer)
+	}
+
+	private add(dir: string, onFile: (rel: string) => void): void {
+		try {
+			this.watchers.push(fs.watch(dir, { recursive: true }, (_event, file) => { if (file) onFile(String(file).replace(/\\/g, '/')) }))
+		} catch { /* a folder we cannot watch only loses auto-refresh */ }
+	}
+
+	private schedule(): void {
+		if (this.timer) clearTimeout(this.timer)
+		this.timer = setTimeout(() => void this.flush(), 600)
+	}
+
+	private async flush(): Promise<void> {
+		const repo = this.repo
+		const files = [...this.pending]
+		const gitChanged = this.gitChanged
+		this.pending.clear()
+		this.gitChanged = false
+		if (!repo || Date.now() < this.quietUntil) return
+		let changed = gitChanged
+		if (!changed && files.length > 0) {
+			// Only files git does not ignore count.
+			const ignored = await git(['check-ignore', '--stdin', '-z'], repo, files.join('\0') + '\0')
+			const ignoredSet = new Set(ignored.out.split('\0').filter(Boolean))
+			changed = files.some((f) => !ignoredSet.has(f))
+		}
+		if (changed) this.onChange(repo)
+	}
 }

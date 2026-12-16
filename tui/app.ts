@@ -3,7 +3,7 @@ import path from 'node:path'
 import { DEFAULT_PROTECTED, describe, isDestructive, protectionProblem, validate, type Action } from '../src/core/actions.ts'
 import type { CommitInfo, FileChange } from '../src/core/git.ts'
 import {
-	checkAction, checkoutRef, commitDetails, createBranch, fetchAll, fileDiff, loadRepo, runAction, searchCommits,
+	RepoWatcher, checkAction, checkoutRef, commitDetails, createBranch, fetchAll, fileDiff, loadRepo, runAction, searchCommits,
 	type RepoPage
 } from '../src/core/runner.ts'
 import { buildActionMenu, type MenuEntry } from './actions_menu.ts'
@@ -190,9 +190,17 @@ export async function runTui(repo: string): Promise<void> {
 	const state = createInitialState(repo)
 	let cleanedUp = false
 
+	const watcher = new RepoWatcher(() => {
+		if (cleanedUp || state.loading || state.searchingInput) return
+		if (state.view === 'graph') {
+			void reload()
+		}
+	})
+
 	const cleanup = () => {
 		if (cleanedUp) return
 		cleanedUp = true
+		watcher.stop()
 		process.stdout.off('resize', onResize)
 		process.stdin.off('data', onData)
 		if (process.stdin.setRawMode) process.stdin.setRawMode(false)
@@ -339,6 +347,7 @@ export async function runTui(repo: string): Promise<void> {
 	}
 
 	const reload = async () => {
+		watcher.quietUntil = Date.now() + 1200
 		state.loading = true
 		state.error = null
 		render()
@@ -457,6 +466,7 @@ export async function runTui(repo: string): Promise<void> {
 	const executeConfirm = async () => {
 		const c = state.confirm
 		if (!c || c.blockedReason) return
+		watcher.quietUntil = Date.now() + 1200
 		state.loading = true
 		render()
 		const patterns = state.page?.protected ?? DEFAULT_PROTECTED
@@ -839,6 +849,7 @@ export async function runTui(repo: string): Promise<void> {
 	process.on('SIGTERM', () => { cleanup(); process.exit(0) })
 
 	await reload()
+	void watcher.watch(repo)
 }
 
 function clampScroll(scroll: number, totalLines: number, viewHeight: number): number {

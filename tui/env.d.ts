@@ -1,4 +1,7 @@
 // Minimal Node.js globals/modules for type-checking tui/ without @types/node.
+declare function setTimeout(fn: () => void, ms: number): unknown
+declare function clearTimeout(id: unknown): void
+
 declare const process: {
 	argv: string[]
 	cwd(): string
@@ -55,13 +58,16 @@ declare module 'node:child_process' {
 }
 
 declare module 'node:fs' {
+	interface FSWatcher { close(): void }
 	const fs: {
 		existsSync(path: string): boolean
 		readFileSync(path: string, encoding: 'utf8'): string
+		watch(path: string, options: { recursive?: boolean }, listener: (event: string, file: string | null) => void): FSWatcher
 		mkdtempSync(prefix: string): string
 		writeFileSync(path: string, data: string): void
 		rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void
 	}
+	export type { FSWatcher }
 	export default fs
 }
 

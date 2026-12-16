@@ -90,6 +90,38 @@ test('graph view renders Dylan mock structure: date group, HEAD, connector, merg
 	assert.ok(!hiddenRemotes.lines[1].includes('┆origin/dev┆'), 'remote label should be hidden when showRemotes is false')
 })
 
+test('date group headers preserve active vertical lane lines instead of cutting through them', () => {
+	const page = {
+		commits: [
+			{
+				hash: 'aaaa111100000000000000000000000000000000',
+				parents: ['bbbb222200000000000000000000000000000000'],
+				author: 'Dylan',
+				email: 'd@e.com',
+				date: NOW_SEC - DAY,
+				committed: NOW_SEC - DAY,
+				subject: 'yesterday commit'
+			},
+			{
+				hash: 'bbbb222200000000000000000000000000000000',
+				parents: [],
+				author: 'Dylan',
+				email: 'd@e.com',
+				date: NOW_SEC - 10 * DAY,
+				committed: NOW_SEC - 10 * DAY,
+				subject: 'older commit'
+			}
+		],
+		refs: { heads: [], remotes: [], tags: [] },
+		head: { hash: 'aaaa111100000000000000000000000000000000', branch: 'dev', upstream: null, ahead: 0, behind: 0 },
+		stashes: [],
+		uncommitted: 0
+	}
+	const { lines } = renderGraphView(page, { width: 80, selectedIndex: -1, mode: 'none', now: NOW_MS })
+	assert.equal(lines[0], '    YESTERDAY')
+	assert.ok(lines[2].startsWith(' │  '), `expected continuous lane line on date group header, got: ${JSON.stringify(lines[2])}`)
+})
+
 test('graph view shows uncommitted row and stash square', () => {
 	const page = {
 		commits: [
@@ -119,8 +151,12 @@ test('graph view shows uncommitted row and stash square', () => {
 	assert.deepEqual(itemLineMap, [0, 2])
 	assert.ok(lines[0].includes('◌'))
 	assert.ok(lines[0].includes('Uncommitted changes (3 files)'))
+	assert.ok(lines[1].startsWith(' ┆  '), `expected dashed uncommitted connector on date header, got: ${JSON.stringify(lines[1])}`)
 	assert.ok(lines[2].includes('■'))
 	assert.ok(lines[2].includes('■ stash@{0}'))
+
+	const colored = renderGraphView(page, { width: 80, selectedIndex: 0, mode: 'truecolor', now: NOW_MS })
+	assert.ok(colored.lines[1].includes('\x1b[38;2;240;163;58m┆'), 'uncommitted connector should be amber #f0a33a')
 })
 
 test('details view renders labeled metadata and file tree', () => {

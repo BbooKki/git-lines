@@ -151,6 +151,23 @@ function buildRefIndex(refs: RefInfo): {
 	return { heads: index(refs.heads), remotes: index(refs.remotes), tags: index(refs.tags) }
 }
 
+function renderDateGroupPrefix(row: Row, graphWidth: number, mode: ColorMode, uncommittedCol?: number): string {
+	const w = Math.max(graphWidth, 1)
+	const cells: string[] = []
+	for (let c = 0; c < w; c++) {
+		const incoming = row.segments.find((s) => s.fromY === 'top' && s.fromCol === c)
+		if (incoming) {
+			const ch = incoming.color === SIDE ? '┆' : '│'
+			cells.push(style(ch, mode, fg(laneHex(incoming.color), mode)))
+		} else if (uncommittedCol === c) {
+			cells.push(style('┆', mode, fg(UNCOMMITTED_HEX, mode)))
+		} else {
+			cells.push(' ')
+		}
+	}
+	return cells.join('')
+}
+
 function renderRefPills(
 	hash: string,
 	refIdx: ReturnType<typeof buildRefIndex>,
@@ -246,7 +263,9 @@ export function renderGraphView(
 			const group = dateGroup(c.committed, nowMs).toUpperCase()
 			if (group !== lastGroup) {
 				lastGroup = group
-				lines.push(` ${style(group, mode, fg(HEADER_HEX, mode), BOLD)}`)
+				const uncommittedCol = page.uncommitted > 0 && commitIdx === 1 ? 0 : undefined
+				const prefix = renderDateGroupPrefix(row, graphWidth, mode, uncommittedCol)
+				lines.push(` ${prefix}  ${style(group, mode, fg(HEADER_HEX, mode), BOLD)}`)
 			}
 		}
 
