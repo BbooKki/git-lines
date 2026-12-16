@@ -157,11 +157,12 @@ function renderRefPills(
 	headBranch: string | null,
 	stash: StashEntry | undefined,
 	laneColor: string,
+	showRemotes: boolean,
 	mode: ColorMode
 ): string {
 	const pills: string[] = []
 	const locals = refIdx.heads.get(hash) ?? []
-	const remotes = refIdx.remotes.get(hash) ?? []
+	const remotes = showRemotes ? (refIdx.remotes.get(hash) ?? []) : []
 	const tags = refIdx.tags.get(hash) ?? []
 
 	for (const b of locals) {
@@ -194,6 +195,7 @@ export interface GraphViewOptions {
 	mode: ColorMode
 	now?: number
 	showDateGroups?: boolean
+	showRemotes?: boolean
 }
 
 export function renderGraphView(
@@ -203,6 +205,7 @@ export function renderGraphView(
 	const { width, selectedIndex, mode } = opts
 	const nowMs = opts.now ?? Date.now()
 	const showDateGroups = opts.showDateGroups ?? true
+	const showRemotes = opts.showRemotes ?? true
 	const items = buildItems(page)
 	const refIdx = buildRefIndex(page.refs)
 	const lines: string[] = []
@@ -255,7 +258,7 @@ export function renderGraphView(
 		const hex = laneHex(row.color)
 
 		const graphStr = padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide }, mode), graphWidth)
-		const pills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, mode)
+		const pills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode)
 
 		const timeStr = padLeft(shortTime(c.committed, nowMs), 12).trimStart()
 		const timeCol = padLeft(timeStr, 6)

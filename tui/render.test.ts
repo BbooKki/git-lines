@@ -78,6 +78,15 @@ test('graph view renders Dylan mock structure: date group, HEAD, connector, merg
 	assert.ok(lines[3].includes('stop reporting offline API failures'))
 	assert.ok(lines[4].includes('○╯'))
 	assert.ok(lines[4].includes('PR #173'))
+
+	const hiddenRemotes = renderGraphView(page, {
+		width: 115,
+		selectedIndex: 0,
+		mode: 'none',
+		now: NOW_MS,
+		showRemotes: false
+	})
+	assert.ok(!hiddenRemotes.lines[1].includes('┆origin/dev┆'), 'remote label should be hidden when showRemotes is false')
 })
 
 test('graph view shows uncommitted row and stash square', () => {

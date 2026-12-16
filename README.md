@@ -3,6 +3,8 @@
 A commit graph in Orca's right sidebar: every branch as a coloured lane, with commit
 details, uncommitted changes and quick branch actions.
 
+> Working on this repo? Read [AGENTS.md](AGENTS.md) first.
+
 ## Features
 
 - Lane graph for all branches, tags and (optionally) remote branches
@@ -27,13 +29,21 @@ details, uncommitted changes and quick branch actions.
 Orca shows what the plugin asks for (read your workspaces, keep its own settings) and
 the command to approve it.
 
+## Terminal (TUI)
+
+Requires **Node.js >= 22.18** (runs `.ts` files directly with zero dependencies).
+
+    node tui/cli.ts [path]              # run directly from the repo
+    npm link && git-lanes [path]        # or install globally as `git-lanes`
+
+Keys: `↑↓` / `j k` move, `Enter` commit details, `d` inline diff, `a` git actions (with exact-command confirmation and protected branches), `f` fetch, `/` search, `r` toggle remotes, `R` refresh, `M` load more, `Esc` back, `?` help, `q` quit.
+
 ## Develop
 
     orca plugin dev watch . --check --shot .orca/shots
     orca plugin test .
 
-`src/graph.ts` is the lane layout (pure, unit-tested), `src/git.ts` builds git arguments
-and parses output, `src/worker.ts` runs git, `src/panel.ts` draws the panel.
+`src/core/` holds the shared pure modules (`graph.ts`, `git.ts`, `actions.ts`, `format.ts`, `runner.ts`) used by both the Orca plugin (`src/worker.ts`, `src/panel.ts`) and the terminal UI (`tui/`).
 
 ## License
 

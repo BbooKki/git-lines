@@ -49,7 +49,7 @@ async function main(): Promise<void> {
 			width,
 			mode
 		})
-		const { lines } = renderGraphView(page, { width, selectedIndex: 0, mode })
+		const { lines } = renderGraphView(page, { width, selectedIndex: 0, mode, showRemotes: remotes })
 		process.stdout.write(`${header}\n${lines.slice(0, 35).join('\n')}\n`)
 		return
 	}

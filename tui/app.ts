@@ -217,7 +217,8 @@ export async function runTui(repo: string): Promise<void> {
 				const out = renderGraphView(state.page, {
 					width,
 					selectedIndex: state.selected,
-					mode: state.mode
+					mode: state.mode,
+					showRemotes: state.remotes
 				})
 				bodyLines = out.lines
 				const selLine = out.itemLineMap[state.selected] ?? 0
@@ -234,8 +235,13 @@ export async function runTui(repo: string): Promise<void> {
 			statusText = 'loading…'
 		} else if (!statusText && state.view === 'graph' && state.page) {
 			const count = state.page.commits.length
-			const suffix = state.searchQuery !== null ? (state.searchTruncated ? '+' : '') : (state.page.more ? '+ (M more)' : '')
-			statusText = `${count}${suffix} commits`
+			if (state.searchQuery !== null) {
+				statusText = `${count}${state.searchTruncated ? '+' : ''} commits`
+			} else if (state.page.more) {
+				statusText = `${count}+ commits · M: load more`
+			} else {
+				statusText = `${count} commits`
+			}
 		} else if (!statusText && state.view === 'details' && state.details) {
 			statusText = `${state.details.files.length} files`
 		} else if (!statusText && state.view === 'diff' && state.diff) {
