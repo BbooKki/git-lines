@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process'
 import fs, { type FSWatcher } from 'node:fs'
 import path from 'node:path'
 import { escapeRegex, looksLikeHash } from './format'
+import { commands, validate, type Action, type InProgress } from './actions'
 import {
 	LOG_FORMAT, REFS_ARGS, SHOW_FORMAT, logArgs, searchArgs, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats
 } from './git'
@@ -18,7 +19,7 @@ interface RunResult { ok: boolean; out: string; err: string }
 function run(file: string, args: string[], cwd?: string, input?: string): Promise<RunResult> {
 	return new Promise((resolve) => {
 		const child = execFile(file, args, { cwd, maxBuffer: 64 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } },
-			(error, stdout, stderr) => resolve({ ok: !error, out: String(stdout), err: String(stderr || (error && error.message) || '').trim() }))
+			(error, stdout, stderr) => resolve({ ok: !error, out: String(stdout), err: (String(stderr).trim() || (error ? String(stdout).trim() : '') || (error ? error.message : '')).slice(0, 2000) }))
 		if (input !== undefined) child.stdin?.end(input)
 	})
 }
@@ -139,6 +140,29 @@ async function uncommittedFiles(repo: string) {
 	return { files: withStats(parseStatus(status.out), parseNumstat(numstat.out)) }
 }
 
+/** Which multi-step operation, if any, is waiting in this repo. */
+async function inProgress(repo: string): Promise<InProgress | null> {
+	const r = await git(['rev-parse', '--path-format=absolute', '--git-path', 'MERGE_HEAD', '--git-path', 'rebase-merge', '--git-path', 'rebase-apply', '--git-path', 'CHERRY_PICK_HEAD', '--git-path', 'REVERT_HEAD'], repo)
+	if (!r.ok) return null
+	const [merge, rebaseMerge, rebaseApply, pick, revert] = r.out.split('\n')
+	if (fs.existsSync(rebaseMerge) || fs.existsSync(rebaseApply)) return 'rebase'
+	if (fs.existsSync(pick)) return 'cherry-pick'
+	if (fs.existsSync(revert)) return 'revert'
+	if (fs.existsSync(merge)) return 'merge'
+	return null
+}
+
+/** Checks git-level facts the action needs (the ref exists, the tag name is valid). */
+async function checkAction(repo: string, a: Action): Promise<string | null> {
+	const bad = validate(a)
+	if (bad) return bad
+	if ('ref' in a && !(await git(['rev-parse', '--verify', '-q', `${a.ref}^{commit}`], repo)).ok) return `"${a.ref}" is not a branch or commit here.`
+	if (a.kind === 'createTag' && !(await git(['check-ref-format', `refs/tags/${a.name}`], repo)).ok) return `"${a.name}" is not a valid tag name.`
+	return null
+}
+
+const DIFF_LIMIT = 400_000
+
 function orcaCli(args: string[]): Promise<ActionResult> {
 	return run(ORCA_CLI, [...args, '--json']).then((r) => {
 		if (r.ok) return { error: null }
@@ -185,7 +209,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 			refs: parseRefs(refs.out),
 			head: { hash: head.ok ? head.out.trim() : null, branch: branch.ok ? branch.out.trim() : null },
 			uncommitted: status.ok ? parseStatus(status.out).length : 0,
-			more
+			more,
+			inProgress: await inProgress(input.repo)
 		}
 	})
 
@@ -250,6 +275,36 @@ export default function activate(orca: OrcaWorkerApi): void {
 		if (!(await validBranchName(name, repo))) return { error: `"${name}" is not a valid branch name.` }
 		if (!/^[0-9a-f]{4,64}$/i.test(at)) return { error: 'Invalid commit.' }
 		return action(await git(checkout ? ['checkout', '-b', name, at] : ['branch', name, at], repo))
+	})
+
+	orca.panels.handle('lanes.run', async ({ repo, action: a }) => {
+		const problem = await checkAction(repo, a)
+		// invalid: nothing ran, so the dialog stays open for the person to fix their input.
+		if (problem) return { error: problem, invalid: true }
+		quiet()
+		for (const args of commands(a)) {
+			const r = await git(args, repo)
+			quiet()
+			if (!r.ok) return { error: r.err || `git ${args[0]} failed` }
+		}
+		return { error: null }
+	})
+
+	orca.panels.handle('lanes.fileDiff', async ({ repo, hash, path: file, oldPath, untracked }) => {
+		if (file.startsWith('/') || file.split('/').includes('..')) return { error: 'Invalid file path.' }
+		let r: RunResult
+		if (hash === UNCOMMITTED) {
+			// Untracked files have no history: diff against an empty file (exit code 1 means "differs").
+			r = untracked
+				? await git(['diff', '--no-color', '--no-index', '--', '/dev/null', file], repo)
+				: await git(['diff', '--no-color', 'HEAD', '--', file], repo)
+		} else {
+			if (!/^[0-9a-f]{4,64}$/i.test(hash)) return { error: 'Invalid commit.' }
+			const paths = oldPath && oldPath !== file ? [oldPath, file] : [file]
+			r = await git(['show', '--no-color', '--format=', '-M', '--diff-merges=first-parent', hash, '--', ...paths], repo)
+		}
+		if (!r.ok && !r.out) return { error: r.err || 'git diff failed' }
+		return { diff: r.out.slice(0, DIFF_LIMIT), truncated: r.out.length > DIFF_LIMIT }
 	})
 
 	orca.panels.handle('lanes.fetch', async ({ repo }) => action(await git(['fetch', '--all', '--prune'], repo)))

@@ -10,8 +10,10 @@ details, uncommitted changes and quick branch actions.
 - Search the whole history by message, author or hash
 - Repo picker that follows the focused Orca workspace
 - Branch filter, load-more paging, auto-refresh when the repo changes
-- Commit details: message, author, changed files with +/- counts
-- Uncommitted changes row; click a file to open its diff in Orca
+- Click a commit to expand its details in place: message, author, files with +/- counts, and each file's diff
+- Uncommitted changes row: stage, unstage, discard per file, open the diff in Orca; stash, discard all, clean
+- Commit actions with a preview of the exact git command: check out, branch, tag, cherry-pick, revert,
+  reset (soft / mixed / hard), merge, rebase; a banner to abort a merge or rebase stopped on conflicts
 - Right-click: check out a branch (remote branches get a local tracking branch),
   create a branch at any commit, copy hash / subject / branch name
 - Double-click a branch label to check it out; Fetch button for all remotes

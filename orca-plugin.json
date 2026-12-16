@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-lanes",
   "name": "Git Lanes",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "A commit graph for Orca: branches as colored lanes, commit details, uncommitted changes and quick actions.",
   "license": "MIT",
   "engines": {

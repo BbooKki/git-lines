@@ -45,10 +45,10 @@ test('parses refs: peeled tags, remote HEAD skipped', () => {
 test('parses porcelain status: modified, staged add, rename, untracked', () => {
 	const out = [' M lib/a.dart', 'A  lib/new.dart', 'R  lib/to.dart', 'lib/from.dart', '?? notes.txt', ''].join('\0')
 	assert.deepEqual(parseStatus(out), [
-		{ status: 'M', path: 'lib/a.dart', additions: null, deletions: null },
-		{ status: 'A', path: 'lib/new.dart', additions: null, deletions: null },
-		{ status: 'R', path: 'lib/to.dart', oldPath: 'lib/from.dart', additions: null, deletions: null },
-		{ status: 'U', path: 'notes.txt', additions: null, deletions: null }
+		{ status: 'M', path: 'lib/a.dart', additions: null, deletions: null, staged: false, unstaged: true },
+		{ status: 'A', path: 'lib/new.dart', additions: null, deletions: null, staged: true, unstaged: false },
+		{ status: 'R', path: 'lib/to.dart', oldPath: 'lib/from.dart', additions: null, deletions: null, staged: true, unstaged: false },
+		{ status: 'U', path: 'notes.txt', additions: null, deletions: null, staged: false, unstaged: true }
 	])
 })
 

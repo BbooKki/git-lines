@@ -4,11 +4,14 @@ import type { FileChange, LogCommit, RefInfo } from './git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
 import { dateGroup, mergeInfo } from './format'
+import { describe, isDestructive, type Action, type ResetMode } from './actions'
 
 const PAGE = 200
 const ROW_H = 26
-const LANE_W = 14
-const PALETTE = ['#4f8ff7', '#ef6f6c', '#3fb27f', '#f0a33a', '#a074ec', '#2fb8c4', '#e26aa6', '#8fb339', '#d98a4e', '#6d7fe0']
+const LANE_W = 12
+const LINE_W = 1.6
+/** Warm, muted lane colours: gold, magenta, violet, brown, teal, sky, coral, olive. */
+const PALETTE = ['#c9a227', '#d9558c', '#a27be8', '#a86f32', '#3cb3a3', '#5b9be6', '#e07a5f', '#8aa53a']
 const laneColor = (i: number) => PALETTE[i % PALETTE.length]
 /** Accent for work in progress (the uncommitted row). */
 const WIP = '#f0a33a'
@@ -86,9 +89,9 @@ async function runAction(p: Promise<{ error: string | null }>, ok?: string): Pro
 const root = h('div', { class: 'gl' })
 const toolbar = h('div', { class: 'gl-toolbar' })
 const list = h('div', { class: 'gl-list', tabindex: 0 })
-const detailsPane = h('div', { class: 'gl-details', hidden: true })
+const banner = h('div', { class: 'gl-banner', hidden: true })
 const status = h('div', { class: 'gl-status' })
-root.append(toolbar, list, detailsPane, status)
+root.append(toolbar, banner, list, status)
 
 const repoSelect = h('select', { class: 'gl-select', title: 'Repository' })
 const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown' })
@@ -142,12 +145,21 @@ async function reload(more = false): Promise<void> {
 	renderBranches()
 	if (state.query) { await runSearch(); return }
 	renderList()
+	renderBanner()
 	if (state.selected && !state.commits.some((c) => c.hash === state.selected)) {
 		// The selected row is gone (e.g. uncommitted changes were committed or discarded).
-		state.selected = null
-		state.details = null
-		detailsPane.hidden = true
+		closeDetails()
 	} else if (state.selected) void showDetails(state.selected, true)
+}
+
+/** A merge, rebase, cherry-pick or revert stopped on conflicts: say so and offer the way out. */
+function renderBanner(): void {
+	const op = state.data?.inProgress
+	if (!op) { banner.hidden = true; banner.replaceChildren(); return }
+	const abort = h('button', { class: 'gl-btn gl-btn-danger' }, `Abort ${op}`)
+	abort.addEventListener('click', () => confirmAction({ title: `Abort ${op}`, ok: 'Abort', text: `Stops the ${op} and returns the branch to how it was before it started.`, build: () => ({ kind: 'abort', op }) }))
+	banner.replaceChildren(h('span', {}, h('b', {}, `${op[0].toUpperCase()}${op.slice(1)} in progress.`), ' Resolve the conflicts, stage the files and commit — or abort.'), abort)
+	banner.hidden = false
 }
 
 function buildRows(): void {
@@ -186,23 +198,43 @@ function refsByCommit(refs: RefInfo): Map<string, { kind: 'head' | 'remote' | 't
 	return map
 }
 
+/** A lane segment as SVG path data: straight down, or sideways with a rounded corner (railway style). */
+function segmentPath(x1: number, y1: number, x2: number, y2: number): string {
+	if (x1 === x2) return `M${x1} ${y1}L${x2} ${y2}`
+	const dir = x2 > x1 ? 1 : -1
+	// As round as the space allows: a quarter circle across the whole gap when it fits.
+	const r = Math.min(Math.abs(x2 - x1), Math.abs(y2 - y1))
+	return y1 === 0
+		// Coming down from above into the dot: down, quarter circle, across.
+		? `M${x1} ${y1}L${x1} ${y2 - r}A${r} ${r} 0 0 ${dir > 0 ? 0 : 1} ${x1 + dir * r} ${y2}L${x2} ${y2}`
+		// Leaving the dot for another lane: across, quarter circle, down.
+		: `M${x1} ${y1}L${x2 - dir * r} ${y1}A${r} ${r} 0 0 ${dir > 0 ? 1 : 0} ${x2} ${y1 + r}L${x2} ${y2}`
+}
+
 function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = false): SVGElement {
 	const width = state.width * LANE_W + 8
 	const x = (col: number) => 4 + col * LANE_W + LANE_W / 2
 	const y = { top: 0, mid: ROW_H / 2, bottom: ROW_H }
 	const svg = s('svg', { width, height: ROW_H, class: 'gl-graph' })
 	for (const seg of row.segments) {
-		const x1 = x(seg.fromCol), y1 = y[seg.fromY], x2 = x(seg.toCol), y2 = y[seg.toY]
-		const d = x1 === x2
-			? `M${x1} ${y1}L${x2} ${y2}`
-			: `M${x1} ${y1}C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`
+		const d = segmentPath(x(seg.fromCol), y[seg.fromY], x(seg.toCol), y[seg.toY])
 		const wip = (commit.uncommitted && seg.fromY === 'mid') || (belowWip && seg.fromY === 'top' && seg.fromCol === row.col && seg.toCol === row.col)
-		svg.append(s('path', { d, stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': 2, fill: 'none', 'stroke-dasharray': wip ? '3 2.5' : undefined }))
+		svg.append(s('path', { d, stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': LINE_W, fill: 'none', 'stroke-linecap': 'round', 'stroke-dasharray': wip ? '3 2.5' : undefined }))
 	}
 	const color = laneColor(row.color)
-	if (commit.uncommitted) svg.append(s('circle', { cx: x(row.col), cy: y.mid, r: 4.5, fill: 'var(--orca-background)', stroke: WIP, 'stroke-width': 2.5 }))
-	else if (isHead) svg.append(s('circle', { cx: x(row.col), cy: y.mid, r: 4.5, fill: 'var(--orca-background)', stroke: color, 'stroke-width': 2.5 }))
-	else svg.append(s('circle', { cx: x(row.col), cy: y.mid, r: commit.parents.length > 1 ? 3 : 4, fill: color }))
+	const cx = x(row.col), cy = y.mid
+	if (commit.uncommitted) {
+		svg.append(s('circle', { cx, cy, r: 4.5, fill: 'var(--orca-background)', stroke: WIP, 'stroke-width': 2 }))
+	} else if (isHead) {
+		// Checked out: a ring with a dot inside.
+		svg.append(s('circle', { cx, cy, r: 5, fill: 'var(--orca-background)', stroke: color, 'stroke-width': LINE_W }))
+		svg.append(s('circle', { cx, cy, r: 2.3, fill: color }))
+	} else if (commit.parents.length > 1) {
+		// Merge commits: hollow rings.
+		svg.append(s('circle', { cx, cy, r: 4, fill: 'var(--orca-background)', stroke: color, 'stroke-width': LINE_W }))
+	} else {
+		svg.append(s('circle', { cx, cy, r: 3.6, fill: color }))
+	}
 	return svg
 }
 
@@ -211,7 +243,7 @@ function groupHeader(label: string, passing: Row['segments'], width = state.widt
 	const svg = s('svg', { width, height: 22, class: 'gl-graph' })
 	for (const seg of passing) {
 		const x = 4 + seg.toCol * LANE_W + LANE_W / 2
-		svg.append(s('path', { d: `M${x} 0L${x} 22`, stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': 2, fill: 'none', 'stroke-dasharray': wip ? '3 2.5' : undefined }))
+		svg.append(s('path', { d: `M${x} 0L${x} 22`, stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': LINE_W, fill: 'none', 'stroke-dasharray': wip ? '3 2.5' : undefined }))
 	}
 	return h('div', { class: 'gl-group', role: 'heading', 'aria-level': 3 }, h('div', { class: 'gl-cell-graph' }, svg as unknown as Node), h('span', {}, label))
 }
@@ -314,111 +346,354 @@ async function runSearch(): Promise<void> {
 	renderList()
 }
 
-// ---------- details ----------
-async function showDetails(hash: string, keepScroll = false): Promise<void> {
+// ---------- details: an expansion right under the clicked row ----------
+let expansion: HTMLElement | null = null
+const openDiffs = new Set<string>()
+
+function closeDetails(): void {
+	expansion?.remove()
+	expansion = null
+	state.selected = null
+	state.details = null
+	openDiffs.clear()
+	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
+}
+
+async function showDetails(hash: string, refresh = false): Promise<void> {
 	if (!state.repo) return
+	if (!refresh && state.selected === hash && expansion) { closeDetails(); return }
+	if (!refresh) openDiffs.clear()
 	state.selected = hash
 	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
-	list.querySelector(`[data-hash="${CSS.escape(hash)}"]`)?.classList.add('gl-row-selected')
+	list.querySelector(`.gl-row[data-hash="${CSS.escape(hash)}"]`)?.classList.add('gl-row-selected')
 	const r = await call(orca.plugin.request('lanes.details', { repo: state.repo, hash }))
 	if (!r || state.selected !== hash) return
 	if ('error' in r) { toast(r.error, true); return }
 	state.details = r
-	const scroll = detailsPane.scrollTop
 	renderDetails(hash, r)
-	if (keepScroll) detailsPane.scrollTop = scroll
 }
 
-function fileRow(f: FileChange, clickable: boolean): HTMLElement {
-	const name = f.path.split('/').pop() as string
-	const dir = f.path.slice(0, f.path.length - name.length)
-	const el = h('div', { class: `gl-file${clickable ? ' gl-file-link' : ''}`, title: f.oldPath ? `${f.oldPath} → ${f.path}` : f.path },
-		h('span', { class: `gl-st gl-st-${f.status}` }, f.status),
-		h('span', { class: 'gl-file-name' }, name),
-		h('span', { class: 'gl-file-dir' }, dir),
-		h('span', { class: 'gl-file-stat' },
-			f.additions !== null ? h('span', { class: 'gl-add' }, `+${f.additions}`) : null,
-			f.deletions !== null ? h('span', { class: 'gl-del' }, `−${f.deletions}`) : null)
-	)
-	if (clickable) el.addEventListener('click', () => {
-		void runAction(orca.plugin.request('lanes.openDiff', { repo: state.repo as string, path: f.path, status: f.status }))
-	})
-	return el
+/** Lanes that continue below the selected row, drawn through the expansion so the graph stays whole. */
+function passThrough(hash: string): SVGElement {
+	const i = state.commits.findIndex((c) => c.hash === hash)
+	const row = state.results ? null : state.rows[i]
+	const width = state.results ? LANE_W + 8 : state.width * LANE_W + 8
+	const svg = s('svg', { width, height: '100%', class: 'gl-graph', preserveAspectRatio: 'none' })
+	if (row) for (const seg of row.segments.filter((x) => x.toY === 'bottom')) {
+		const x = 4 + seg.toCol * LANE_W + LANE_W / 2
+		const wip = !!state.commits[i]?.uncommitted
+		svg.append(s('line', { x1: x, x2: x, y1: 0, y2: '100%', stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': LINE_W, 'stroke-dasharray': wip ? '3 2.5' : undefined }))
+	}
+	return svg
 }
 
 function renderDetails(hash: string, d: DetailsOutput): void {
-	const close = h('button', { class: 'gl-btn gl-close', title: 'Close' }, '✕')
-	close.addEventListener('click', () => { detailsPane.hidden = true; state.selected = null; list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected')) })
+	const rowEl = list.querySelector<HTMLElement>(`.gl-row[data-hash="${CSS.escape(hash)}"]`)
+	if (!rowEl) return
 	const uncommitted = hash === UNCOMMITTED
-	const head = uncommitted
-		? h('div', { class: 'gl-d-head' }, h('div', { class: 'gl-d-title' }, 'Uncommitted changes'), close)
-		: h('div', { class: 'gl-d-head' }, h('div', { class: 'gl-d-title' }, (d.info?.body ?? '').split('\n')[0]), close)
-	const meta = d.info ? h('div', { class: 'gl-d-meta' },
-		h('span', {}, d.info.author), ' · ', h('span', { title: fullDate(d.info.authorDate) }, relativeTime(d.info.authorDate)), ' · ',
-		copyable(d.info.hash.slice(0, 10), d.info.hash),
-		d.info.parents.length > 1 ? h('span', { class: 'gl-d-merge' }, ` · merge of ${d.info.parents.length} parents`) : null
-	) : null
-	const bodyRest = d.info ? d.info.body.split('\n').slice(1).join('\n').trim() : ''
-	const body = bodyRest ? h('pre', { class: 'gl-d-body' }, bodyRest) : null
-	const files = h('div', { class: 'gl-d-files' },
-		h('div', { class: 'gl-d-sub' }, `${d.files.length} file${d.files.length === 1 ? '' : 's'} changed${uncommitted ? ' · click a file to open its diff' : ''}`),
-		...d.files.map((f) => fileRow(f, uncommitted)))
-	detailsPane.replaceChildren(head, meta ?? '', body ?? '', files)
-	detailsPane.hidden = false
+	const commit = state.commits.find((c) => c.hash === hash) as DisplayCommit
+	const close = h('button', { class: 'gl-icon-btn', 'aria-label': 'Close details', title: 'Close' }, '✕')
+	close.addEventListener('click', closeDetails)
+
+	const info = uncommitted
+		? h('div', { class: 'gl-x-info' },
+			h('div', { class: 'gl-x-title' }, 'Uncommitted changes'),
+			h('div', { class: 'gl-x-meta' }, `On ${state.data?.head.branch ?? 'detached HEAD'} · ${d.files.filter((f) => f.staged).length} staged, ${d.files.filter((f) => f.unstaged).length} not staged`),
+			buttonRow([
+				['Stash…', () => stashDialog()],
+				['Discard all…', () => discardAllDialog(), true],
+				['Clean untracked…', () => confirmAction({ title: 'Clean untracked files', text: 'Deletes every untracked file and folder (ignored files are kept). This cannot be undone.', build: () => ({ kind: 'clean' }) }), true]
+			]))
+		: h('div', { class: 'gl-x-info' },
+			h('div', { class: 'gl-x-title' }, (d.info?.body ?? commit.subject).split('\n')[0]),
+			d.info ? h('div', { class: 'gl-x-meta' },
+				d.info.author, ' · ', h('span', { title: fullDate(d.info.authorDate) }, fullDate(d.info.authorDate)), ' · ',
+				copyable(d.info.hash.slice(0, 10), d.info.hash),
+				d.info.committer !== d.info.author ? ` · committed by ${d.info.committer}` : '',
+				d.info.parents.length > 1 ? ` · merge of ${d.info.parents.map((p) => p.slice(0, 7)).join(' + ')}` : '') : null,
+			(() => { const rest = d.info ? d.info.body.split('\n').slice(1).join('\n').trim() : ''; return rest ? h('pre', { class: 'gl-x-body' }, rest) : null })(),
+			buttonRow([
+				['Check out', () => void runAndReload({ kind: 'checkoutCommit', hash }, 'Checked out (detached HEAD)')],
+				['Branch…', () => createBranchDialog(commit)],
+				['Tag…', () => tagDialog(commit)],
+				['Cherry-pick', () => confirmAction({ title: 'Cherry-pick', text: `Applies this commit on top of ${currentName()}.`, build: () => ({ kind: 'cherryPick', hash, merge: commit.parents.length > 1 }) })],
+				['Revert', () => confirmAction({ title: 'Revert', text: `Adds a new commit on ${currentName()} that undoes this one.`, build: () => ({ kind: 'revert', hash, merge: commit.parents.length > 1 }) })],
+				['Reset…', () => resetDialog(commit), true]
+			]))
+
+	const files = h('div', { class: 'gl-x-files' },
+		h('div', { class: 'gl-x-sub' }, `${d.files.length} file${d.files.length === 1 ? '' : 's'} changed · click a file to see its diff`),
+		...d.files.map((f) => fileRow(hash, f)))
+
+	const box = h('div', { class: `gl-expand${uncommitted ? ' gl-expand-wip' : ''}`, 'data-for': hash },
+		h('div', { class: 'gl-cell-graph gl-x-graph', style: `width:${state.results ? LANE_W + 8 : state.width * LANE_W + 8}px` }, passThrough(hash) as unknown as Node),
+		h('div', { class: 'gl-x-body' }, info, files),
+		close)
+	expansion?.remove()
+	expansion = box
+	rowEl.after(box)
+}
+
+function buttonRow(items: [string, () => void, boolean?][]): HTMLElement {
+	return h('div', { class: 'gl-x-actions' }, ...items.map(([label, run, danger]) => {
+		const b = h('button', { class: `gl-btn${danger ? ' gl-btn-danger' : ''}` }, label)
+		b.addEventListener('click', (e) => { e.stopPropagation(); run() })
+		return b
+	}))
+}
+
+function fileRow(hash: string, f: FileChange): HTMLElement {
+	const uncommitted = hash === UNCOMMITTED
+	const name = f.path.split('/').pop() as string
+	const dir = f.path.slice(0, f.path.length - name.length)
+	const key = `${hash}:${f.path}`
+	const tools: HTMLElement[] = []
+	if (uncommitted) {
+		const add = (label: string, title: string, run: () => void, danger = false) => {
+			const b = h('button', { class: `gl-file-tool${danger ? ' gl-file-tool-danger' : ''}`, title }, label)
+			b.addEventListener('click', (e) => { e.stopPropagation(); run() })
+			tools.push(b)
+		}
+		add('Open', 'Open the diff in an Orca tab', () => void runAction(orca.plugin.request('lanes.openDiff', { repo: state.repo as string, path: f.path, status: f.status })))
+		if (f.unstaged) add('Stage', 'git add', () => void runAndReload({ kind: 'stage', path: f.path }))
+		if (f.staged) add('Unstage', 'git restore --staged', () => void runAndReload({ kind: 'unstage', path: f.path }))
+		add('Discard', 'Throw away this file’s changes', () => confirmAction({
+			title: 'Discard changes', text: f.status === 'U' ? `Deletes the untracked file ${f.path}.` : `Restores ${f.path} to the last commit. Your changes to it are lost.`,
+			build: () => ({ kind: 'discardFile', path: f.path, untracked: f.status === 'U' })
+		}), true)
+	}
+	const el = h('div', { class: 'gl-file gl-file-link', title: f.oldPath ? `${f.oldPath} → ${f.path}` : f.path, 'aria-expanded': openDiffs.has(key) ? 'true' : 'false' },
+		h('span', { class: `gl-st gl-st-${f.status}` }, f.status),
+		h('span', { class: 'gl-file-name' }, name),
+		h('span', { class: 'gl-file-dir' }, dir),
+		uncommitted && f.staged ? h('span', { class: 'gl-staged', title: 'Staged' }, 'staged') : null,
+		h('span', { class: 'gl-file-tools' }, ...tools),
+		h('span', { class: 'gl-file-stat' },
+			f.additions !== null ? h('span', { class: 'gl-add' }, `+${f.additions}`) : null,
+			f.deletions !== null ? h('span', { class: 'gl-del' }, `−${f.deletions}`) : null))
+	const wrap = h('div', {}, el)
+	const toggle = async () => {
+		const existing = wrap.querySelector('.gl-diff')
+		if (existing) { existing.remove(); openDiffs.delete(key); el.setAttribute('aria-expanded', 'false'); return }
+		openDiffs.add(key)
+		el.setAttribute('aria-expanded', 'true')
+		const r = await call(orca.plugin.request('lanes.fileDiff', { repo: state.repo as string, hash, path: f.path, ...(f.oldPath ? { oldPath: f.oldPath } : {}), untracked: f.status === 'U' }))
+		if (!r || !openDiffs.has(key)) return
+		wrap.append('error' in r ? h('div', { class: 'gl-diff gl-diff-error' }, r.error) : diffView(r.diff, r.truncated))
+	}
+	el.addEventListener('click', (e) => { e.stopPropagation(); void toggle() })
+	if (openDiffs.has(key)) { openDiffs.delete(key); void toggle() }
+	return wrap
+}
+
+/** A unified diff, with old/new line numbers. */
+function diffView(diff: string, truncated: boolean): HTMLElement {
+	const lines: HTMLElement[] = []
+	let oldNo = 0, newNo = 0, inHunk = false
+	for (const line of diff.split('\n')) {
+		const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/.exec(line)
+		if (hunk) {
+			oldNo = Number(hunk[1]); newNo = Number(hunk[2]); inHunk = true
+			lines.push(h('div', { class: 'gl-dl gl-dl-hunk' }, h('span', { class: 'gl-dn' }, ''), h('span', { class: 'gl-dn' }, ''), h('span', { class: 'gl-dt' }, line)))
+			continue
+		}
+		if (!inHunk) { if (line.startsWith('Binary files')) lines.push(h('div', { class: 'gl-dl gl-dl-hunk' }, h('span', { class: 'gl-dt' }, 'Binary file')) ); continue }
+		if (line.startsWith('\\')) continue
+		const kind = line[0] === '+' ? 'add' : line[0] === '-' ? 'del' : 'ctx'
+		if (line === '' && kind === 'ctx') continue
+		const o = kind === 'add' ? '' : String(oldNo++)
+		const n = kind === 'del' ? '' : String(newNo++)
+		lines.push(h('div', { class: `gl-dl gl-dl-${kind}` }, h('span', { class: 'gl-dn' }, o), h('span', { class: 'gl-dn' }, n), h('span', { class: 'gl-dt' }, line.slice(1) || ' ')))
+		if (lines.length > 3000) { truncated = true; break }
+	}
+	if (lines.length === 0) lines.push(h('div', { class: 'gl-dl gl-dl-hunk' }, h('span', { class: 'gl-dt' }, 'No text changes.')))
+	if (truncated) lines.push(h('div', { class: 'gl-dl gl-dl-hunk' }, h('span', { class: 'gl-dt' }, 'Diff too long: showing the start only.')))
+	return h('div', { class: 'gl-diff' }, ...lines)
 }
 
 function copyable(label: string, text: string): HTMLElement {
-	const el = h('button', { class: 'gl-link', title: 'Copy' }, label)
-	el.addEventListener('click', () => void runAction(orca.plugin.request('lanes.copy', { text }), 'Copied'))
+	const el = h('button', { class: 'gl-link', title: 'Copy full hash' }, label)
+	el.addEventListener('click', (e) => { e.stopPropagation(); void runAction(orca.plugin.request('lanes.copy', { text }), 'Copied') })
 	return el
+}
+
+const currentName = () => state.data?.head.branch ?? 'the detached HEAD'
+
+/** Runs an action and refreshes. Answers 'invalid' when nothing ran (bad input), else whether it succeeded. */
+async function runAndReload(action: Action, ok?: string): Promise<boolean | 'invalid'> {
+	const r = await call(orca.plugin.request('lanes.run', { repo: state.repo as string, action }, { timeoutMs: 120000 }))
+	if (r?.invalid) { toast(r.error ?? 'Invalid input', true); return 'invalid' }
+	if (r?.error) toast(r.error, true)
+	else if (r && ok) toast(ok)
+	await reload()
+	return !!r && !r.error
 }
 
 // ---------- context menu ----------
 let menu: HTMLElement | null = null
 function closeMenu(): void { menu?.remove(); menu = null }
 
-function openMenu(x: number, y: number, items: ({ label: string; run: () => void; danger?: boolean } | null)[]): void {
+type MenuItem = { label: string; run: () => void; danger?: boolean } | null
+
+function openMenu(x: number, y: number, items: MenuItem[]): void {
 	closeMenu()
 	menu = h('div', { class: 'gl-menu', role: 'menu' })
-	for (const item of items) {
+	const clean = items.filter((item, i, all) => item !== null || (i > 0 && all[i - 1] !== null && i < all.length - 1))
+	for (const item of clean) {
 		if (!item) { menu.append(h('div', { class: 'gl-menu-sep' })); continue }
-		const el = h('button', { class: 'gl-menu-item', role: 'menuitem' }, item.label)
+		const el = h('button', { class: `gl-menu-item${item.danger ? ' gl-menu-danger' : ''}`, role: 'menuitem' }, item.label)
 		el.addEventListener('click', () => { closeMenu(); item.run() })
 		menu.append(el)
 	}
 	root.append(menu)
 	const box = menu.getBoundingClientRect()
-	menu.style.left = `${Math.min(x, window.innerWidth - box.width - 4)}px`
-	menu.style.top = `${Math.min(y, window.innerHeight - box.height - 4)}px`
+	menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - box.width - 4))}px`
+	menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - box.height - 4))}px`
 }
 
 function rowMenu(commit: DisplayCommit, x: number, y: number, clickedRef: { name: string; kind: string } | null): void {
 	const data = state.data as LoadOutput
-	const repo = state.repo as string
+	const copy = (label: string, text: string): MenuItem => ({ label, run: () => void runAction(orca.plugin.request('lanes.copy', { text }), 'Copied') })
 	if (commit.uncommitted) {
-		openMenu(x, y, [{ label: 'Show changed files', run: () => void showDetails(UNCOMMITTED) }])
+		openMenu(x, y, [
+			{ label: 'Show changes', run: () => void showDetails(UNCOMMITTED) },
+			null,
+			{ label: 'Stash changes…', run: () => stashDialog() },
+			{ label: 'Discard all changes…', run: () => discardAllDialog(), danger: true },
+			{ label: 'Clean untracked files…', run: () => confirmAction({ title: 'Clean untracked files', text: 'Deletes every untracked file and folder (ignored files are kept). This cannot be undone.', build: () => ({ kind: 'clean' }) }), danger: true }
+		])
 		return
 	}
 	const refs = refsByCommit(data.refs).get(commit.hash) ?? []
-	const branchItems = refs
-		.filter((r) => r.kind !== 'tag' && !(r.kind === 'head' && r.name === data.head.branch))
-		.filter((r) => !clickedRef || r.name === clickedRef.name)
-		.map((r) => ({ label: `Check out ${r.name}`, run: () => void checkout(r.name, r.kind === 'remote') }))
+	const others = refs.filter((r) => r.kind !== 'tag' && !(r.kind === 'head' && r.name === data.head.branch)).filter((r) => !clickedRef || r.name === clickedRef.name)
+	const ref = clickedRef && clickedRef.kind !== 'tag' ? clickedRef.name : null
+	const isCurrent = ref !== null && ref === data.head.branch
+	const target = ref ?? commit.hash
+	const targetLabel = ref ?? commit.hash.slice(0, 7)
 	openMenu(x, y, [
-		...branchItems,
-		...(branchItems.length ? [null] : []),
-		{ label: 'Create branch here…', run: () => createBranchDialog(commit) },
+		...others.map((r): MenuItem => ({ label: `Check out ${r.name}`, run: () => void checkout(r.name, r.kind === 'remote') })),
+		{ label: 'Check out this commit (detached)', run: () => void runAndReload({ kind: 'checkoutCommit', hash: commit.hash }, 'Checked out (detached HEAD)') },
 		null,
-		{ label: 'Copy commit hash', run: () => void runAction(orca.plugin.request('lanes.copy', { text: commit.hash }), 'Hash copied') },
-		{ label: 'Copy subject', run: () => void runAction(orca.plugin.request('lanes.copy', { text: commit.subject }), 'Subject copied') },
-		...(clickedRef ? [{ label: `Copy name "${clickedRef.name}"`, run: () => void runAction(orca.plugin.request('lanes.copy', { text: clickedRef.name }), 'Name copied') }] : []),
-		{ label: 'Show branch only', run: () => { if (clickedRef && clickedRef.kind !== 'tag') { state.branch = clickedRef.name; void reload() } else toast('Right-click a branch label to filter by it.') } }
-	].filter((item, i, all) => item !== null || (i > 0 && all[i - 1] !== null)))
-	void repo
+		{ label: 'Create branch here…', run: () => createBranchDialog(commit) },
+		{ label: 'Create tag here…', run: () => tagDialog(commit) },
+		null,
+		...(isCurrent ? [] : [
+			{ label: `Merge ${targetLabel} into ${currentName()}…`, run: () => mergeDialog(target, targetLabel) },
+			{ label: `Rebase ${currentName()} onto ${targetLabel}…`, run: () => confirmAction({ title: 'Rebase', text: `Replays the commits of ${currentName()} on top of ${targetLabel}. Rewrites history: avoid it on shared branches.`, build: () => ({ kind: 'rebase', ref: target }) }) }
+		]),
+		{ label: 'Cherry-pick…', run: () => confirmAction({ title: 'Cherry-pick', text: `Applies this commit on top of ${currentName()}.`, build: () => ({ kind: 'cherryPick', hash: commit.hash, merge: commit.parents.length > 1 }) }) },
+		{ label: 'Revert…', run: () => confirmAction({ title: 'Revert', text: `Adds a new commit on ${currentName()} that undoes this one.`, build: () => ({ kind: 'revert', hash: commit.hash, merge: commit.parents.length > 1 }) }) },
+		{ label: `Reset ${currentName()} to here…`, run: () => resetDialog(commit), danger: true },
+		null,
+		copy('Copy commit hash', commit.hash),
+		copy('Copy subject', commit.subject),
+		...(clickedRef ? [copy(`Copy name "${clickedRef.name}"`, clickedRef.name)] : []),
+		...(ref ? [{ label: 'Show this branch only', run: () => { state.branch = ref; void reload() } }] : [])
+	])
 }
 
 async function checkout(ref: string, remote: boolean): Promise<void> {
 	if (await runAction(orca.plugin.request('lanes.checkout', { repo: state.repo as string, ref, remote }), `Checked out ${remote ? ref.slice(ref.indexOf('/') + 1) : ref}`)) void reload()
+}
+
+// ---------- confirmation dialogs ----------
+interface Field { kind: 'select' | 'checkbox' | 'text'; label: string; options?: [string, string][]; value?: string; checked?: boolean; placeholder?: string }
+
+/** One dialog for every action: explains it, lets options change it and shows the exact git command. */
+function confirmAction(o: { title: string; text: string; fields?: Field[]; build: (values: (string | boolean)[]) => Action; ok?: string }): void {
+	const inputs: (HTMLInputElement | HTMLSelectElement)[] = []
+	const rows = (o.fields ?? []).map((f) => {
+		if (f.kind === 'select') {
+			const sel = h('select', { class: 'gl-select gl-dialog-field' }, ...(f.options ?? []).map(([v, l]) => h('option', { value: v, selected: v === f.value }, l)))
+			inputs.push(sel)
+			return h('label', { class: 'gl-field' }, h('span', {}, f.label), sel)
+		}
+		if (f.kind === 'checkbox') {
+			const box = h('input', { type: 'checkbox', checked: !!f.checked })
+			inputs.push(box)
+			return h('label', { class: 'gl-check' }, box, f.label)
+		}
+		const input = h('input', { class: 'gl-input', placeholder: f.placeholder ?? '', value: f.value ?? '', spellcheck: false })
+		inputs.push(input)
+		return h('label', { class: 'gl-field' }, h('span', {}, f.label), input)
+	})
+	const values = () => inputs.map((i) => (i instanceof HTMLInputElement && i.type === 'checkbox' ? i.checked : i.value))
+	const preview = h('code', { class: 'gl-cmd' })
+	const ok = h('button', { class: 'gl-btn gl-primary' }, o.ok ?? o.title)
+	const update = () => {
+		const a = o.build(values())
+		preview.textContent = describe(a)
+		ok.className = `gl-btn ${isDestructive(a) ? 'gl-btn-danger-solid' : 'gl-primary'}`
+	}
+	const cancel = h('button', { class: 'gl-btn' }, 'Cancel')
+	const backdrop = h('div', { class: 'gl-backdrop' },
+		h('div', { class: 'gl-dialog', role: 'dialog', 'aria-label': o.title },
+			h('div', { class: 'gl-dialog-title' }, o.title),
+			h('div', { class: 'gl-dialog-text' }, o.text),
+			...rows,
+			preview,
+			h('div', { class: 'gl-dialog-actions' }, cancel, ok)))
+	const done = () => backdrop.remove()
+	inputs.forEach((i) => { i.addEventListener('input', update); i.addEventListener('change', update) })
+	cancel.addEventListener('click', done)
+	backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') done() })
+	ok.addEventListener('click', async () => {
+		ok.setAttribute('disabled', '')
+		const result = await runAndReload(o.build(values()), `${o.title}: done`)
+		ok.removeAttribute('disabled')
+		// Close unless the input was refused: a conflict or other git error is reported in a toast
+		// (and, for merges, in the banner), and the dialog has nothing more to offer.
+		if (result !== 'invalid') done()
+	})
+	update()
+	root.append(backdrop)
+	;(inputs.find((i) => i instanceof HTMLInputElement && i.type !== 'checkbox') ?? ok).focus()
+}
+
+function resetDialog(commit: DisplayCommit): void {
+	confirmAction({
+		title: 'Reset', ok: 'Reset',
+		text: `Moves ${currentName()} to ${commit.hash.slice(0, 7)} (${commit.subject}).`,
+		fields: [{ kind: 'select', label: 'Mode', value: 'mixed', options: [
+			['soft', 'Soft: keep all changes, staged'],
+			['mixed', 'Mixed: keep all changes, unstaged'],
+			['hard', 'Hard: throw away all changes']
+		] }],
+		build: ([mode]) => ({ kind: 'reset', hash: commit.hash, mode: mode as ResetMode })
+	})
+}
+
+function mergeDialog(ref: string, label: string): void {
+	confirmAction({
+		title: 'Merge', text: `Merges ${label} into ${currentName()}.`,
+		fields: [{ kind: 'checkbox', label: 'Always create a merge commit (--no-ff)', checked: false }],
+		build: ([noFf]) => ({ kind: 'merge', ref, noFastForward: !!noFf })
+	})
+}
+
+function tagDialog(commit: DisplayCommit): void {
+	confirmAction({
+		title: 'Create tag', ok: 'Create tag', text: `At ${commit.hash.slice(0, 7)} · ${commit.subject}`,
+		fields: [{ kind: 'text', label: 'Name', placeholder: 'v1.2.0' }, { kind: 'text', label: 'Message (optional, makes an annotated tag)', placeholder: '' }],
+		build: ([name, message]) => ({ kind: 'createTag', name: String(name).trim() || 'NAME', hash: commit.hash, message: String(message) })
+	})
+}
+
+function stashDialog(): void {
+	confirmAction({
+		title: 'Stash', ok: 'Stash', text: 'Saves your uncommitted changes and cleans the working tree. Get them back later with git stash pop.',
+		fields: [{ kind: 'text', label: 'Message (optional)', placeholder: 'wip: …' }, { kind: 'checkbox', label: 'Include untracked files', checked: true }],
+		build: ([message, untracked]) => ({ kind: 'stash', message: String(message), untracked: !!untracked })
+	})
+}
+
+function discardAllDialog(): void {
+	confirmAction({
+		title: 'Discard all changes', ok: 'Discard',
+		text: 'Throws away every uncommitted change to tracked files. This cannot be undone.',
+		fields: [{ kind: 'checkbox', label: 'Also delete untracked files (git clean)', checked: false }],
+		build: ([clean]) => ({ kind: 'discardAll', clean: !!clean })
+	})
 }
 
 // ---------- dialog ----------

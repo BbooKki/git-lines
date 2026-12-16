@@ -31,6 +31,9 @@ export interface FileChange {
 	oldPath?: string
 	additions: number | null
 	deletions: number | null
+	/** Working-tree files only: has changes in the index / outside it. */
+	staged?: boolean
+	unstaged?: boolean
 }
 
 export const LOG_FORMAT = `--format=%H${FIELD}%P${FIELD}%an${FIELD}%ae${FIELD}%at${FIELD}%ct${FIELD}%s${RECORD}`
@@ -110,14 +113,14 @@ export function parseStatus(out: string): FileChange[] {
 		const y = entry[1]
 		const path = entry.slice(3)
 		if (x === '?' && y === '?') {
-			files.push({ status: 'U', path, additions: null, deletions: null })
+			files.push({ status: 'U', path, additions: null, deletions: null, staged: false, unstaged: true })
 			continue
 		}
 		if (x === '!' ) continue
 		let status = x !== ' ' ? x : y
 		if (status === 'U' || (x === 'A' && y === 'A') || (x === 'D' && y === 'D')) status = 'M' // unmerged: show as modified
 		// Orca only carries JSON: leave oldPath out rather than set it to undefined.
-		const file: FileChange = { status, path, additions: null, deletions: null }
+		const file: FileChange = { status, path, additions: null, deletions: null, staged: x !== ' ', unstaged: y !== ' ' }
 		if (x === 'R' || x === 'C') file.oldPath = parts[++i]
 		files.push(file)
 	}

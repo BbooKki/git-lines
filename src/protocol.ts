@@ -1,5 +1,6 @@
 // The panel <-> worker contract, read by src/panel.ts and src/worker.ts.
 import type { CommitInfo, FileChange, LogCommit, RefInfo } from './git'
+import type { Action, InProgress } from './actions'
 
 export const UNCOMMITTED = '*'
 
@@ -24,6 +25,8 @@ export interface LoadOutput {
 	uncommitted: number
 	/** True when more commits exist past this page. */
 	more: boolean
+	/** A merge, rebase, cherry-pick or revert waiting to be finished or aborted. */
+	inProgress: InProgress | null
 }
 
 export interface DetailsOutput {
@@ -45,6 +48,8 @@ declare module 'orca' {
 		'lanes.checkout': { input: { repo: string; ref: string; remote: boolean }; output: ActionResult }
 		'lanes.createBranch': { input: { repo: string; name: string; at: string; checkout: boolean }; output: ActionResult }
 		'lanes.fetch': { input: { repo: string }; output: ActionResult }
+		'lanes.run': { input: { repo: string; action: Action }; output: ActionResult & { invalid?: boolean } }
+		'lanes.fileDiff': { input: { repo: string; hash: string; path: string; oldPath?: string; untracked?: boolean }; output: { diff: string; truncated: boolean } | { error: string } }
 		'lanes.copy': { input: { text: string }; output: ActionResult }
 	}
 	interface PluginPanelEvents {

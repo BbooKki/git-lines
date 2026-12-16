@@ -55,24 +55,67 @@ button { font: inherit; color: inherit; }
 .gl-more-row { display: flex; justify-content: center; padding: 10px; }
 .gl-empty { padding: 24px 16px; color: var(--orca-muted-foreground); text-align: center; }
 
-.gl-details { flex: 0 0 auto; max-height: 45%; overflow: auto; border-top: 1px solid var(--orca-border);
-	background: var(--orca-card); color: var(--orca-card-foreground); padding: 8px 10px; }
-.gl-d-head { display: flex; align-items: flex-start; gap: 8px; }
-.gl-d-title { flex: 1; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
-.gl-close { padding: 0 6px; }
-.gl-d-meta { color: var(--orca-muted-foreground); margin: 2px 0 6px; }
-.gl-link { background: none; border: 0; padding: 0; color: var(--orca-primary); cursor: pointer; font-family: var(--orca-font-mono); font-size: 11.5px; }
-.gl-d-body { white-space: pre-wrap; font: inherit; margin: 0 0 8px; color: var(--orca-foreground); }
-.gl-d-sub { color: var(--orca-muted-foreground); margin: 4px 0; }
-.gl-file { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 4px; border-radius: 4px; white-space: nowrap; }
+.gl-expand { position: relative; display: flex; align-items: stretch; background: var(--orca-card); color: var(--orca-card-foreground);
+	border-top: 1px solid var(--orca-border); border-bottom: 1px solid var(--orca-border); }
+.gl-expand .gl-cell-graph { height: auto; flex: none; position: relative; }
+.gl-x-graph svg { position: absolute; top: 0; left: 0; height: 100%; }
+.gl-expand-wip { box-shadow: inset 3px 0 0 #f0a33a; }
+.gl-x-body { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; padding: 12px 40px 14px 4px; }
+@container (max-width: 760px) { .gl-x-body { grid-template-columns: minmax(0, 1fr); } }
+.gl-x-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gl-x-title { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.gl-x-meta { color: var(--orca-muted-foreground); font-size: 12px; }
+.gl-x-body pre, .gl-x-body .gl-x-bodytext { margin: 0; }
+.gl-x-body pre.gl-x-body, pre.gl-x-body { white-space: pre-wrap; font: inherit; color: var(--orca-foreground); max-height: 180px; overflow: auto; }
+.gl-x-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.gl-x-files { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.gl-x-sub { color: var(--orca-muted-foreground); font-size: 12px; margin-bottom: 4px; }
+.gl-icon-btn { position: absolute; top: 8px; right: 10px; width: 24px; height: 24px; border-radius: 6px; border: 0; background: transparent;
+	color: var(--orca-muted-foreground); cursor: pointer; }
+.gl-icon-btn:hover { background: var(--orca-accent); color: var(--orca-accent-foreground); }
+.gl-btn-danger { color: #ef6f6c; border-color: color-mix(in srgb, #ef6f6c 45%, var(--orca-border)); }
+.gl-btn-danger:hover { background: color-mix(in srgb, #ef6f6c 18%, transparent); color: #ff8a87; }
+.gl-btn-danger-solid { background: #d9534f; color: #fff; border-color: transparent; }
+.gl-btn-danger-solid:hover { background: #c9443f; color: #fff; }
+.gl-file { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border-radius: 5px; white-space: nowrap; }
 .gl-file-link { cursor: pointer; }
-.gl-file-link:hover { background: var(--orca-accent); color: var(--orca-accent-foreground); }
+.gl-file-link:hover, .gl-file[aria-expanded="true"] { background: var(--orca-accent); color: var(--orca-accent-foreground); }
 .gl-st { flex: none; width: 15px; text-align: center; font-family: var(--orca-font-mono); font-weight: 700; font-size: 11px; }
 .gl-st-A, .gl-st-U { color: #3fb27f; } .gl-st-M, .gl-st-T { color: #f0a33a; } .gl-st-D { color: #ef6f6c; } .gl-st-R, .gl-st-C { color: #4f8ff7; }
 .gl-file-name { flex: none; }
 .gl-file-dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--orca-muted-foreground); }
+.gl-staged { flex: none; font-size: 10.5px; padding: 0 5px; border-radius: 4px; color: #3fb27f; border: 1px solid color-mix(in srgb, #3fb27f 50%, transparent); }
+.gl-file-tools { flex: none; display: inline-flex; gap: 3px; opacity: .6; }
+.gl-file:hover .gl-file-tools { opacity: 1; }
+.gl-file-tool { height: 20px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--orca-border); background: var(--orca-background); color: var(--orca-foreground);
+	font-size: 11px; cursor: pointer; }
+.gl-file-tool:hover { border-color: var(--orca-ring); }
+.gl-file-tool-danger { color: #ef6f6c; }
 .gl-file-stat { flex: none; display: flex; gap: 6px; font-family: var(--orca-font-mono); font-size: 11px; }
 .gl-add { color: #3fb27f; } .gl-del { color: #ef6f6c; }
+.gl-diff { margin: 2px 0 6px 21px; max-height: 360px; overflow: auto; border: 1px solid var(--orca-border); border-radius: 6px;
+	background: var(--orca-background); font-family: var(--orca-font-mono); font-size: 11.5px; line-height: 1.5; }
+.gl-diff-error { padding: 6px 8px; color: #ef6f6c; font-family: inherit; }
+.gl-dl { display: flex; white-space: pre; min-width: max-content; }
+.gl-dn { flex: none; width: 38px; padding-right: 6px; text-align: right; color: var(--orca-muted-foreground); opacity: .7; user-select: none; }
+.gl-dt { flex: 1; padding-right: 10px; }
+.gl-dl-add { background: color-mix(in srgb, #3fb27f 16%, transparent); }
+.gl-dl-del { background: color-mix(in srgb, #ef6f6c 16%, transparent); }
+.gl-dl-hunk { color: var(--orca-muted-foreground); background: color-mix(in srgb, var(--orca-primary) 8%, transparent); }
+
+.gl-banner { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid color-mix(in srgb, #ef6f6c 40%, var(--orca-border));
+	background: color-mix(in srgb, #ef6f6c 12%, transparent); }
+.gl-banner span { flex: 1; }
+.gl-banner[hidden] { display: none; }
+
+.gl-dialog-text { color: var(--orca-muted-foreground); line-height: 1.45; }
+.gl-field { display: flex; flex-direction: column; gap: 4px; color: var(--orca-muted-foreground); font-size: 12px; }
+.gl-dialog-field { max-width: none; }
+.gl-cmd { display: block; padding: 7px 9px; border-radius: 6px; background: var(--orca-background); border: 1px solid var(--orca-border);
+	font-family: var(--orca-font-mono); font-size: 11.5px; color: var(--orca-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gl-menu-danger { color: #ef6f6c; }
+.gl-link { background: none; border: 0; padding: 0; color: var(--orca-primary); cursor: pointer; font-family: var(--orca-font-mono); font-size: 11.5px; }
+.gl-link:hover { text-decoration: underline; }
 
 .gl-status { flex: none; padding: 3px 8px; color: var(--orca-muted-foreground); font-size: 11px; border-top: 1px solid var(--orca-border); }
 
