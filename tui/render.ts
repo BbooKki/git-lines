@@ -297,7 +297,7 @@ export function renderGraphView(
 	return { lines, itemLineMap }
 }
 
-function highlightRow(line: string, width: number, selected: boolean, mode: ColorMode): string {
+export function highlightRow(line: string, width: number, selected: boolean, mode: ColorMode): string {
 	if (!selected || mode === 'none') return selected ? `> ${line.slice(1)}` : line
 	const pad = Math.max(0, width - visibleWidth(line))
 	const selBg = bg(SEL_BG_HEX, mode)

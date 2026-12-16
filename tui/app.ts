@@ -9,8 +9,8 @@ import {
 import { buildActionMenu, type MenuEntry } from './actions_menu.ts'
 import { detectColorMode, type ColorMode } from './ansi.ts'
 import {
-	buildItems, renderActionMenuView, renderConfirmView, renderDetailsView, renderDiffView, renderFooterBar,
-	renderGraphView, renderHeaderBar, renderHelpView, renderInputPromptView, type ListItem
+	buildItems, highlightRow, renderActionMenuView, renderConfirmView, renderDetailsView, renderDiffView, renderFooterBar,
+	renderGraphView, renderHeaderBar, renderHelpView, renderInputPromptView, type GraphViewOutput, type ListItem
 } from './render.ts'
 
 type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'actions' | 'confirm' | 'prompt'
@@ -64,6 +64,14 @@ interface PromptState {
 	returnTo: ViewMode
 }
 
+interface GraphCache {
+	page: RepoPage
+	width: number
+	remotes: boolean
+	mode: ColorMode
+	output: GraphViewOutput
+}
+
 export interface TuiState {
 	repo: string
 	repoName: string
@@ -75,6 +83,7 @@ export interface TuiState {
 	items: ListItem[]
 	selected: number
 	graphScroll: number
+	graphCache: GraphCache | null
 	searchQuery: string | null
 	searchDraft: string
 	searchingInput: boolean
@@ -93,6 +102,56 @@ export interface TuiState {
 
 const PAGE_STEP = 200
 
+/** Split a raw stdin chunk into individual keys, CSI/SS3 escape sequences, and SGR mouse wheel events. */
+export function parseInputKeys(chunk: string): string[] {
+	const keys: string[] = []
+	let i = 0
+	while (i < chunk.length) {
+		if (chunk[i] !== '\x1b') {
+			keys.push(chunk[i])
+			i++
+			continue
+		}
+		if (i + 1 >= chunk.length) {
+			keys.push('\x1b')
+			i++
+			continue
+		}
+		const next = chunk[i + 1]
+		if (next === '[') {
+			// CSI sequence: \x1b[ ... <final byte 0x40..0x7e>
+			let j = i + 2
+			while (j < chunk.length && (chunk.charCodeAt(j) < 0x40 || chunk.charCodeAt(j) > 0x7e)) j++
+			if (j < chunk.length) {
+				const seq = chunk.slice(i, j + 1)
+				if (seq.startsWith('\x1b[<')) {
+					const m = /^\x1b\[<(\d+);\d+;\d+[Mm]$/.exec(seq)
+					if (m) {
+						const code = Number(m[1])
+						if (code === 64) keys.push('wheel-up')
+						else if (code === 65) keys.push('wheel-down')
+						// Ignore other mouse button/release events.
+					}
+				} else {
+					keys.push(seq)
+				}
+				i = j + 1
+				continue
+			}
+		} else if (next === 'O' && i + 2 < chunk.length) {
+			const code = chunk[i + 2]
+			if (code === 'A') keys.push('\x1b[A')
+			else if (code === 'B') keys.push('\x1b[B')
+			else keys.push(chunk.slice(i, i + 3))
+			i += 3
+			continue
+		}
+		keys.push('\x1b')
+		i++
+	}
+	return keys
+}
+
 export function createInitialState(repo: string, mode: ColorMode = detectColorMode()): TuiState {
 	return {
 		repo,
@@ -105,6 +164,7 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 		items: [],
 		selected: 0,
 		graphScroll: 0,
+		graphCache: null,
 		searchQuery: null,
 		searchDraft: '',
 		searchingInput: false,
@@ -137,7 +197,7 @@ export async function runTui(repo: string): Promise<void> {
 		process.stdin.off('data', onData)
 		if (process.stdin.setRawMode) process.stdin.setRawMode(false)
 		process.stdin.pause()
-		process.stdout.write('\x1b[?25h\x1b[?1049l')
+		process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l')
 	}
 
 	const failExit = (err: unknown) => {
@@ -145,6 +205,22 @@ export async function runTui(repo: string): Promise<void> {
 		const msg = err instanceof Error ? err.message : String(err)
 		process.stdout.write(`git-lanes: ${msg}\n`)
 		process.exit(1)
+	}
+
+	const getGraphOutput = (page: RepoPage, width: number): GraphViewOutput => {
+		const c = state.graphCache
+		if (c && c.page === page && c.width === width && c.remotes === state.remotes && c.mode === state.mode) {
+			return c.output
+		}
+		// Render with selectedIndex: -1 once so scrolling only highlights the active row.
+		const output = renderGraphView(page, {
+			width,
+			selectedIndex: -1,
+			mode: state.mode,
+			showRemotes: state.remotes
+		})
+		state.graphCache = { page, width, remotes: state.remotes, mode: state.mode, output }
+		return output
 	}
 
 	const render = () => {
@@ -214,20 +290,22 @@ export async function runTui(repo: string): Promise<void> {
 			if (state.items.length === 0) {
 				bodyLines = [state.searchQuery ? ` No commits matching "${state.searchQuery}".` : ' (no commits)']
 			} else {
-				const out = renderGraphView(state.page, {
-					width,
-					selectedIndex: state.selected,
-					mode: state.mode,
-					showRemotes: state.remotes
-				})
-				bodyLines = out.lines
+				const out = getGraphOutput(state.page, width)
 				const selLine = out.itemLineMap[state.selected] ?? 0
-				state.graphScroll = keepInView(state.graphScroll, selLine, bodyHeight, bodyLines.length)
+				state.graphScroll = keepInView(state.graphScroll, selLine, bodyHeight, out.lines.length)
 				scroll = state.graphScroll
+				const visible = out.lines.slice(scroll, scroll + bodyHeight)
+				const relSel = selLine - scroll
+				if (relSel >= 0 && relSel < visible.length) {
+					visible[relSel] = highlightRow(visible[relSel], width, true, state.mode)
+				}
+				bodyLines = visible
 			}
 		}
 
-		const visibleBody = bodyLines.slice(scroll, scroll + bodyHeight)
+		const visibleBody = state.view === 'graph' && state.page && state.items.length > 0 && !state.error
+			? bodyLines
+			: bodyLines.slice(scroll, scroll + bodyHeight)
 		while (visibleBody.length < bodyHeight) visibleBody.push('')
 
 		let statusText = state.notice ?? ''
@@ -280,6 +358,7 @@ export async function runTui(repo: string): Promise<void> {
 			if ('error' in res) { state.error = res.error; render(); return }
 			state.page = res
 		}
+		state.graphCache = null
 		state.items = buildItems(state.page)
 		state.selected = Math.min(state.selected, Math.max(0, state.items.length - 1))
 		render()
@@ -463,7 +542,8 @@ export async function runTui(repo: string): Promise<void> {
 
 	const onResize = () => render()
 
-	const handleKey = async (key: string) => {
+	/** Process one key; returns true if the caller still needs to call render(). */
+	const handleKey = async (key: string): Promise<boolean> => {
 		if (key === '\x03') { cleanup(); process.exit(0) }
 		state.notice = null
 
@@ -471,8 +551,7 @@ export async function runTui(repo: string): Promise<void> {
 			if (key === '\x1b') {
 				state.searchingInput = false
 				state.searchDraft = ''
-				render()
-				return
+				return true
 			}
 			if (key === '\r' || key === '\n') {
 				const q = state.searchDraft.trim()
@@ -481,43 +560,40 @@ export async function runTui(repo: string): Promise<void> {
 				state.selected = 0
 				state.graphScroll = 0
 				await reload()
-				return
+				return false
 			}
 			if (key === '\x7f' || key === '\b') {
 				state.searchDraft = state.searchDraft.slice(0, -1)
-				render()
-				return
+				return true
 			}
 			if (key.length === 1 && key >= ' ') {
 				state.searchDraft += key
-				render()
+				return true
 			}
-			return
+			return false
 		}
 
 		if (state.view === 'prompt' && state.prompt) {
 			if (key === '\x1b') {
 				state.view = state.prompt.returnTo
 				state.prompt = null
-				render()
-				return
+				return true
 			}
 			if (key === '\r' || key === '\n') {
 				await submitPrompt()
-				return
+				return false
 			}
 			if (key === '\x7f' || key === '\b') {
 				state.prompt.value = state.prompt.value.slice(0, -1)
 				state.prompt.error = null
-				render()
-				return
+				return true
 			}
 			if (key.length === 1 && key >= ' ') {
 				state.prompt.value += key
 				state.prompt.error = null
-				render()
+				return true
 			}
-			return
+			return false
 		}
 
 		if (key === 'q') { cleanup(); process.exit(0) }
@@ -530,39 +606,38 @@ export async function runTui(repo: string): Promise<void> {
 				state.helpScroll = 0
 				state.view = 'help'
 			}
-			render()
-			return
+			return true
 		}
 
 		if (key === '\x1b') {
-			if (state.error) { state.error = null; render(); return }
-			if (state.view === 'confirm' && state.confirm) { state.view = state.confirm.returnTo; state.confirm = null; render(); return }
-			if (state.view === 'actions' && state.actions) { state.view = state.actions.returnTo; state.actions = null; render(); return }
-			if (state.view === 'help') { state.view = state.helpReturnTo; render(); return }
-			if (state.view === 'diff' && state.diff) { state.view = state.diff.returnTo; state.diff = null; render(); return }
-			if (state.view === 'details') { state.view = 'graph'; state.details = null; render(); return }
+			if (state.error) { state.error = null; return true }
+			if (state.view === 'confirm' && state.confirm) { state.view = state.confirm.returnTo; state.confirm = null; return true }
+			if (state.view === 'actions' && state.actions) { state.view = state.actions.returnTo; state.actions = null; return true }
+			if (state.view === 'help') { state.view = state.helpReturnTo; return true }
+			if (state.view === 'diff' && state.diff) { state.view = state.diff.returnTo; state.diff = null; return true }
+			if (state.view === 'details') { state.view = 'graph'; state.details = null; return true }
 			if (state.searchQuery !== null) {
 				state.searchQuery = null
 				state.searchDraft = ''
 				state.selected = 0
 				state.graphScroll = 0
 				await reload()
+				return false
 			}
-			return
+			return false
 		}
 
 		if (state.view === 'confirm' && state.confirm) {
 			if (key === 'n') {
 				state.view = state.confirm.returnTo
 				state.confirm = null
-				render()
-				return
+				return true
 			}
 			if ((key === 'y' || key === '\r' || key === '\n') && !state.confirm.blockedReason) {
 				await executeConfirm()
-				return
+				return false
 			}
-			return
+			return false
 		}
 
 		const height = Math.max(10, process.stdout.rows ?? 30)
@@ -570,13 +645,13 @@ export async function runTui(repo: string): Promise<void> {
 
 		if (state.view === 'actions' && state.actions) {
 			const maxEntry = Math.max(0, state.actions.entries.length - 1)
-			if (key === 'j' || key === '\x1b[B') state.actions.selected = Math.min(maxEntry, state.actions.selected + 1)
-			else if (key === 'k' || key === '\x1b[A') state.actions.selected = Math.max(0, state.actions.selected - 1)
+			if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') state.actions.selected = Math.min(maxEntry, state.actions.selected + 1)
+			else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') state.actions.selected = Math.max(0, state.actions.selected - 1)
 			else if (key === 'g') state.actions.selected = 0
 			else if (key === 'G') state.actions.selected = maxEntry
 			else if (key === '\r' || key === '\n') {
 				const entry = state.actions.entries[state.actions.selected]
-				if (!entry) return
+				if (!entry) return false
 				if (entry.kind === 'prompt') {
 					if (entry.blocked) {
 						state.confirm = {
@@ -588,8 +663,7 @@ export async function runTui(repo: string): Promise<void> {
 							returnTo: 'actions'
 						}
 						state.view = 'confirm'
-						render()
-						return
+						return true
 					}
 					const labels: Record<typeof entry.promptKind, [string, string]> = {
 						createBranch: ['Create branch', 'New branch name:'],
@@ -608,12 +682,11 @@ export async function runTui(repo: string): Promise<void> {
 						returnTo: 'actions'
 					}
 					state.view = 'prompt'
-					render()
-					return
+					return true
 				}
 				if (entry.kind === 'action') {
 					await openConfirmForAction(entry.label, entry.action, 'actions')
-					return
+					return false
 				}
 				if (entry.kind === 'checkoutRef') {
 					state.confirm = {
@@ -625,8 +698,7 @@ export async function runTui(repo: string): Promise<void> {
 						returnTo: 'actions'
 					}
 					state.view = 'confirm'
-					render()
-					return
+					return true
 				}
 				if (entry.kind === 'fetchAll') {
 					state.confirm = {
@@ -638,68 +710,63 @@ export async function runTui(repo: string): Promise<void> {
 						returnTo: 'actions'
 					}
 					state.view = 'confirm'
-					render()
-					return
+					return true
 				}
 			}
-			render()
-			return
+			return true
 		}
 
 		if (state.view === 'help') {
-			if (key === 'j' || key === '\x1b[B') state.helpScroll++
-			else if (key === 'k' || key === '\x1b[A') state.helpScroll = Math.max(0, state.helpScroll - 1)
+			if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') state.helpScroll++
+			else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') state.helpScroll = Math.max(0, state.helpScroll - 1)
 			else if (key === '\x1b[6~') state.helpScroll += pageJump
 			else if (key === '\x1b[5~') state.helpScroll = Math.max(0, state.helpScroll - pageJump)
-			render()
-			return
+			return true
 		}
 
 		if (state.view === 'diff' && state.diff) {
-			if (key === 'j' || key === '\x1b[B') state.diff.scroll++
-			else if (key === 'k' || key === '\x1b[A') state.diff.scroll = Math.max(0, state.diff.scroll - 1)
+			if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') state.diff.scroll++
+			else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') state.diff.scroll = Math.max(0, state.diff.scroll - 1)
 			else if (key === '\x1b[6~') state.diff.scroll += pageJump
 			else if (key === '\x1b[5~') state.diff.scroll = Math.max(0, state.diff.scroll - pageJump)
 			else if (key === 'g') state.diff.scroll = 0
 			else if (key === 'G') state.diff.scroll = 1_000_000
 			else if (key === 'n' && state.diff.fileIndex < state.diff.files.length - 1) {
 				await openDiff(state.diff.hash, state.diff.files, state.diff.fileIndex + 1, state.diff.returnTo)
-				return
+				return false
 			} else if (key === 'p' && state.diff.fileIndex > 0) {
 				await openDiff(state.diff.hash, state.diff.files, state.diff.fileIndex - 1, state.diff.returnTo)
-				return
+				return false
 			}
-			render()
-			return
+			return true
 		}
 
 		if (state.view === 'details' && state.details) {
 			const maxFile = Math.max(0, state.details.files.length - 1)
-			if (key === 'j' || key === '\x1b[B') state.details.selectedFile = Math.min(maxFile, state.details.selectedFile + 1)
-			else if (key === 'k' || key === '\x1b[A') state.details.selectedFile = Math.max(0, state.details.selectedFile - 1)
+			if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') state.details.selectedFile = Math.min(maxFile, state.details.selectedFile + 1)
+			else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') state.details.selectedFile = Math.max(0, state.details.selectedFile - 1)
 			else if (key === 'g') state.details.selectedFile = 0
 			else if (key === 'G') state.details.selectedFile = maxFile
-			else if (key === 'a') { openActionsMenu('details'); return }
+			else if (key === 'a') { openActionsMenu('details'); return false }
 			else if (key === '\r' || key === '\n' || key === 'd') {
 				if (state.details.files.length > 0) {
 					await openDiff(state.details.hash, state.details.files, state.details.selectedFile, 'details')
-					return
+					return false
 				}
 			}
-			render()
-			return
+			return true
 		}
 
 		// Graph view
 		const maxItem = Math.max(0, state.items.length - 1)
-		if (key === 'j' || key === '\x1b[B') {
+		if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') {
 			state.selected = Math.min(maxItem, state.selected + 1)
 			if (state.page?.more && !state.loading && state.searchQuery === null && state.selected >= state.items.length - 5) {
 				state.pageSize += PAGE_STEP
 				await reload()
-				return
+				return false
 			}
-		} else if (key === 'k' || key === '\x1b[A') {
+		} else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') {
 			state.selected = Math.max(0, state.selected - 1)
 		} else if (key === '\x1b[6~') {
 			state.selected = Math.min(maxItem, state.selected + pageJump)
@@ -711,13 +778,13 @@ export async function runTui(repo: string): Promise<void> {
 			state.selected = maxItem
 		} else if (key === '\r' || key === '\n') {
 			await openDetails()
-			return
+			return false
 		} else if (key === 'd') {
 			await openDiffFromGraph()
-			return
+			return false
 		} else if (key === 'a') {
 			openActionsMenu('graph')
-			return
+			return false
 		} else if (key === 'f') {
 			state.confirm = {
 				title: 'Fetch all remotes (--prune)',
@@ -728,8 +795,7 @@ export async function runTui(repo: string): Promise<void> {
 				returnTo: 'graph'
 			}
 			state.view = 'confirm'
-			render()
-			return
+			return true
 		} else if (key === '/') {
 			state.searchingInput = true
 			state.searchDraft = state.searchQuery ?? ''
@@ -738,29 +804,32 @@ export async function runTui(repo: string): Promise<void> {
 			state.selected = 0
 			state.graphScroll = 0
 			await reload()
-			return
+			return false
 		} else if (key === 'R') {
 			await reload()
-			return
+			return false
 		} else if (key === 'M' && state.page?.more && state.searchQuery === null) {
 			state.pageSize += PAGE_STEP
 			await reload()
-			return
+			return false
 		}
-		render()
+		return true
 	}
 
+	let processing = Promise.resolve()
 	const onData = (chunk: string) => {
-		if (chunk.startsWith('\x1b')) {
-			void handleKey(chunk).catch(failExit)
-			return
-		}
-		for (const ch of chunk) {
-			void handleKey(ch).catch(failExit)
-		}
+		const keys = parseInputKeys(chunk)
+		if (keys.length === 0) return
+		processing = processing.then(async () => {
+			let needsRender = false
+			for (const k of keys) {
+				if (await handleKey(k)) needsRender = true
+			}
+			if (needsRender) render()
+		}).catch(failExit)
 	}
 
-	process.stdout.write('\x1b[?1049h\x1b[?25l')
+	process.stdout.write('\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h')
 	if (process.stdin.setRawMode) process.stdin.setRawMode(true)
 	process.stdin.resume()
 	process.stdin.setEncoding('utf8')

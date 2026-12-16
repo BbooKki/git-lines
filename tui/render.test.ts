@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { detectColorMode, rgbTo256, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
+import { parseInputKeys } from './app.ts'
 import { renderDetailsView, renderDiffView, renderGraphView, renderHeaderBar, renderHelpView } from './render.ts'
 
 const NOW_SEC = 1_765_872_000
@@ -200,4 +201,11 @@ test('color mode supports truecolor, 256-color fallback, and NO_COLOR', () => {
 test('width helpers handle Korean/CJK double-width characters accurately', () => {
 	assert.equal(visibleWidth('이용 정지'), 9)
 	assert.equal(truncateText('이용 정지 예고', 6), '이용 …')
+})
+
+test('parseInputKeys splits bundled arrow keys, SS3 keys, and SGR mouse wheel events', () => {
+	assert.deepEqual(parseInputKeys('\x1b[B\x1b[B\x1b[B'), ['\x1b[B', '\x1b[B', '\x1b[B'])
+	assert.deepEqual(parseInputKeys('\x1bOA\x1bOBq'), ['\x1b[A', '\x1b[B', 'q'])
+	assert.deepEqual(parseInputKeys('\x1b[<64;12;8M\x1b[<65;12;8M\x1b[<0;12;8M\x1b[<0;12;8m'), ['wheel-up', 'wheel-down'])
+	assert.deepEqual(parseInputKeys('\x1b'), ['\x1b'])
 })
