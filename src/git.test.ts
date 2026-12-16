@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { FIELD as F, RECORD as R, logArgs, searchArgs, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats } from './git'
+import { FIELD as F, RECORD as R, logArgs, searchArgs, parseStashes, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats } from './git'
 
 test('log args show every branch, tag and HEAD, and remotes only when asked', () => {
 	const all = logArgs({ max: 300, skip: 0, branches: [], remotes: true })
@@ -87,4 +87,9 @@ test('search args: fixed-string message match, regex-escaped author, never an op
 	assert.ok(!msg.includes('--all'), 'the query stays inside --grep=')
 	const author = searchArgs({ query: 'a.b', max: 50, remotes: true }, 'author', esc)
 	assert.ok(author.includes('--author=a\\.b') && author.includes('--remotes'))
+})
+
+test('parses stash list entries with their base commit', () => {
+	const st = parseStashes([`stash@{0}${F}aaa${F}base1 idx1${F}1700000000${F}On main: wip`, `stash@{1}${F}bbb${F}base2 idx2 untr2${F}1690000000${F}WIP on dev: 123 msg`, ''].join('\n'))
+	assert.deepEqual(st.map((x) => [x.ref, x.base, x.message]), [['stash@{0}', 'base1', 'On main: wip'], ['stash@{1}', 'base2', 'WIP on dev: 123 msg']])
 })

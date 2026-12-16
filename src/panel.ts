@@ -1,10 +1,10 @@
 // Git Lanes panel: an HTML panel drawn with plain DOM and SVG.
-import { layoutGraph, type Row } from './graph'
-import type { FileChange, LogCommit, RefInfo } from './git'
+import { SIDE, layoutGraph, type Row } from './graph'
+import type { FileChange, LogCommit, RefInfo, StashEntry } from './git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
 import { dateGroup, mergeInfo } from './format'
-import { describe, isDestructive, type Action, type ResetMode } from './actions'
+import { describe, isDestructive, isProtected, type Action, type PullMode, type ResetMode } from './actions'
 import { icon, type IconName } from './icons'
 
 const PAGE = 200
@@ -13,13 +13,17 @@ const LANE_W = 12
 const LINE_W = 1.6
 /** Warm, muted lane colours: gold, magenta, violet, brown, teal, sky, coral, olive. */
 const PALETTE = ['#c9a227', '#d9558c', '#a27be8', '#a86f32', '#3cb3a3', '#5b9be6', '#e07a5f', '#8aa53a']
-const laneColor = (i: number) => PALETTE[i % PALETTE.length]
+const laneColor = (i: number) => (i < 0 ? '#8f9bb3' : PALETTE[i % PALETTE.length])
 /** Accent for work in progress (the uncommitted row). */
 const WIP = '#f0a33a'
 
 interface DisplayCommit extends LogCommit {
 	uncommitted?: boolean
+	side?: boolean
+	stash?: StashEntry
 }
+/** Stashes are drawn hanging off the commit they were made on, in a quiet slate colour. */
+const STASH = '#8f9bb3'
 
 interface State {
 	repos: RepoEntry[]
@@ -115,12 +119,14 @@ const remotesBtn = btn('Remotes', { icon: 'cloud', variant: 'ghost', title: 'Sho
 remotesBtn.setAttribute('aria-pressed', 'true')
 const fetchBtn = btn('Fetch', { icon: 'fetch', title: 'Fetch all remotes (git fetch --all --prune)' })
 const refreshBtn = btn('', { icon: 'refresh', variant: 'ghost', title: 'Refresh' })
+const pullBtn = btn('Pull', { icon: 'pull', title: 'Pull the current branch', onClick: () => pullDialog() })
+const pushBtn = btn('Push', { icon: 'push', title: 'Push the current branch', onClick: () => pushDialog(state.data?.head.branch ?? '') })
 const searchBox = h('input', { class: 'gl-search', type: 'search', placeholder: 'Search message, author or hash', 'aria-label': 'Search commits', spellcheck: false })
 const pickerOf = (sel: HTMLSelectElement, ico: IconName) => h('label', { class: 'gl-picker' }, icon(ico, 13), sel, icon('chevron', 12))
 toolbar.append(
 	pickerOf(repoSelect, 'stash'), pickerOf(branchSelect, 'branch'),
 	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
-	remotesBtn, fetchBtn, refreshBtn
+	remotesBtn, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn
 )
 
 // ---------- data loading ----------
@@ -187,6 +193,16 @@ function buildRows(): void {
 	if (data.uncommitted > 0 && showsHead && data.head.hash) {
 		commits.unshift({ hash: UNCOMMITTED, parents: [data.head.hash], author: '', email: '', date: Date.now() / 1000, committed: Date.now() / 1000, subject: `${data.uncommitted} changed file${data.uncommitted === 1 ? '' : 's'}`, uncommitted: true })
 	}
+	// Stashes go in by date, above the commit they were made on (children before parents).
+	const loaded = new Set(data.commits.map((c) => c.hash))
+	for (const st of state.branch ? [] : data.stashes) {
+		if (!loaded.has(st.base)) continue
+		const row: DisplayCommit = { hash: st.hash, parents: [st.base], author: '', email: '', date: st.created, committed: st.created, subject: st.message.replace(/^(WIP on|On) [^:]+: /, ''), stash: st, side: true }
+		const baseAt = commits.findIndex((c) => c.hash === st.base)
+		let at = commits.findIndex((c, i) => i <= baseAt && !c.uncommitted && c.committed <= st.created)
+		if (at === -1 || at > baseAt) at = baseAt
+		commits.splice(at, 0, row)
+	}
 	const layout = layoutGraph(commits)
 	state.commits = commits
 	state.rows = layout.rows
@@ -237,6 +253,7 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 	for (const seg of row.segments) {
 		const d = segmentPath(x(seg.fromCol), y[seg.fromY], x(seg.toCol), y[seg.toY])
 		const wip = (commit.uncommitted && seg.fromY === 'mid') || (belowWip && seg.fromY === 'top' && seg.fromCol === row.col && seg.toCol === row.col)
+		if (seg.color === SIDE) { svg.append(s('path', { d, stroke: STASH, 'stroke-width': LINE_W, fill: 'none', 'stroke-linecap': 'round', 'stroke-dasharray': '2 3' })); continue }
 		svg.append(s('path', { d, stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': LINE_W, fill: 'none', 'stroke-linecap': 'round', 'stroke-dasharray': wip ? '3 2.5' : undefined }))
 	}
 	const color = laneColor(row.color)
@@ -245,6 +262,9 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 	svg.append(s('circle', { cx, cy, r: isHead ? 7 : 6, fill: 'var(--row-bg)' }))
 	if (commit.uncommitted) {
 		svg.append(s('circle', { cx, cy, r: 4.5, fill: 'var(--row-bg)', stroke: WIP, 'stroke-width': 2 }))
+	} else if (commit.stash) {
+		// Stash: a small rounded square, so it never reads as a commit.
+		svg.append(s('rect', { x: cx - 4, y: cy - 4, width: 8, height: 8, rx: 2, fill: 'var(--row-bg)', stroke: STASH, 'stroke-width': LINE_W }))
 	} else if (isHead) {
 		// Checked out: a ring with a dot inside.
 		svg.append(s('circle', { cx, cy, r: 5, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
@@ -263,7 +283,7 @@ function groupHeader(label: string, passing: Row['segments'], width = state.widt
 	const svg = s('svg', { width, height: 22, class: 'gl-graph' })
 	for (const seg of passing) {
 		const x = 4 + seg.toCol * LANE_W + LANE_W / 2
-		svg.append(s('path', { d: `M${x} 0L${x} 22`, stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': LINE_W, fill: 'none', 'stroke-dasharray': wip ? '3 2.5' : undefined }))
+		svg.append(s('path', { d: `M${x} 0L${x} 22`, stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': LINE_W, fill: 'none', 'stroke-dasharray': wip ? '3 2.5' : seg.color === SIDE ? '2 3' : undefined }))
 	}
 	return h('div', { class: 'gl-group', role: 'heading', 'aria-level': 3 }, h('div', { class: 'gl-cell-graph' }, svg as unknown as Node), h('span', {}, label))
 }
@@ -272,11 +292,14 @@ function messageCell(commit: DisplayCommit, pills: HTMLElement[]): HTMLElement {
 	const merge = commit.parents.length > 1 ? mergeInfo(commit.subject) : null
 	if (merge) {
 		return h('div', { class: 'gl-cell-msg', title: commit.subject }, ...pills,
-			h('span', { class: 'gl-badge' }, merge.badge),
+			h('span', { class: 'gl-badge' }, h('span', { class: 'gl-t' }, merge.badge)),
 			h('span', { class: 'gl-subject' }, merge.branch))
 	}
 	if (commit.uncommitted) {
-		return h('div', { class: 'gl-cell-msg' }, h('span', { class: 'gl-badge gl-badge-wip' }, 'Uncommitted'), h('span', { class: 'gl-subject' }, commit.subject))
+		return h('div', { class: 'gl-cell-msg' }, h('span', { class: 'gl-badge gl-badge-wip' }, h('span', { class: 'gl-t' }, 'Uncommitted')), h('span', { class: 'gl-subject' }, commit.subject))
+	}
+	if (commit.stash) {
+		return h('div', { class: 'gl-cell-msg', title: `${commit.stash.ref}: ${commit.stash.message}` }, h('span', { class: 'gl-badge gl-badge-stash' }, h('span', { class: 'gl-t' }, 'Stash')), h('span', { class: 'gl-subject' }, commit.subject))
 	}
 	return h('div', { class: 'gl-cell-msg' }, ...pills, h('span', { class: 'gl-subject', title: commit.subject }, commit.subject))
 }
@@ -291,10 +314,10 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 			style: `--lane:${laneColor(laneIndex)}`,
 			title: ref.kind === 'tag' ? `Tag ${ref.name}` : ref.kind === 'remote' ? `Remote branch ${ref.name}` : current ? `${ref.name} (checked out)` : `Branch ${ref.name}`,
 			'data-ref': ref.name, 'data-kind': ref.kind
-		}, h('span', { class: 'gl-pill-text' }, ref.kind === 'tag' ? `⌂ ${ref.name}` : ref.name))
+		}, h('span', { class: 'gl-pill-text gl-t' }, ref.kind === 'tag' ? `⌂ ${ref.name}` : ref.name))
 	})
 	return h('div', {
-		class: `gl-row${commit.uncommitted ? ' gl-row-uncommitted' : ''}${commit.parents.length > 1 ? ' gl-row-merge' : ''}${state.selected === commit.hash ? ' gl-row-selected' : ''}`,
+		class: `gl-row${commit.uncommitted ? ' gl-row-uncommitted' : ''}${commit.stash ? ' gl-row-stash' : ''}${commit.parents.length > 1 ? ' gl-row-merge' : ''}${state.selected === commit.hash ? ' gl-row-selected' : ''}`,
 		'data-hash': commit.hash, role: 'row'
 	},
 		h('div', { class: 'gl-cell-graph' }, graph),
@@ -329,7 +352,9 @@ function renderList(): void {
 	if (rows.length === 0) rows.push(h('div', { class: 'gl-empty' }, 'No commits yet.'))
 	list.replaceChildren(...rows)
 	const n = data.commits.length
-	status.textContent = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}`
+	const sync = data.head.upstream ? ` · ${data.head.ahead || data.head.behind ? `↑${data.head.ahead} ↓${data.head.behind}` : 'in sync with'} ${data.head.upstream}` : data.head.branch ? ' · not pushed yet' : ''
+	status.textContent = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}${sync}`
+	updateSyncButtons()
 }
 
 /** Search results: no lanes (their parents are not shown), one dot per commit, grouped by date. */
@@ -400,7 +425,7 @@ function passThrough(hash: string): SVGElement {
 	if (row) for (const seg of row.segments.filter((x) => x.toY === 'bottom')) {
 		const x = 4 + seg.toCol * LANE_W + LANE_W / 2
 		const wip = !!state.commits[i]?.uncommitted
-		svg.append(s('line', { x1: x, x2: x, y1: 0, y2: '100%', stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': LINE_W, 'stroke-dasharray': wip ? '3 2.5' : undefined }))
+		svg.append(s('line', { x1: x, x2: x, y1: 0, y2: '100%', stroke: wip ? WIP : laneColor(seg.color), 'stroke-width': LINE_W, 'stroke-dasharray': wip ? '3 2.5' : seg.color === SIDE ? '2 3' : undefined }))
 	}
 	return svg
 }
@@ -413,7 +438,18 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 	const close = btn('', { icon: 'close', variant: 'ghost', size: 'sm', title: 'Close details', onClick: closeDetails })
 	close.classList.add('gl-x-close')
 
-	const info = uncommitted
+	const info = commit?.stash
+		? h('div', { class: 'gl-x-info' },
+			h('div', { class: 'gl-x-title' }, commit.subject || '(no message)'),
+			h('div', { class: 'gl-x-meta' }, `${commit.stash.ref} · ${fullDate(commit.stash.created)} · made on ${commit.stash.base.slice(0, 7)}`),
+			actionBar([[
+				btn('Apply', { icon: 'pull', size: 'sm', title: 'Apply and keep the stash', onClick: () => stashApplyDialog(commit.stash as StashEntry) }),
+				btn('Pop', { icon: 'stash', size: 'sm', title: 'Apply and remove the stash', onClick: () => confirmAction({ title: 'Pop stash', ok: 'Pop', text: 'Applies the stash to your working tree and removes it from the list.', build: () => ({ kind: 'stashPop', ref: (commit.stash as StashEntry).ref }) }) }),
+				btn('Branch', { icon: 'branch', size: 'sm', title: 'Create a branch from the stash', onClick: () => stashBranchDialog(commit.stash as StashEntry) })
+			]], [
+				btn('Drop…', { icon: 'trash', variant: 'danger', size: 'sm', title: 'Delete the stash', onClick: () => stashDropDialog(commit.stash as StashEntry) })
+			]))
+		: uncommitted
 		? h('div', { class: 'gl-x-info' },
 			h('div', { class: 'gl-x-title' }, 'Uncommitted changes'),
 			h('div', { class: 'gl-x-meta' }, `On ${state.data?.head.branch ?? 'detached HEAD'} · ${d.files.filter((f) => f.staged).length} staged, ${d.files.filter((f) => f.unstaged).length} not staged`),
@@ -555,7 +591,7 @@ async function runAndReload(action: Action, ok?: string): Promise<boolean | 'inv
 let menu: HTMLElement | null = null
 function closeMenu(): void { menu?.remove(); menu = null }
 
-type MenuItem = { label: string; run: () => void; danger?: boolean } | null
+type MenuItem = { label: string; run: () => void; danger?: boolean; disabled?: string } | null
 
 function openMenu(x: number, y: number, items: MenuItem[]): void {
 	closeMenu()
@@ -563,8 +599,9 @@ function openMenu(x: number, y: number, items: MenuItem[]): void {
 	const clean = items.filter((item, i, all) => item !== null || (i > 0 && all[i - 1] !== null && i < all.length - 1))
 	for (const item of clean) {
 		if (!item) { menu.append(h('div', { class: 'gl-menu-sep' })); continue }
-		const el = h('button', { class: `gl-menu-item${item.danger ? ' gl-menu-danger' : ''}`, role: 'menuitem' }, item.label)
-		el.addEventListener('click', () => { closeMenu(); item.run() })
+		const el = h('button', { class: `gl-menu-item${item.danger ? ' gl-menu-danger' : ''}`, role: 'menuitem', disabled: !!item.disabled, title: item.disabled }, item.label,
+			item.disabled ? h('span', { class: 'gl-menu-note' }, icon('lock', 11)) : null)
+		if (!item.disabled) el.addEventListener('click', () => { closeMenu(); item.run() })
 		menu.append(el)
 	}
 	root.append(menu)
@@ -586,6 +623,21 @@ function rowMenu(commit: DisplayCommit, x: number, y: number, clickedRef: { name
 		])
 		return
 	}
+	if (commit.stash) {
+		const st = commit.stash
+		openMenu(x, y, [
+			{ label: 'Show stash', run: () => void showDetails(commit.hash) },
+			null,
+			{ label: 'Apply stash…', run: () => stashApplyDialog(st) },
+			{ label: 'Pop stash…', run: () => confirmAction({ title: 'Pop stash', ok: 'Pop', text: 'Applies the stash to your working tree and removes it from the list.', build: () => ({ kind: 'stashPop', ref: st.ref }) }) },
+			{ label: 'Create branch from stash…', run: () => stashBranchDialog(st) },
+			{ label: 'Drop stash…', run: () => stashDropDialog(st), danger: true },
+			null,
+			copy('Copy stash name', st.ref)
+		])
+		return
+	}
+	if (clickedRef?.kind === 'tag') { tagMenu(clickedRef.name, x, y); return }
 	const refs = refsByCommit(data.refs).get(commit.hash) ?? []
 	const others = refs.filter((r) => r.kind !== 'tag' && !(r.kind === 'head' && r.name === data.head.branch)).filter((r) => !clickedRef || r.name === clickedRef.name)
 	const ref = clickedRef && clickedRef.kind !== 'tag' ? clickedRef.name : null
@@ -610,7 +662,43 @@ function rowMenu(commit: DisplayCommit, x: number, y: number, clickedRef: { name
 		copy('Copy commit hash', commit.hash),
 		copy('Copy subject', commit.subject),
 		...(clickedRef ? [copy(`Copy name "${clickedRef.name}"`, clickedRef.name)] : []),
-		...(ref ? [{ label: 'Show this branch only', run: () => { state.branch = ref; void reload() } }] : [])
+		...(ref ? [{ label: 'Show this branch only', run: () => { state.branch = ref; void reload() } }] : []),
+		...(clickedRef ? branchManageItems(clickedRef) : [])
+	])
+}
+
+/** Rename / push / delete items for a clicked branch label, with protected branches locked. */
+function branchManageItems(ref: { name: string; kind: string }): MenuItem[] {
+	const data = state.data as LoadOutput
+	const guard = (name: string) => (isProtected(name, data.protected) ? `${name} is protected (Settings → Git Lanes)` : undefined)
+	if (ref.kind === 'head') {
+		const isCurrent = ref.name === data.head.branch
+		return [
+			null,
+			{ label: `Push ${ref.name}…`, run: () => pushDialog(ref.name) },
+			{ label: 'Rename…', run: () => renameDialog(ref.name), disabled: guard(ref.name) },
+			{ label: `Delete ${ref.name}…`, run: () => deleteBranchDialog(ref.name), danger: true, disabled: isCurrent ? 'You cannot delete the branch you are on' : guard(ref.name) }
+		]
+	}
+	if (ref.kind === 'remote') {
+		const slash = ref.name.indexOf('/')
+		const remote = ref.name.slice(0, slash), name = ref.name.slice(slash + 1)
+		return [null, { label: `Delete ${name} on ${remote}…`, run: () => confirmAction({ title: 'Delete remote branch', ok: 'Delete', text: `Deletes ${name} on ${remote} for everyone. Local branches are kept.`, build: () => ({ kind: 'deleteRemoteBranch', remote, name }) }), danger: true, disabled: guard(name) }]
+	}
+	return []
+}
+
+function tagMenu(name: string, x: number, y: number): void {
+	const data = state.data as LoadOutput
+	openMenu(x, y, [
+		...data.remotes.map((r): MenuItem => ({ label: `Push tag to ${r}`, run: () => void runAndReload({ kind: 'pushTag', remote: r, name }, `Pushed ${name} to ${r}`) })),
+		{ label: `Delete tag ${name}…`, danger: true, run: () => confirmAction({
+			title: 'Delete tag', ok: 'Delete', text: `Deletes the tag ${name}.`,
+			fields: data.remotes.length ? [{ kind: 'checkbox', label: `Also delete it on ${data.remotes[0]}`, checked: false }] : [],
+			build: ([remote]) => ({ kind: 'deleteTag', name, remote: remote ? data.remotes[0] : null })
+		}) },
+		null,
+		{ label: `Copy name "${name}"`, run: () => void runAction(orca.plugin.request('lanes.copy', { text: name }), 'Copied') }
 	])
 }
 
@@ -622,7 +710,7 @@ async function checkout(ref: string, remote: boolean): Promise<void> {
 interface Field { kind: 'select' | 'checkbox' | 'text'; label: string; options?: [string, string][]; value?: string; checked?: boolean; placeholder?: string }
 
 /** One dialog for every action: explains it, lets options change it and shows the exact git command. */
-function confirmAction(o: { title: string; text: string; fields?: Field[]; build: (values: (string | boolean)[]) => Action; ok?: string }): void {
+function confirmAction(o: { title: string; text: string; fields?: Field[]; build: (values: (string | boolean)[]) => Action; after?: (values: (string | boolean)[]) => Action | null; ok?: string }): void {
 	const inputs: (HTMLInputElement | HTMLSelectElement)[] = []
 	const rows = (o.fields ?? []).map((f) => {
 		if (f.kind === 'select') {
@@ -644,8 +732,9 @@ function confirmAction(o: { title: string; text: string; fields?: Field[]; build
 	const ok = btn(o.ok ?? o.title, { variant: 'primary' })
 	const update = () => {
 		const a = o.build(values())
-		preview.textContent = describe(a)
-		ok.className = `gl-btn gl-btn-md ${isDestructive(a) ? 'gl-btn-danger-solid' : 'gl-btn-primary'}`
+		const next = o.after?.(values()) ?? null
+		preview.textContent = describe(a) + (next ? ` && ${describe(next)}` : '')
+		ok.className = `gl-btn gl-btn-md ${isDestructive(a) || (next && isDestructive(next)) ? 'gl-btn-danger-solid' : 'gl-btn-primary'}`
 	}
 	const cancel = btn('Cancel', { variant: 'ghost' })
 	const backdrop = h('div', { class: 'gl-backdrop' },
@@ -661,7 +750,9 @@ function confirmAction(o: { title: string; text: string; fields?: Field[]; build
 	backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') done() })
 	ok.addEventListener('click', async () => {
 		ok.setAttribute('disabled', '')
-		const result = await runAndReload(o.build(values()), `${o.title}: done`)
+		let result = await runAndReload(o.build(values()), `${o.title}: done`)
+		const next = result === true ? o.after?.(values()) ?? null : null
+		if (next) result = await runAndReload(next, `${o.title}: done`)
 		ok.removeAttribute('disabled')
 		// Close unless the input was refused: a conflict or other git error is reported in a toast
 		// (and, for merges, in the banner), and the dialog has nothing more to offer.
@@ -670,6 +761,98 @@ function confirmAction(o: { title: string; text: string; fields?: Field[]; build
 	update()
 	root.append(backdrop)
 	;(inputs.find((i) => i instanceof HTMLInputElement && i.type !== 'checkbox') ?? ok).focus()
+}
+
+function remoteOptions(): [string, string][] {
+	return (state.data?.remotes ?? []).map((r) => [r, r])
+}
+
+function pushDialog(branch: string): void {
+	const data = state.data
+	if (!data || !branch) { toast('Check out a branch to push it.', true); return }
+	if (!data.remotes.length) { toast('This repo has no remote to push to.', true); return }
+	const isCurrent = branch === data.head.branch
+	const hasUpstream = isCurrent && !!data.head.upstream
+	const locked = isProtected(branch, data.protected)
+	confirmAction({
+		title: 'Push', ok: 'Push',
+		text: hasUpstream ? `Pushes ${branch} to ${data.head.upstream} (${data.head.ahead} new commit${data.head.ahead === 1 ? '' : 's'}).` : `Pushes ${branch} to a remote.`,
+		fields: [
+			{ kind: 'select', label: 'Remote', options: remoteOptions(), value: data.head.upstream?.split('/')[0] ?? data.remotes[0] },
+			{ kind: 'checkbox', label: 'Set as upstream (-u)', checked: !hasUpstream },
+			...(locked ? [] : [{ kind: 'checkbox' as const, label: 'Force with lease (only if nobody else pushed)', checked: false }])
+		],
+		build: ([remote, upstream, force]) => ({ kind: 'push', remote: String(remote), branch, setUpstream: !!upstream, force: !!force })
+	})
+}
+
+function pullDialog(): void {
+	const data = state.data
+	if (!data?.head.branch) { toast('Check out a branch to pull.', true); return }
+	if (!data.head.upstream) { toast(`${data.head.branch} has no upstream yet: push it first.`, true); return }
+	confirmAction({
+		title: 'Pull', ok: 'Pull',
+		text: `Brings ${data.head.behind || 'the new'} commit${data.head.behind === 1 ? '' : 's'} from ${data.head.upstream} into ${data.head.branch}.`,
+		fields: [{ kind: 'select', label: 'How', value: 'ff-only', options: [
+			['ff-only', 'Fast-forward only (safest: stops if histories differ)'],
+			['merge', 'Merge (adds a merge commit if needed)'],
+			['rebase', 'Rebase (replays your commits on top)']
+		] }],
+		build: ([mode]) => ({ kind: 'pull', mode: mode as PullMode })
+	})
+}
+
+function renameDialog(from: string): void {
+	confirmAction({
+		title: 'Rename branch', ok: 'Rename', text: `Renames ${from} locally. Its remote branch is not renamed.`,
+		fields: [{ kind: 'text', label: 'New name', value: from }],
+		build: ([to]) => ({ kind: 'renameBranch', from, to: String(to).trim() || from })
+	})
+}
+
+function deleteBranchDialog(name: string): void {
+	const data = state.data as LoadOutput
+	const remote = data.refs.remotes.find((r) => r.name.endsWith(`/${name}`))
+	confirmAction({
+		title: 'Delete branch', ok: 'Delete', text: `Deletes the local branch ${name}.`,
+		fields: [
+			{ kind: 'checkbox', label: 'Force (delete even if not merged)', checked: false },
+			...(remote ? [{ kind: 'checkbox' as const, label: `Also delete ${remote.name}`, checked: false }] : [])
+		],
+		build: ([force]) => ({ kind: 'deleteBranch', name, force: !!force }),
+		after: remote ? (values) => (values[1] ? { kind: 'deleteRemoteBranch', remote: remote.name.split('/')[0], name } : null) : undefined
+	})
+}
+
+function stashApplyDialog(st: StashEntry): void {
+	confirmAction({
+		title: 'Apply stash', ok: 'Apply', text: `Applies ${st.ref} to your working tree and keeps it in the list.`,
+		fields: [{ kind: 'checkbox', label: 'Restore staged files as staged (--index)', checked: false }],
+		build: ([index]) => ({ kind: 'stashApply', ref: st.ref, index: !!index })
+	})
+}
+
+function stashBranchDialog(st: StashEntry): void {
+	confirmAction({
+		title: 'Branch from stash', ok: 'Create', text: `Creates a branch at ${st.base.slice(0, 7)}, checks it out, applies ${st.ref} and drops it.`,
+		fields: [{ kind: 'text', label: 'Branch name', placeholder: 'wip/my-change' }],
+		build: ([name]) => ({ kind: 'stashBranch', ref: st.ref, name: String(name).trim() || 'NAME' })
+	})
+}
+
+function stashDropDialog(st: StashEntry): void {
+	confirmAction({ title: 'Drop stash', ok: 'Drop', text: `Deletes ${st.ref} (${st.message}). This cannot be undone.`, build: () => ({ kind: 'stashDrop', ref: st.ref }) })
+}
+
+function updateSyncButtons(): void {
+	const head = state.data?.head
+	const onBranch = !!head?.branch
+	pullBtn.toggleAttribute('disabled', !onBranch || !head?.upstream)
+	pushBtn.toggleAttribute('disabled', !onBranch)
+	pullBtn.lastElementChild!.textContent = head?.behind ? `Pull ${head.behind}` : 'Pull'
+	pushBtn.lastElementChild!.textContent = head?.ahead ? `Push ${head.ahead}` : 'Push'
+	pullBtn.classList.toggle('gl-btn-attn', !!head?.behind)
+	pushBtn.classList.toggle('gl-btn-attn', !!head?.ahead || (onBranch && !head?.upstream))
 }
 
 function resetDialog(commit: DisplayCommit): void {

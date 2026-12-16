@@ -4,9 +4,9 @@ import { execFile } from 'node:child_process'
 import fs, { type FSWatcher } from 'node:fs'
 import path from 'node:path'
 import { escapeRegex, looksLikeHash } from './format'
-import { commands, validate, type Action, type InProgress } from './actions'
+import { DEFAULT_PROTECTED, commands, protectionProblem, validate, type Action, type InProgress } from './actions'
 import {
-	LOG_FORMAT, REFS_ARGS, SHOW_FORMAT, logArgs, searchArgs, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats
+	LOG_FORMAT, REFS_ARGS, SHOW_FORMAT, STASH_ARGS, logArgs, parseStashes, searchArgs, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats
 } from './git'
 import { UNCOMMITTED, type ActionResult, type RepoEntry } from './protocol'
 import type { LogCommit } from './git'
@@ -152,11 +152,28 @@ async function inProgress(repo: string): Promise<InProgress | null> {
 	return null
 }
 
-/** Checks git-level facts the action needs (the ref exists, the tag name is valid). */
-async function checkAction(repo: string, a: Action): Promise<string | null> {
+async function protectedPatterns(orca: OrcaWorkerApi): Promise<string[]> {
+	try {
+		const v = await orca.settings.get('protectedBranches')
+		if (typeof v === 'string') return v.split(',').map((x) => x.trim()).filter(Boolean)
+	} catch { /* no settings access: fall back to the defaults */ }
+	return [...DEFAULT_PROTECTED]
+}
+
+/** Checks git-level facts the action needs (the ref exists, the tag name is valid, the branch is not protected). */
+async function checkAction(orca: OrcaWorkerApi, repo: string, a: Action): Promise<string | null> {
 	const bad = validate(a)
 	if (bad) return bad
-	if ('ref' in a && !(await git(['rev-parse', '--verify', '-q', `${a.ref}^{commit}`], repo)).ok) return `"${a.ref}" is not a branch or commit here.`
+	const guarded = protectionProblem(a, await protectedPatterns(orca))
+	if (guarded) return guarded
+	if ('remote' in a && a.remote) {
+		const remotes = (await git(['remote'], repo)).out.split('\n').map((r) => r.trim())
+		if (!remotes.includes(a.remote)) return `There is no remote called "${a.remote}".`
+	}
+	const newNames = a.kind === 'renameBranch' ? [a.to] : a.kind === 'stashBranch' ? [a.name] : []
+	for (const n of newNames) if (!(await git(['check-ref-format', '--branch', n], repo)).ok) return `"${n}" is not a valid branch name.`
+	if (a.kind.startsWith('stash') && 'ref' in a && !(await git(['rev-parse', '--verify', '-q', a.ref], repo)).ok) return `${a.ref} no longer exists.`
+	if ('ref' in a && !a.kind.startsWith('stash') && !(await git(['rev-parse', '--verify', '-q', `${a.ref}^{commit}`], repo)).ok) return `"${a.ref}" is not a branch or commit here.`
 	if (a.kind === 'createTag' && !(await git(['check-ref-format', `refs/tags/${a.name}`], repo)).ok) return `"${a.name}" is not a valid tag name.`
 	return null
 }
@@ -193,13 +210,18 @@ export default function activate(orca: OrcaWorkerApi): void {
 
 	orca.panels.handle('lanes.load', async (input) => {
 		quiet()
-		const [log, refs, head, branch, status] = await Promise.all([
+		const [log, refs, head, branch, status, upstream, counts, remotes, stashes] = await Promise.all([
 			git(logArgs({ ...input, max: input.max + 1 }), input.repo),
 			git(REFS_ARGS, input.repo),
 			git(['rev-parse', '--verify', '-q', 'HEAD'], input.repo),
 			git(['symbolic-ref', '-q', '--short', 'HEAD'], input.repo),
-			git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], input.repo)
+			git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], input.repo),
+			git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], input.repo),
+			git(['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], input.repo),
+			git(['remote'], input.repo),
+			git(STASH_ARGS, input.repo)
 		])
+		const [ahead, behind] = counts.ok ? counts.out.trim().split(/\s+/).map(Number) : [0, 0]
 		if (!log.ok && head.ok) return { error: log.err }
 		const commits = log.ok ? parseLog(log.out) : []
 		const more = commits.length > input.max
@@ -207,7 +229,10 @@ export default function activate(orca: OrcaWorkerApi): void {
 		return {
 			commits: commits.slice(0, input.max),
 			refs: parseRefs(refs.out),
-			head: { hash: head.ok ? head.out.trim() : null, branch: branch.ok ? branch.out.trim() : null },
+			head: { hash: head.ok ? head.out.trim() : null, branch: branch.ok ? branch.out.trim() : null, upstream: upstream.ok ? upstream.out.trim() : null, ahead: ahead || 0, behind: behind || 0 },
+			remotes: remotes.ok ? remotes.out.split('\n').map((r) => r.trim()).filter(Boolean) : [],
+			stashes: stashes.ok ? parseStashes(stashes.out) : [],
+			protected: await protectedPatterns(orca),
 			uncommitted: status.ok ? parseStatus(status.out).length : 0,
 			more,
 			inProgress: await inProgress(input.repo)
@@ -278,7 +303,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 	})
 
 	orca.panels.handle('lanes.run', async ({ repo, action: a }) => {
-		const problem = await checkAction(repo, a)
+		const problem = await checkAction(orca, repo, a)
 		// invalid: nothing ran, so the dialog stays open for the person to fix their input.
 		if (problem) return { error: problem, invalid: true }
 		quiet()

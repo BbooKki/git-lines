@@ -8,6 +8,9 @@ button { font: inherit; color: inherit; }
 	--danger: #e5534b; --ok: #3fb27f; --warn: #f0a33a; --row-bg: var(--orca-background);
 	--hover: color-mix(in srgb, var(--orca-foreground) 6%, transparent); --press: color-mix(in srgb, var(--orca-foreground) 10%, transparent); }
 .gl-ico { flex: none; display: block; }
+/* Label text trimmed to its capital height, so flex centring centres the letters themselves
+   (a plain line box carries descender space and makes text sit low). */
+.gl-t { display: block; line-height: 1; text-box: trim-both cap alphabetic; }
 
 /* ---- buttons: one system (default · primary · ghost · danger), two sizes ---- */
 .gl-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; white-space: nowrap;
@@ -76,13 +79,19 @@ button { font: inherit; color: inherit; }
 .gl-row-uncommitted { --row-bg: color-mix(in srgb, var(--warn) 9%, var(--orca-background)); box-shadow: inset 3px 0 0 var(--warn); }
 .gl-row-uncommitted .gl-subject { font-weight: 600; color: var(--orca-foreground); }
 .gl-badge-wip { color: #1c1d26; background: var(--warn); }
+.gl-badge-stash { color: var(--orca-foreground); background: color-mix(in srgb, #8f9bb3 28%, transparent); }
+.gl-row-stash .gl-subject { color: var(--orca-muted-foreground); font-style: italic; }
+.gl-btn-attn { border-color: color-mix(in srgb, var(--orca-primary) 55%, var(--orca-border)); color: var(--orca-foreground); }
+.gl-btn-attn .gl-ico { color: var(--orca-primary); opacity: 1; }
 .gl-cell-author, .gl-cell-date, .gl-cell-hash { overflow: hidden; text-overflow: ellipsis; color: var(--orca-muted-foreground); padding-left: 8px; }
 .gl-cell-date { font-variant-numeric: tabular-nums; }
 .gl-cell-hash { font-family: var(--orca-font-mono); font-size: 11.5px; opacity: .85; }
 
 .gl-pill { flex: none; display: inline-flex; align-items: center; justify-content: center; max-width: 220px;
 	padding: 0 7px; height: 18px; line-height: 1; border-radius: 9px; font-size: 11px; border: 1px solid var(--lane); cursor: default; }
-.gl-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 1px; }
+.gl-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Room for descenders (g, p, y) inside the clipped, cap-trimmed box, without moving the text. */
+.gl-pill-text.gl-t { padding-block: 4px; margin-block: -4px; }
 .gl-pill-head { background: color-mix(in srgb, var(--lane) 22%, transparent); }
 .gl-pill-current { background: color-mix(in srgb, var(--lane) 30%, transparent); border: 1.5px solid var(--lane); color: var(--orca-foreground); font-weight: 700; gap: 5px; }
 .gl-pill-current::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--lane); }
@@ -154,6 +163,8 @@ button { font: inherit; color: inherit; }
 
 .gl-menu { position: fixed; z-index: 20; min-width: 180px; padding: 4px; background: var(--orca-popover); color: var(--orca-popover-foreground);
 	border: 1px solid var(--orca-border); border-radius: var(--orca-radius); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.gl-menu-item:disabled { opacity: .45; cursor: default; background: none !important; color: inherit !important; }
+.gl-menu-note { float: right; margin-left: 12px; margin-top: 2px; }
 .gl-menu-item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 6px 10px; border-radius: 5px; cursor: pointer; }
 .gl-menu-item:hover { background: var(--orca-accent); color: var(--orca-accent-foreground); }
 .gl-menu-sep { height: 1px; margin: 4px 2px; background: var(--orca-border); }

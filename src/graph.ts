@@ -10,7 +10,12 @@
 export interface GraphCommit {
 	hash: string
 	parents: string[]
+	/** Side entries such as stashes: their lane gets colour SIDE and never colours a real commit. */
+	side?: boolean
 }
+
+/** Colour index for side lanes (stashes); the panel draws it dashed and grey. */
+export const SIDE = -1
 
 /** One line inside a row band. `y` positions: 'top' | 'mid' | 'bottom'. */
 export interface Segment {
@@ -65,8 +70,12 @@ export function layoutGraph(commits: readonly GraphCommit[]): Layout {
 		let col: number
 		let color: number
 		if (waiting.length > 0) {
-			col = waiting[0]
+			// Prefer a real lane over a side lane (a stash) for this commit's column and colour.
+			col = waiting.find((i) => (lanes[i] as Lane).color !== SIDE) ?? waiting[0]
 			color = (lanes[col] as Lane).color
+			if (color === SIDE && !commit.side) color = nextColor++
+			const ordered = [col, ...waiting.filter((i) => i !== col)]
+			waiting.splice(0, waiting.length, ...ordered)
 			segments.push({ fromCol: col, fromY: 'top', toCol: col, toY: 'mid', color })
 			for (const j of waiting.slice(1)) {
 				segments.push({ fromCol: j, fromY: 'top', toCol: col, toY: 'mid', color: (lanes[j] as Lane).color })
@@ -75,7 +84,7 @@ export function layoutGraph(commits: readonly GraphCommit[]): Layout {
 		} else {
 			// A branch tip nobody above points to: start a new lane.
 			col = freeSlot()
-			color = nextColor++
+			color = commit.side ? SIDE : nextColor++
 		}
 
 		// Lanes just passing through this row.

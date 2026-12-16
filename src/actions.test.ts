@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { commands, describe, isDestructive, validate, type Action } from './actions'
+import { DEFAULT_PROTECTED, commands, describe, isDestructive, isProtected, protectionProblem, validate, type Action } from './actions'
 
 const H = '5e18545968aa00112233445566778899aabbccdd'
 
@@ -35,4 +35,37 @@ test('validation refuses bad hashes, option-like refs and paths outside the repo
 	assert.equal(validate({ kind: 'discardFile', path: '../outside.txt', untracked: true }), 'Invalid file path.')
 	assert.equal(validate({ kind: 'discardFile', path: '/etc/hosts', untracked: true }), 'Invalid file path.')
 	assert.equal(validate({ kind: 'reset', hash: H, mode: 'soft' }), null)
+})
+
+test('branch, tag, stash, push and pull commands', () => {
+	assert.deepEqual(commands({ kind: 'renameBranch', from: 'a', to: 'b' }), [['branch', '-m', 'a', 'b']])
+	assert.deepEqual(commands({ kind: 'deleteBranch', name: 'x', force: true }), [['branch', '-D', 'x']])
+	assert.deepEqual(commands({ kind: 'deleteRemoteBranch', remote: 'origin', name: 'x' }), [['push', 'origin', '--delete', 'x']])
+	assert.deepEqual(commands({ kind: 'push', remote: 'origin', branch: 'fix/a', setUpstream: true, force: true }), [['push', '-u', '--force-with-lease', 'origin', 'fix/a:fix/a']])
+	assert.deepEqual(commands({ kind: 'pull', mode: 'rebase' }), [['pull', '--rebase', '--no-edit']])
+	assert.deepEqual(commands({ kind: 'deleteTag', name: 'v1', remote: 'origin' }), [['tag', '-d', 'v1'], ['push', 'origin', '--delete', 'refs/tags/v1']])
+	assert.deepEqual(commands({ kind: 'stashBranch', ref: 'stash@{2}', name: 'from-stash' }), [['stash', 'branch', 'from-stash', 'stash@{2}']])
+	assert.equal(describe({ kind: 'stashPop', ref: 'stash@{0}' }), "git stash pop 'stash@{0}'")
+})
+
+test('protected branches: default list, globs, and what is blocked', () => {
+	assert.ok(isProtected('main', DEFAULT_PROTECTED))
+	assert.ok(isProtected('release/1.5.10', DEFAULT_PROTECTED))
+	assert.ok(isProtected('app-prod', DEFAULT_PROTECTED))
+	assert.ok(!isProtected('fix/APP-1360', DEFAULT_PROTECTED))
+	assert.ok(!isProtected('maintenance', DEFAULT_PROTECTED), 'whole-name match only')
+	assert.ok(protectionProblem({ kind: 'push', remote: 'origin', branch: 'dev', setUpstream: false, force: true }, DEFAULT_PROTECTED))
+	assert.equal(protectionProblem({ kind: 'push', remote: 'origin', branch: 'dev', setUpstream: false, force: false }, DEFAULT_PROTECTED), null, 'a normal push is fine')
+	assert.ok(protectionProblem({ kind: 'deleteBranch', name: 'release/2.0', force: false }, DEFAULT_PROTECTED))
+	assert.ok(protectionProblem({ kind: 'deleteRemoteBranch', remote: 'origin', name: 'main', }, DEFAULT_PROTECTED))
+	assert.equal(protectionProblem({ kind: 'deleteBranch', name: 'fix/x', force: true }, DEFAULT_PROTECTED), null)
+})
+
+test('new actions validate names, remotes and stash refs', () => {
+	assert.equal(validate({ kind: 'push', remote: '--mirror', branch: 'x', setUpstream: false, force: false }), 'Choose a remote.')
+	assert.equal(validate({ kind: 'renameBranch', from: 'a', to: 'has space' }), 'Enter a valid name.')
+	assert.equal(validate({ kind: 'stashDrop', ref: 'HEAD' }), 'Invalid stash.')
+	assert.ok(isDestructive({ kind: 'stashDrop', ref: 'stash@{0}' }))
+	assert.ok(isDestructive({ kind: 'push', remote: 'origin', branch: 'x', setUpstream: false, force: true }))
+	assert.ok(!isDestructive({ kind: 'push', remote: 'origin', branch: 'x', setUpstream: false, force: false }))
 })

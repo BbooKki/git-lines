@@ -4,6 +4,30 @@
 
 export type ResetMode = 'soft' | 'mixed' | 'hard'
 export type InProgress = 'merge' | 'rebase' | 'cherry-pick' | 'revert'
+export type PullMode = 'merge' | 'rebase' | 'ff-only'
+
+/** Branches teams keep safe by default: no force push, no delete, no rename from the panel. */
+export const DEFAULT_PROTECTED = ['main', 'master', 'dev', 'develop', 'release/*', 'hotfix/*', '*-prod']
+
+/** Glob match where `*` stands for any characters (including `/`). */
+export function isProtected(branch: string, patterns: readonly string[]): boolean {
+	return patterns.some((p) => {
+		const re = new RegExp(`^${p.trim().replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`)
+		return p.trim() !== '' && re.test(branch)
+	})
+}
+
+/** Why this action would harm a protected branch, or null. */
+export function protectionProblem(a: Action, patterns: readonly string[]): string | null {
+	const guard = (b: string, what: string) => (isProtected(b, patterns) ? `${b} is a protected branch: ${what} is blocked. Change the list in Settings → Git Lanes.` : null)
+	switch (a.kind) {
+		case 'deleteBranch': return guard(a.name, 'deleting it')
+		case 'deleteRemoteBranch': return guard(a.name, 'deleting it on the remote')
+		case 'renameBranch': return guard(a.from, 'renaming it')
+		case 'push': return a.force ? guard(a.branch, 'force push') : null
+		default: return null
+	}
+}
 
 export type Action =
 	| { kind: 'checkoutCommit'; hash: string }
@@ -20,12 +44,25 @@ export type Action =
 	| { kind: 'stage'; path: string }
 	| { kind: 'unstage'; path: string }
 	| { kind: 'abort'; op: InProgress }
+	| { kind: 'renameBranch'; from: string; to: string }
+	| { kind: 'deleteBranch'; name: string; force: boolean }
+	| { kind: 'deleteRemoteBranch'; remote: string; name: string }
+	| { kind: 'push'; remote: string; branch: string; setUpstream: boolean; force: boolean }
+	| { kind: 'pull'; mode: PullMode }
+	| { kind: 'pushTag'; remote: string; name: string }
+	| { kind: 'deleteTag'; name: string; remote: string | null }
+	| { kind: 'stashApply'; ref: string; index: boolean }
+	| { kind: 'stashPop'; ref: string }
+	| { kind: 'stashDrop'; ref: string }
+	| { kind: 'stashBranch'; ref: string; name: string }
 
 /** Actions that throw work away; the panel asks before each and styles the button red. */
 export function isDestructive(a: Action): boolean {
 	switch (a.kind) {
 		case 'reset': return a.mode === 'hard'
-		case 'discardAll': case 'clean': case 'discardFile': return true
+		case 'discardAll': case 'clean': case 'discardFile': case 'deleteRemoteBranch': case 'deleteTag': case 'stashDrop': return true
+		case 'deleteBranch': return a.force
+		case 'push': return a.force
 		default: return false
 	}
 }
@@ -38,6 +75,15 @@ export function validate(a: Action): string | null {
 	if ('ref' in a && (!a.ref || a.ref.startsWith('-'))) return 'Invalid branch or commit.'
 	if ('path' in a && (!a.path || a.path.startsWith('/') || a.path.split('/').includes('..'))) return 'Invalid file path.'
 	if (a.kind === 'createTag' && (!a.name || a.name.startsWith('-'))) return 'Enter a tag name.'
+	const names: string[] = []
+	if (a.kind === 'renameBranch') names.push(a.from, a.to)
+	if (a.kind === 'deleteBranch' || a.kind === 'pushTag' || a.kind === 'deleteTag' || a.kind === 'deleteRemoteBranch') names.push(a.name)
+	if (a.kind === 'stashBranch') names.push(a.name)
+	if (a.kind === 'push') names.push(a.branch)
+	if (names.some((n) => !n || n.startsWith('-') || /\s/.test(n))) return 'Enter a valid name.'
+	const remote = 'remote' in a ? a.remote : null
+	if (remote !== null && remote !== undefined && (!remote || remote.startsWith('-') || /\s/.test(remote))) return 'Choose a remote.'
+	if ('ref' in a && a.kind.startsWith('stash') && !/^stash@\{\d+\}$/.test(a.ref)) return 'Invalid stash.'
 	return null
 }
 
@@ -58,6 +104,17 @@ export function commands(a: Action): string[][] {
 		case 'stage': return [['add', '--', a.path]]
 		case 'unstage': return [['restore', '--staged', '--', a.path]]
 		case 'abort': return [[a.op, '--abort']]
+		case 'renameBranch': return [['branch', '-m', a.from, a.to]]
+		case 'deleteBranch': return [['branch', a.force ? '-D' : '-d', a.name]]
+		case 'deleteRemoteBranch': return [['push', a.remote, '--delete', a.name]]
+		case 'push': return [['push', ...(a.setUpstream ? ['-u'] : []), ...(a.force ? ['--force-with-lease'] : []), a.remote, `${a.branch}:${a.branch}`]]
+		case 'pull': return [['pull', a.mode === 'rebase' ? '--rebase' : a.mode === 'ff-only' ? '--ff-only' : '--no-rebase', '--no-edit']]
+		case 'pushTag': return [['push', a.remote, `refs/tags/${a.name}`]]
+		case 'deleteTag': return [['tag', '-d', a.name], ...(a.remote ? [['push', a.remote, '--delete', `refs/tags/${a.name}`]] : [])]
+		case 'stashApply': return [['stash', 'apply', ...(a.index ? ['--index'] : []), a.ref]]
+		case 'stashPop': return [['stash', 'pop', a.ref]]
+		case 'stashDrop': return [['stash', 'drop', a.ref]]
+		case 'stashBranch': return [['stash', 'branch', a.name, a.ref]]
 	}
 }
 

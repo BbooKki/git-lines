@@ -216,3 +216,23 @@ export function searchArgs(o: SearchOptions, kind: 'message' | 'author', escape:
 	const filter = kind === 'message' ? ['--fixed-strings', `--grep=${o.query}`] : [`--author=${escape(o.query)}`]
 	return ['-c', 'log.showSignature=false', 'log', '--date-order', '-i', ...filter, LOG_FORMAT, `--max-count=${o.max}`, ...revs, '--']
 }
+
+export interface StashEntry {
+	/** stash@{n} */
+	ref: string
+	hash: string
+	/** The commit the stash was made on. */
+	base: string
+	message: string
+	/** Unix seconds. */
+	created: number
+}
+
+export const STASH_ARGS = ['stash', 'list', `--format=%gd${FIELD}%H${FIELD}%P${FIELD}%ct${FIELD}%gs`]
+
+export function parseStashes(out: string): StashEntry[] {
+	return out.split('\n').filter(Boolean).map((line) => {
+		const [ref, hash, parents, created, ...msg] = line.split(FIELD)
+		return { ref, hash, base: (parents || '').split(' ')[0] ?? '', created: Number(created) || 0, message: msg.join(FIELD) }
+	}).filter((s) => /^stash@\{\d+\}$/.test(s.ref) && s.base)
+}

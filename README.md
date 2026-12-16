@@ -16,7 +16,9 @@ details, uncommitted changes and quick branch actions.
   reset (soft / mixed / hard), merge, rebase; a banner to abort a merge or rebase stopped on conflicts
 - Right-click: check out a branch (remote branches get a local tracking branch),
   create a branch at any commit, copy hash / subject / branch name
-- Double-click a branch label to check it out; Fetch button for all remotes
+- Double-click a branch label to check it out; Fetch, Pull and Push with ahead/behind counts
+- Branch, tag and stash menus: rename, delete (also on the remote), push tags, apply / pop / drop stashes
+- Protected branches (Settings → Git Lanes): no delete, rename or force push from the panel
 
 ## Install
 

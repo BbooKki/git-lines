@@ -1,5 +1,5 @@
 // The panel <-> worker contract, read by src/panel.ts and src/worker.ts.
-import type { CommitInfo, FileChange, LogCommit, RefInfo } from './git'
+import type { CommitInfo, FileChange, LogCommit, RefInfo, StashEntry } from './git'
 import type { Action, InProgress } from './actions'
 
 export const UNCOMMITTED = '*'
@@ -20,7 +20,11 @@ export interface LoadInput {
 export interface LoadOutput {
 	commits: LogCommit[]
 	refs: RefInfo
-	head: { hash: string | null; branch: string | null }
+	head: { hash: string | null; branch: string | null; upstream: string | null; ahead: number; behind: number }
+	remotes: string[]
+	stashes: StashEntry[]
+	/** Protected branch patterns from the plugin's settings. */
+	protected: string[]
 	/** Number of changed files in the working tree; 0 when clean. */
 	uncommitted: number
 	/** True when more commits exist past this page. */

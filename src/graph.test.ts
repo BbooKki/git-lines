@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { layoutGraph, type GraphCommit } from './graph'
+import { SIDE, layoutGraph, type GraphCommit } from './graph'
 
 const c = (hash: string, ...parents: string[]): GraphCommit => ({ hash, parents })
 const cols = (commits: GraphCommit[]) => layoutGraph(commits).rows.map((r) => r.col)
@@ -65,4 +65,15 @@ test('lanes waiting for the same parent join at that parent, in the left-most co
 test('parents outside the loaded page keep their lane open to the bottom', () => {
 	const rows = layoutGraph([c('b', 'a')]).rows
 	assert.ok(rows[0].segments.some((s) => s.fromY === 'mid' && s.toY === 'bottom'))
+})
+
+test('a stash hangs off its base with a side colour and never colours the real branch', () => {
+	// stash s made on main commit m; feature f also from m's parent a.
+	const rows = layoutGraph([{ hash: 's', parents: ['m'], side: true }, c('f', 'a'), c('m', 'a'), c('a')]).rows
+	assert.equal(rows[0].color, SIDE)
+	assert.notEqual(rows[2].color, SIDE, 'main keeps a real colour')
+	assert.equal(rows[2].col, 0, 'main stays in the left column')
+	// the stash's line down to m is a side-coloured segment
+	assert.ok(rows[1].segments.some((x) => x.color === SIDE && x.fromY === 'top' && x.toY === 'bottom'))
+	assert.equal(rows[1].color, 0, 'feature still gets the first real colour')
 })
