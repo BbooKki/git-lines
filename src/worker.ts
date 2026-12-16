@@ -3,10 +3,12 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { execFile } from 'node:child_process'
 import fs, { type FSWatcher } from 'node:fs'
 import path from 'node:path'
+import { escapeRegex, looksLikeHash } from './format'
 import {
-	REFS_ARGS, SHOW_FORMAT, logArgs, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats
+	LOG_FORMAT, REFS_ARGS, SHOW_FORMAT, logArgs, searchArgs, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats
 } from './git'
 import { UNCOMMITTED, type ActionResult, type RepoEntry } from './protocol'
+import type { LogCommit } from './git'
 
 const GIT_CANDIDATES = ['/usr/bin/git', '/opt/homebrew/bin/git', '/usr/local/bin/git', 'git']
 const ORCA_CLI = '/Applications/Orca.app/Contents/Resources/bin/orca'
@@ -185,6 +187,20 @@ export default function activate(orca: OrcaWorkerApi): void {
 			uncommitted: status.ok ? parseStatus(status.out).length : 0,
 			more
 		}
+	})
+
+	orca.panels.handle('lanes.search', async ({ repo, query, remotes, max }) => {
+		const q = query.trim()
+		if (!q) return { commits: [], truncated: false }
+		const opts = { query: q, remotes, max: max + 1 }
+		const runs = [git(searchArgs(opts, 'message', escapeRegex), repo), git(searchArgs(opts, 'author', escapeRegex), repo)]
+		if (looksLikeHash(q)) runs.push(git(['-c', 'log.showSignature=false', 'log', '--no-walk', LOG_FORMAT, `${q}^{commit}`, '--'], repo))
+		const results = await Promise.all(runs)
+		if (!results[0].ok) return { error: results[0].err }
+		const seen = new Map<string, LogCommit>()
+		for (const r of results) if (r.ok) for (const c of parseLog(r.out)) seen.set(c.hash, c)
+		const commits = [...seen.values()].sort((a, b) => b.committed - a.committed)
+		return { commits: commits.slice(0, max), truncated: commits.length > max }
 	})
 
 	orca.panels.handle('lanes.details', async ({ repo, hash }) => {

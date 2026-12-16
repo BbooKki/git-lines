@@ -6,6 +6,8 @@ details, uncommitted changes and quick branch actions.
 ## Features
 
 - Lane graph for all branches, tags and (optionally) remote branches
+- Date groups (Today, Yesterday, This week, ...) and short PR rows (`PR #174 branch-name`)
+- Search the whole history by message, author or hash
 - Repo picker that follows the focused Orca workspace
 - Branch filter, load-more paging, auto-refresh when the repo changes
 - Commit details: message, author, changed files with +/- counts

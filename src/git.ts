@@ -9,8 +9,10 @@ export interface LogCommit {
 	parents: string[]
 	author: string
 	email: string
-	/** Unix seconds. */
+	/** Author date, unix seconds. */
 	date: number
+	/** Commit date, unix seconds: the order `--date-order` sorts by, used for date groups. */
+	committed: number
 	subject: string
 }
 
@@ -31,6 +33,8 @@ export interface FileChange {
 	deletions: number | null
 }
 
+export const LOG_FORMAT = `--format=%H${FIELD}%P${FIELD}%an${FIELD}%ae${FIELD}%at${FIELD}%ct${FIELD}%s${RECORD}`
+
 export interface LogOptions {
 	max: number
 	skip: number
@@ -43,7 +47,7 @@ export function logArgs(o: LogOptions): string[] {
 	const args = [
 		'-c', 'log.showSignature=false',
 		'log', '--date-order',
-		`--format=%H${FIELD}%P${FIELD}%an${FIELD}%ae${FIELD}%at${FIELD}%s${RECORD}`,
+		LOG_FORMAT,
 		`--max-count=${o.max}`, `--skip=${o.skip}`
 	]
 	if (o.branches.length > 0) {
@@ -62,7 +66,8 @@ export function parseLog(out: string): LogCommit[] {
 	for (const raw of out.split(RECORD)) {
 		const rec = raw.replace(/^\n/, '')
 		if (!rec) continue
-		const [hash, parents, author, email, date, subject] = rec.split(FIELD)
+		const [hash, parents, author, email, date, committed, ...rest] = rec.split(FIELD)
+		const subject = rest.join(FIELD)
 		if (!hash) continue
 		commits.push({
 			hash,
@@ -70,7 +75,8 @@ export function parseLog(out: string): LogCommit[] {
 			author: author ?? '',
 			email: email ?? '',
 			date: Number(date) || 0,
-			subject: subject ?? ''
+			committed: Number(committed) || Number(date) || 0,
+			subject
 		})
 	}
 	return commits
@@ -193,4 +199,17 @@ export function parseShow(out: string): CommitInfo {
 		commitDate: Number(cd) || 0,
 		body: body.join(FIELD).replace(/\s+$/, '')
 	}
+}
+
+export interface SearchOptions {
+	query: string
+	max: number
+	remotes: boolean
+}
+
+/** Two log runs, merged by the worker: message matches and author matches (case-insensitive). */
+export function searchArgs(o: SearchOptions, kind: 'message' | 'author', escape: (t: string) => string): string[] {
+	const revs = ['--branches', '--tags', ...(o.remotes ? ['--remotes'] : []), 'HEAD']
+	const filter = kind === 'message' ? ['--fixed-strings', `--grep=${o.query}`] : [`--author=${escape(o.query)}`]
+	return ['-c', 'log.showSignature=false', 'log', '--date-order', '-i', ...filter, LOG_FORMAT, `--max-count=${o.max}`, ...revs, '--']
 }

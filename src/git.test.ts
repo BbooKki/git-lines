@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { FIELD as F, RECORD as R, logArgs, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats } from './git'
+import { FIELD as F, RECORD as R, logArgs, searchArgs, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats } from './git'
 
 test('log args show every branch, tag and HEAD, and remotes only when asked', () => {
 	const all = logArgs({ max: 300, skip: 0, branches: [], remotes: true })
@@ -18,14 +18,15 @@ test('log args never let a branch name act as an option', () => {
 
 test('parses log records, including merges, roots and subjects with separators', () => {
 	const out =
-		`aaa${F}bbb ccc${F}Dylan${F}d@x${F}1700000000${F}Merge pull request #1${R}\n` +
-		`bbb${F}${F}Kim${F}k@x${F}1690000000${F}a | b : c${R}\n`
+		`aaa${F}bbb ccc${F}Dylan${F}d@x${F}1700000000${F}1700000500${F}Merge pull request #1${R}\n` +
+		`bbb${F}${F}Kim${F}k@x${F}1690000000${F}1690000000${F}a | b : c${R}\n`
 	const commits = parseLog(out)
 	assert.equal(commits.length, 2)
 	assert.deepEqual(commits[0].parents, ['bbb', 'ccc'])
 	assert.deepEqual(commits[1].parents, [])
 	assert.equal(commits[1].subject, 'a | b : c')
 	assert.equal(commits[0].date, 1700000000)
+	assert.equal(commits[0].committed, 1700000500)
 })
 
 test('parses refs: peeled tags, remote HEAD skipped', () => {
@@ -77,4 +78,13 @@ test('parsed status and diffs contain no undefined fields', () => {
 	assert.ok(isPlainJson(diff), JSON.stringify(diff))
 	assert.ok(status.every((f) => Object.values(f).every((v) => v !== undefined)))
 	assert.ok(diff.every((f) => Object.values(f).every((v) => v !== undefined)))
+})
+
+test('search args: fixed-string message match, regex-escaped author, never an option', () => {
+	const esc = (t: string) => t.replace(/[.*]/g, '\\$&')
+	const msg = searchArgs({ query: '--all', max: 50, remotes: false }, 'message', esc)
+	assert.ok(msg.includes('--grep=--all') && msg.includes('--fixed-strings') && msg.includes('-i'))
+	assert.ok(!msg.includes('--all'), 'the query stays inside --grep=')
+	const author = searchArgs({ query: 'a.b', max: 50, remotes: true }, 'author', esc)
+	assert.ok(author.includes('--author=a\\.b') && author.includes('--remotes'))
 })
