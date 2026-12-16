@@ -1,14 +1,19 @@
-// Interactive terminal controller for Git Lanes (read-only TUI v1).
+// Interactive terminal controller for Git Lanes (TUI v2: browser + actions).
 import path from 'node:path'
+import { DEFAULT_PROTECTED, describe, isDestructive, protectionProblem, validate, type Action } from '../src/core/actions.ts'
 import type { CommitInfo, FileChange } from '../src/core/git.ts'
-import { commitDetails, fileDiff, loadRepo, searchCommits, type RepoPage } from '../src/core/runner.ts'
+import {
+	checkAction, checkoutRef, commitDetails, createBranch, fetchAll, fileDiff, loadRepo, runAction, searchCommits,
+	type RepoPage
+} from '../src/core/runner.ts'
+import { buildActionMenu, type MenuEntry } from './actions_menu.ts'
 import { detectColorMode, type ColorMode } from './ansi.ts'
 import {
-	buildItems, renderDetailsView, renderDiffView, renderFooterBar, renderGraphView, renderHeaderBar, renderHelpView,
-	type ListItem
+	buildItems, renderActionMenuView, renderConfirmView, renderDetailsView, renderDiffView, renderFooterBar,
+	renderGraphView, renderHeaderBar, renderHelpView, renderInputPromptView, type ListItem
 } from './render.ts'
 
-type ViewMode = 'graph' | 'details' | 'diff' | 'help'
+type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'actions' | 'confirm' | 'prompt'
 
 interface DetailsState {
 	hash: string
@@ -28,6 +33,37 @@ interface DiffState {
 	returnTo: 'graph' | 'details'
 }
 
+interface ActionsState {
+	entries: MenuEntry[]
+	selected: number
+	scroll: number
+	returnTo: 'graph' | 'details'
+}
+
+type PendingOp =
+	| { kind: 'action'; action: Action }
+	| { kind: 'checkoutRef'; ref: string; remote: boolean }
+	| { kind: 'createBranch'; name: string; at: string; checkout: boolean }
+	| { kind: 'fetchAll' }
+
+interface ConfirmState {
+	title: string
+	command: string
+	destructive: boolean
+	blockedReason: string | null
+	op: PendingOp
+	returnTo: ViewMode
+}
+
+interface PromptState {
+	entry: Extract<MenuEntry, { kind: 'prompt' }>
+	title: string
+	label: string
+	value: string
+	error: string | null
+	returnTo: ViewMode
+}
+
 export interface TuiState {
 	repo: string
 	repoName: string
@@ -45,8 +81,12 @@ export interface TuiState {
 	searchTruncated: boolean
 	details: DetailsState | null
 	diff: DiffState | null
+	actions: ActionsState | null
+	confirm: ConfirmState | null
+	prompt: PromptState | null
 	helpScroll: number
 	helpReturnTo: ViewMode
+	notice: string | null
 	loading: boolean
 	error: string | null
 }
@@ -71,8 +111,12 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 		searchTruncated: false,
 		details: null,
 		diff: null,
+		actions: null,
+		confirm: null,
+		prompt: null,
 		helpScroll: 0,
 		helpReturnTo: 'graph',
+		notice: null,
 		loading: true,
 		error: null
 	}
@@ -126,13 +170,23 @@ export async function runTui(repo: string): Promise<void> {
 		let scroll = 0
 
 		if (state.error) {
-			bodyLines = [` Error: ${state.error}`]
+			bodyLines = ['', ` Error: ${state.error}`, '', ' Press Esc to dismiss.']
 		} else if (state.loading && !state.page) {
 			bodyLines = [' Loading repository…']
 		} else if (state.view === 'help') {
 			bodyLines = renderHelpView(state.mode)
 			scroll = clampScroll(state.helpScroll, bodyLines.length, bodyHeight)
 			state.helpScroll = scroll
+		} else if (state.view === 'confirm' && state.confirm) {
+			bodyLines = renderConfirmView(state.confirm, width, state.mode)
+		} else if (state.view === 'prompt' && state.prompt) {
+			bodyLines = renderInputPromptView(state.prompt, width, state.mode)
+		} else if (state.view === 'actions' && state.actions) {
+			const out = renderActionMenuView(state.actions.entries, state.actions.selected, width, state.mode)
+			bodyLines = out.lines
+			const selLine = out.entryLineMap[state.actions.selected] ?? 0
+			state.actions.scroll = keepInView(state.actions.scroll, selLine, bodyHeight, bodyLines.length)
+			scroll = state.actions.scroll
 		} else if (state.view === 'details' && state.details && state.page) {
 			const out = renderDetailsView(state.details.info, state.details.files, state.page.refs, {
 				width,
@@ -175,16 +229,16 @@ export async function runTui(repo: string): Promise<void> {
 		const visibleBody = bodyLines.slice(scroll, scroll + bodyHeight)
 		while (visibleBody.length < bodyHeight) visibleBody.push('')
 
-		let statusText = ''
+		let statusText = state.notice ?? ''
 		if (state.loading) {
 			statusText = 'loading…'
-		} else if (state.view === 'graph' && state.page) {
+		} else if (!statusText && state.view === 'graph' && state.page) {
 			const count = state.page.commits.length
 			const suffix = state.searchQuery !== null ? (state.searchTruncated ? '+' : '') : (state.page.more ? '+ (M more)' : '')
 			statusText = `${count}${suffix} commits`
-		} else if (state.view === 'details' && state.details) {
+		} else if (!statusText && state.view === 'details' && state.details) {
 			statusText = `${state.details.files.length} files`
-		} else if (state.view === 'diff' && state.diff) {
+		} else if (!statusText && state.view === 'diff' && state.diff) {
 			statusText = `line ${scroll + 1}/${Math.max(1, bodyLines.length)}`
 		}
 
@@ -281,10 +335,131 @@ export async function runTui(repo: string): Promise<void> {
 		await openDiff(item.hash, res.files, 0, 'graph')
 	}
 
+	const openActionsMenu = (from: 'graph' | 'details') => {
+		if (!state.page) return
+		const item = state.items[state.selected] ?? null
+		const file = from === 'details' && state.details ? state.details.files[state.details.selectedFile] ?? null : null
+		const entries = buildActionMenu({
+			item,
+			file,
+			headBranch: state.page.head.branch,
+			remotes: state.page.remotes,
+			refs: state.page.refs,
+			stashes: state.page.stashes,
+			inProgress: state.page.inProgress,
+			protectedPatterns: state.page.protected
+		})
+		state.actions = { entries, selected: 0, scroll: 0, returnTo: from }
+		state.view = 'actions'
+		render()
+	}
+
+	const openConfirmForAction = async (title: string, action: Action, returnTo: ViewMode) => {
+		const patterns = state.page?.protected ?? DEFAULT_PROTECTED
+		const blockedReason = (await checkAction(state.repo, action, patterns)) ?? protectionProblem(action, patterns)
+		state.confirm = {
+			title,
+			command: describe(action),
+			destructive: isDestructive(action),
+			blockedReason,
+			op: { kind: 'action', action },
+			returnTo
+		}
+		state.view = 'confirm'
+		render()
+	}
+
+	const executeConfirm = async () => {
+		const c = state.confirm
+		if (!c || c.blockedReason) return
+		state.loading = true
+		render()
+		const patterns = state.page?.protected ?? DEFAULT_PROTECTED
+		let res: { error: string | null }
+		if (c.op.kind === 'action') {
+			res = await runAction(state.repo, c.op.action, patterns)
+		} else if (c.op.kind === 'checkoutRef') {
+			res = await checkoutRef(state.repo, c.op.ref, c.op.remote)
+		} else if (c.op.kind === 'createBranch') {
+			res = await createBranch(state.repo, c.op.name, c.op.at, c.op.checkout)
+		} else {
+			res = await fetchAll(state.repo)
+		}
+		state.loading = false
+		if (res.error) {
+			state.error = res.error
+			render()
+			return
+		}
+		state.notice = `✓ ${c.command}`
+		state.confirm = null
+		state.actions = null
+		state.details = null
+		state.view = 'graph'
+		await reload()
+	}
+
+	const submitPrompt = async () => {
+		const p = state.prompt
+		if (!p) return
+		const val = p.value.trim()
+		const e = p.entry
+		if (e.promptKind === 'createBranch') {
+			if (!val || val.startsWith('-') || /\s/.test(val)) {
+				p.error = 'Enter a valid branch name (no spaces or leading -).'
+				render()
+				return
+			}
+			const at = e.hash ?? state.page?.head.hash ?? 'HEAD'
+			state.confirm = {
+				title: `Create & checkout branch ${val}`,
+				command: `git checkout -b ${val} ${at.slice(0, 7)}`,
+				destructive: false,
+				blockedReason: null,
+				op: { kind: 'createBranch', name: val, at, checkout: true },
+				returnTo: p.returnTo
+			}
+			state.prompt = null
+			state.view = 'confirm'
+			render()
+			return
+		}
+		if (e.promptKind === 'createTag') {
+			const action: Action = { kind: 'createTag', name: val, hash: e.hash ?? '', message: '' }
+			const bad = validate(action)
+			if (bad) { p.error = bad; render(); return }
+			state.prompt = null
+			await openConfirmForAction(`Create tag ${val}`, action, p.returnTo)
+			return
+		}
+		if (e.promptKind === 'renameBranch') {
+			const action: Action = { kind: 'renameBranch', from: e.ref ?? '', to: val }
+			const bad = validate(action)
+			if (bad) { p.error = bad; render(); return }
+			state.prompt = null
+			await openConfirmForAction(`Rename ${e.ref} → ${val}`, action, p.returnTo)
+			return
+		}
+		if (e.promptKind === 'stash') {
+			const action: Action = { kind: 'stash', message: val, untracked: true }
+			state.prompt = null
+			await openConfirmForAction('Stash changes', action, p.returnTo)
+			return
+		}
+		if (e.promptKind === 'stashBranch') {
+			const action: Action = { kind: 'stashBranch', ref: e.ref ?? '', name: val }
+			const bad = validate(action)
+			if (bad) { p.error = bad; render(); return }
+			state.prompt = null
+			await openConfirmForAction(`Create branch ${val} from ${e.ref}`, action, p.returnTo)
+		}
+	}
+
 	const onResize = () => render()
 
 	const handleKey = async (key: string) => {
 		if (key === '\x03') { cleanup(); process.exit(0) }
+		state.notice = null
 
 		if (state.searchingInput) {
 			if (key === '\x1b') {
@@ -314,6 +489,31 @@ export async function runTui(repo: string): Promise<void> {
 			return
 		}
 
+		if (state.view === 'prompt' && state.prompt) {
+			if (key === '\x1b') {
+				state.view = state.prompt.returnTo
+				state.prompt = null
+				render()
+				return
+			}
+			if (key === '\r' || key === '\n') {
+				await submitPrompt()
+				return
+			}
+			if (key === '\x7f' || key === '\b') {
+				state.prompt.value = state.prompt.value.slice(0, -1)
+				state.prompt.error = null
+				render()
+				return
+			}
+			if (key.length === 1 && key >= ' ') {
+				state.prompt.value += key
+				state.prompt.error = null
+				render()
+			}
+			return
+		}
+
 		if (key === 'q') { cleanup(); process.exit(0) }
 
 		if (key === '?') {
@@ -330,6 +530,8 @@ export async function runTui(repo: string): Promise<void> {
 
 		if (key === '\x1b') {
 			if (state.error) { state.error = null; render(); return }
+			if (state.view === 'confirm' && state.confirm) { state.view = state.confirm.returnTo; state.confirm = null; render(); return }
+			if (state.view === 'actions' && state.actions) { state.view = state.actions.returnTo; state.actions = null; render(); return }
 			if (state.view === 'help') { state.view = state.helpReturnTo; render(); return }
 			if (state.view === 'diff' && state.diff) { state.view = state.diff.returnTo; state.diff = null; render(); return }
 			if (state.view === 'details') { state.view = 'graph'; state.details = null; render(); return }
@@ -343,8 +545,100 @@ export async function runTui(repo: string): Promise<void> {
 			return
 		}
 
+		if (state.view === 'confirm' && state.confirm) {
+			if (key === 'n') {
+				state.view = state.confirm.returnTo
+				state.confirm = null
+				render()
+				return
+			}
+			if ((key === 'y' || key === '\r' || key === '\n') && !state.confirm.blockedReason) {
+				await executeConfirm()
+				return
+			}
+			return
+		}
+
 		const height = Math.max(10, process.stdout.rows ?? 30)
 		const pageJump = Math.max(5, Math.floor((height - 2) / 2))
+
+		if (state.view === 'actions' && state.actions) {
+			const maxEntry = Math.max(0, state.actions.entries.length - 1)
+			if (key === 'j' || key === '\x1b[B') state.actions.selected = Math.min(maxEntry, state.actions.selected + 1)
+			else if (key === 'k' || key === '\x1b[A') state.actions.selected = Math.max(0, state.actions.selected - 1)
+			else if (key === 'g') state.actions.selected = 0
+			else if (key === 'G') state.actions.selected = maxEntry
+			else if (key === '\r' || key === '\n') {
+				const entry = state.actions.entries[state.actions.selected]
+				if (!entry) return
+				if (entry.kind === 'prompt') {
+					if (entry.blocked) {
+						state.confirm = {
+							title: entry.label,
+							command: entry.label,
+							destructive: false,
+							blockedReason: entry.blocked,
+							op: { kind: 'fetchAll' },
+							returnTo: 'actions'
+						}
+						state.view = 'confirm'
+						render()
+						return
+					}
+					const labels: Record<typeof entry.promptKind, [string, string]> = {
+						createBranch: ['Create branch', 'New branch name:'],
+						createTag: ['Create tag', 'New tag name:'],
+						renameBranch: [`Rename branch ${entry.ref ?? ''}`, 'New branch name:'],
+						stash: ['Stash changes', 'Optional stash message (leave empty for default):'],
+						stashBranch: [`Create branch from ${entry.ref ?? ''}`, 'New branch name:']
+					}
+					const [title, label] = labels[entry.promptKind]
+					state.prompt = {
+						entry,
+						title,
+						label,
+						value: entry.defaultValue ?? '',
+						error: null,
+						returnTo: 'actions'
+					}
+					state.view = 'prompt'
+					render()
+					return
+				}
+				if (entry.kind === 'action') {
+					await openConfirmForAction(entry.label, entry.action, 'actions')
+					return
+				}
+				if (entry.kind === 'checkoutRef') {
+					state.confirm = {
+						title: entry.label,
+						command: entry.command,
+						destructive: false,
+						blockedReason: null,
+						op: { kind: 'checkoutRef', ref: entry.ref, remote: entry.remote },
+						returnTo: 'actions'
+					}
+					state.view = 'confirm'
+					render()
+					return
+				}
+				if (entry.kind === 'fetchAll') {
+					state.confirm = {
+						title: entry.label,
+						command: entry.command,
+						destructive: false,
+						blockedReason: null,
+						op: { kind: 'fetchAll' },
+						returnTo: 'actions'
+					}
+					state.view = 'confirm'
+					render()
+					return
+				}
+			}
+			render()
+			return
+		}
 
 		if (state.view === 'help') {
 			if (key === 'j' || key === '\x1b[B') state.helpScroll++
@@ -379,6 +673,7 @@ export async function runTui(repo: string): Promise<void> {
 			else if (key === 'k' || key === '\x1b[A') state.details.selectedFile = Math.max(0, state.details.selectedFile - 1)
 			else if (key === 'g') state.details.selectedFile = 0
 			else if (key === 'G') state.details.selectedFile = maxFile
+			else if (key === 'a') { openActionsMenu('details'); return }
 			else if (key === '\r' || key === '\n' || key === 'd') {
 				if (state.details.files.length > 0) {
 					await openDiff(state.details.hash, state.details.files, state.details.selectedFile, 'details')
@@ -414,6 +709,21 @@ export async function runTui(repo: string): Promise<void> {
 		} else if (key === 'd') {
 			await openDiffFromGraph()
 			return
+		} else if (key === 'a') {
+			openActionsMenu('graph')
+			return
+		} else if (key === 'f') {
+			state.confirm = {
+				title: 'Fetch all remotes (--prune)',
+				command: 'git fetch --all --prune',
+				destructive: false,
+				blockedReason: null,
+				op: { kind: 'fetchAll' },
+				returnTo: 'graph'
+			}
+			state.view = 'confirm'
+			render()
+			return
 		} else if (key === '/') {
 			state.searchingInput = true
 			state.searchDraft = state.searchQuery ?? ''
@@ -435,7 +745,6 @@ export async function runTui(repo: string): Promise<void> {
 	}
 
 	const onData = (chunk: string) => {
-		// Split concatenated keys except escape sequences.
 		if (chunk.startsWith('\x1b')) {
 			void handleKey(chunk).catch(failExit)
 			return

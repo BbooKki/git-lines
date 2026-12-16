@@ -8,6 +8,7 @@ import {
 	LANE_HEX, MUTED_HEX, RESET, SEL_BG_HEX, STASH_HEX, TEXT_HEX, UNCOMMITTED_HEX,
 	bg, fg, padLeft, padRight, style, truncateText, visibleWidth, type ColorMode
 } from './ansi.ts'
+import type { MenuEntry } from './actions_menu.ts'
 
 export interface ListItem {
 	kind: 'uncommitted' | 'commit'
@@ -428,6 +429,8 @@ export function renderHelpView(mode: ColorMode): string[] {
 		['g / G', 'Jump to top / bottom'],
 		['Enter', 'Open commit details / file diff'],
 		['d', 'Open inline diff for selected commit or file'],
+		['a', 'Open git actions menu (with command preview)'],
+		['f', 'Fetch all remotes (--prune)'],
 		['n / p', 'Next / previous file in diff view'],
 		['/', 'Search commits (message, author, hash)'],
 		['r', 'Toggle remote branches'],
@@ -488,9 +491,95 @@ export function renderHeaderBar(
 	return `${barBg}${bar.split(RESET).join(`${RESET}${barBg}`)}${RESET}`
 }
 
+export function renderActionMenuView(
+	entries: readonly MenuEntry[],
+	selectedIndex: number,
+	width: number,
+	mode: ColorMode
+): { lines: string[]; entryLineMap: number[] } {
+	const lines: string[] = [
+		` ${style('Actions', mode, fg(LANE_HEX[0], mode), BOLD)}`,
+		''
+	]
+	const entryLineMap: number[] = []
+	let lastGroup = ''
+	for (let i = 0; i < entries.length; i++) {
+		const e = entries[i]
+		if (e.group !== lastGroup) {
+			if (lastGroup !== '') lines.push('')
+			lastGroup = e.group
+			lines.push(` ${style(e.group.toUpperCase(), mode, fg(HEADER_HEX, mode), BOLD)}`)
+		}
+		entryLineMap.push(lines.length)
+		const labelColor = e.blocked ? MUTED_HEX : e.destructive ? DIFF_DEL_HEX : TEXT_HEX
+		const badge = e.blocked
+			? style(' [protected]', mode, fg(UNCOMMITTED_HEX, mode))
+			: e.destructive
+				? style(' [destructive]', mode, fg(DIFF_DEL_HEX, mode), BOLD)
+				: ''
+		const left = `  ${style(truncateText(e.label, Math.max(20, width - 20)), mode, fg(labelColor, mode), e.destructive && !e.blocked ? BOLD : '')}${badge}`
+		lines.push(highlightRow(left, width, i === selectedIndex, mode))
+	}
+	return { lines, entryLineMap }
+}
+
+export function renderConfirmView(
+	opts: { title: string; command: string; destructive: boolean; blockedReason: string | null },
+	width: number,
+	mode: ColorMode
+): string[] {
+	const lines: string[] = ['']
+	if (opts.blockedReason) {
+		lines.push(` ${style('BLOCKED BY PROTECTED BRANCH', mode, fg(UNCOMMITTED_HEX, mode), BOLD)}`)
+		lines.push('')
+		lines.push(` ${style(opts.title, mode, fg(TEXT_HEX, mode), BOLD)}`)
+		lines.push(` ${style(truncateText(opts.blockedReason, Math.max(20, width - 4)), mode, fg(UNCOMMITTED_HEX, mode))}`)
+		lines.push('')
+		lines.push(` ${style('Command:', mode, fg(MUTED_HEX, mode))} ${style(opts.command, mode, fg(MUTED_HEX, mode), DIM)}`)
+		lines.push('')
+		lines.push(` ${style('Press Esc or n to go back.', mode, fg(MUTED_HEX, mode))}`)
+		return lines
+	}
+
+	const titleHex = opts.destructive ? DIFF_DEL_HEX : LANE_HEX[0]
+	const heading = opts.destructive ? `⚠ DESTRUCTIVE ACTION — ${opts.title}` : opts.title
+	lines.push(` ${style(heading, mode, fg(titleHex, mode), BOLD)}`)
+	lines.push('')
+	lines.push(` ${style('Exact command to run:', mode, fg(MUTED_HEX, mode))}`)
+	lines.push(`   ${style(opts.command, mode, fg(opts.destructive ? DIFF_DEL_HEX : LANE_HEX[4], mode), BOLD)}`)
+	lines.push('')
+	if (opts.destructive) {
+		lines.push(` ${style('This discards or deletes work and cannot be undone.', mode, fg(DIFF_DEL_HEX, mode))}`)
+		lines.push('')
+	}
+	lines.push(` ${style('Press y or Enter to run, n or Esc to cancel.', mode, fg(TEXT_HEX, mode))}`)
+	return lines
+}
+
+export function renderInputPromptView(
+	opts: { title: string; label: string; value: string; error: string | null },
+	width: number,
+	mode: ColorMode
+): string[] {
+	const lines: string[] = [
+		'',
+		` ${style(opts.title, mode, fg(LANE_HEX[0], mode), BOLD)}`,
+		'',
+		` ${style(opts.label, mode, fg(MUTED_HEX, mode))}`,
+		`   ${style('> ', mode, fg(LANE_HEX[4], mode), BOLD)}${style(`${opts.value}_`, mode, fg(TEXT_HEX, mode))}`,
+		''
+	]
+	if (opts.error) {
+		lines.push(` ${style(truncateText(opts.error, Math.max(20, width - 4)), mode, fg(DIFF_DEL_HEX, mode), BOLD)}`)
+		lines.push('')
+	}
+	lines.push(` ${style('Enter to preview command · Esc to cancel', mode, fg(MUTED_HEX, mode))}`)
+	return lines
+}
+
 export function renderFooterBar(
 	opts: {
-		view: 'graph' | 'details' | 'diff' | 'help' | 'search-input'
+		view: 'graph' | 'details' | 'diff' | 'help' | 'search-input' | 'actions' | 'confirm' | 'prompt'
 		statusText: string
 		searchDraft?: string
 		width: number
@@ -501,14 +590,20 @@ export function renderFooterBar(
 	let left: string
 	if (opts.view === 'search-input') {
 		left = ` ${style('/', mode, fg(LANE_HEX[0], mode), BOLD)} ${style(opts.searchDraft ?? '', mode, fg(TEXT_HEX, mode))}_  ${style('(Enter search · Esc cancel)', mode, fg(MUTED_HEX, mode))}`
+	} else if (opts.view === 'actions') {
+		left = ` ${style('↑↓/jk choose · Enter select · Esc back · q quit', mode, fg(MUTED_HEX, mode))}`
+	} else if (opts.view === 'confirm') {
+		left = ` ${style('y / Enter confirm · n / Esc cancel', mode, fg(MUTED_HEX, mode))}`
+	} else if (opts.view === 'prompt') {
+		left = ` ${style('Type value · Enter preview · Esc cancel', mode, fg(MUTED_HEX, mode))}`
 	} else if (opts.view === 'details') {
-		left = ` ${style('↑↓/jk file · Enter/d diff · Esc back · ? help · q quit', mode, fg(MUTED_HEX, mode))}`
+		left = ` ${style('↑↓/jk file · Enter/d diff · a actions · Esc back · ? help · q quit', mode, fg(MUTED_HEX, mode))}`
 	} else if (opts.view === 'diff') {
 		left = ` ${style('↑↓/jk scroll · n/p next/prev file · Esc back · ? help · q quit', mode, fg(MUTED_HEX, mode))}`
 	} else if (opts.view === 'help') {
 		left = ` ${style('Esc / ? back · q quit', mode, fg(MUTED_HEX, mode))}`
 	} else {
-		left = ` ${style('↑↓/jk move · Enter details · d diff · / search · r remotes · ? help · q quit', mode, fg(MUTED_HEX, mode))}`
+		left = ` ${style('↑↓/jk move · Enter details · d diff · a actions · / search · ? help · q quit', mode, fg(MUTED_HEX, mode))}`
 	}
 	const right = style(opts.statusText, mode, fg(MUTED_HEX, mode))
 	const gap = Math.max(2, width - visibleWidth(left) - visibleWidth(right) - 1)

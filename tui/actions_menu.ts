@@ -1,0 +1,236 @@
+// Context-aware action menu items for the Git Lanes TUI.
+import {
+	DEFAULT_PROTECTED, describe, isDestructive, protectionProblem,
+	type Action, type InProgress
+} from '../src/core/actions.ts'
+import type { FileChange, RefInfo, StashEntry } from '../src/core/git.ts'
+import type { ListItem } from './render.ts'
+
+export type MenuEntry =
+	| {
+		kind: 'action'
+		label: string
+		group: string
+		action: Action
+		destructive: boolean
+		blocked: string | null
+		command: string
+	}
+	| {
+		kind: 'prompt'
+		label: string
+		group: string
+		promptKind: 'createBranch' | 'createTag' | 'renameBranch' | 'stash' | 'stashBranch'
+		defaultValue?: string
+		ref?: string
+		hash?: string
+		destructive: boolean
+		blocked: string | null
+	}
+	| {
+		kind: 'checkoutRef'
+		label: string
+		group: string
+		ref: string
+		remote: boolean
+		command: string
+		destructive: false
+		blocked: null
+	}
+	| {
+		kind: 'fetchAll'
+		label: string
+		group: string
+		command: 'git fetch --all --prune'
+		destructive: false
+		blocked: null
+	}
+
+export interface ActionMenuContext {
+	item: ListItem | null
+	file: FileChange | null
+	headBranch: string | null
+	remotes: string[]
+	refs: RefInfo
+	stashes: StashEntry[]
+	inProgress: InProgress | null
+	protectedPatterns?: readonly string[]
+}
+
+function actionEntry(
+	group: string,
+	label: string,
+	action: Action,
+	patterns: readonly string[]
+): MenuEntry {
+	return {
+		kind: 'action',
+		group,
+		label,
+		action,
+		destructive: isDestructive(action),
+		blocked: protectionProblem(action, patterns),
+		command: describe(action)
+	}
+}
+
+export function buildActionMenu(ctx: ActionMenuContext): MenuEntry[] {
+	const patterns = ctx.protectedPatterns ?? DEFAULT_PROTECTED
+	const entries: MenuEntry[] = []
+	const primaryRemote = ctx.remotes[0] ?? 'origin'
+
+	// File-level actions (when opened from Details on an uncommitted file)
+	if (ctx.item?.kind === 'uncommitted' && ctx.file) {
+		const f = ctx.file
+		if (f.unstaged || f.status === 'U') {
+			entries.push(actionEntry('File', `Stage ${f.path}`, { kind: 'stage', path: f.path }, patterns))
+		}
+		if (f.staged) {
+			entries.push(actionEntry('File', `Unstage ${f.path}`, { kind: 'unstage', path: f.path }, patterns))
+		}
+		entries.push(actionEntry('File', `Discard changes in ${f.path}`, { kind: 'discardFile', path: f.path, untracked: f.status === 'U' }, patterns))
+	}
+
+	// Working tree actions (when on Uncommitted row)
+	if (ctx.item?.kind === 'uncommitted') {
+		entries.push({
+			kind: 'prompt',
+			group: 'Working Tree',
+			label: 'Stash changes…',
+			promptKind: 'stash',
+			destructive: false,
+			blocked: null
+		})
+		entries.push(actionEntry('Working Tree', 'Discard all tracked changes (reset --hard HEAD)', { kind: 'discardAll', clean: false }, patterns))
+		entries.push(actionEntry('Working Tree', 'Discard all + clean untracked files (-fd)', { kind: 'discardAll', clean: true }, patterns))
+		entries.push(actionEntry('Working Tree', 'Clean untracked files (-fd)', { kind: 'clean' }, patterns))
+	}
+
+	// Commit / branch / tag / stash actions
+	if (ctx.item?.kind === 'commit' && ctx.item.commit) {
+		const c = ctx.item.commit
+		const short = c.hash.slice(0, 7)
+		const isMerge = c.parents.length > 1
+		const locals = ctx.refs.heads.filter((h) => h.hash === c.hash).map((h) => h.name)
+		const remotes = ctx.refs.remotes.filter((r) => r.hash === c.hash).map((r) => r.name)
+		const tags = ctx.refs.tags.filter((t) => t.hash === c.hash).map((t) => t.name)
+
+		for (const b of locals) {
+			if (b !== ctx.headBranch) {
+				entries.push({
+					kind: 'checkoutRef',
+					group: 'Branch',
+					label: `Checkout ${b}`,
+					ref: b,
+					remote: false,
+					command: `git checkout ${b} --`,
+					destructive: false,
+					blocked: null
+				})
+			}
+			const renameProbe: Action = { kind: 'renameBranch', from: b, to: `${b}-renamed` }
+			entries.push({
+				kind: 'prompt',
+				group: 'Branch',
+				label: `Rename branch ${b}…`,
+				promptKind: 'renameBranch',
+				ref: b,
+				defaultValue: b,
+				destructive: false,
+				blocked: protectionProblem(renameProbe, patterns)
+			})
+			entries.push(actionEntry('Branch', `Delete branch ${b} (-d)`, { kind: 'deleteBranch', name: b, force: false }, patterns))
+			entries.push(actionEntry('Branch', `Force delete branch ${b} (-D)`, { kind: 'deleteBranch', name: b, force: true }, patterns))
+			if (b !== ctx.headBranch) {
+				entries.push(actionEntry('Branch', `Merge ${b} into HEAD`, { kind: 'merge', ref: b, noFastForward: false }, patterns))
+				entries.push(actionEntry('Branch', `Rebase HEAD onto ${b}`, { kind: 'rebase', ref: b }, patterns))
+			}
+		}
+
+		for (const r of remotes) {
+			const slash = r.indexOf('/')
+			const remoteName = slash === -1 ? primaryRemote : r.slice(0, slash)
+			const branchName = slash === -1 ? r : r.slice(slash + 1)
+			entries.push({
+				kind: 'checkoutRef',
+				group: 'Remote',
+				label: `Checkout ${r} (track locally)`,
+				ref: r,
+				remote: true,
+				command: `git checkout -b ${branchName} --track refs/remotes/${r}`,
+				destructive: false,
+				blocked: null
+			})
+			entries.push(actionEntry('Remote', `Delete remote branch ${r}`, { kind: 'deleteRemoteBranch', remote: remoteName, name: branchName }, patterns))
+		}
+
+		for (const t of tags) {
+			entries.push(actionEntry('Tag', `Push tag ${t} to ${primaryRemote}`, { kind: 'pushTag', remote: primaryRemote, name: t }, patterns))
+			entries.push(actionEntry('Tag', `Delete local tag ${t}`, { kind: 'deleteTag', name: t, remote: null }, patterns))
+			entries.push(actionEntry('Tag', `Delete tag ${t} (local + ${primaryRemote})`, { kind: 'deleteTag', name: t, remote: primaryRemote }, patterns))
+		}
+
+		if (ctx.item.stash) {
+			const s = ctx.item.stash
+			entries.push(actionEntry('Stash', `Apply ${s.ref}`, { kind: 'stashApply', ref: s.ref, index: false }, patterns))
+			entries.push(actionEntry('Stash', `Pop ${s.ref}`, { kind: 'stashPop', ref: s.ref }, patterns))
+			entries.push({
+				kind: 'prompt',
+				group: 'Stash',
+				label: `Create branch from ${s.ref}…`,
+				promptKind: 'stashBranch',
+				ref: s.ref,
+				destructive: false,
+				blocked: null
+			})
+			entries.push(actionEntry('Stash', `Drop ${s.ref}`, { kind: 'stashDrop', ref: s.ref }, patterns))
+		}
+
+		entries.push({
+			kind: 'prompt',
+			group: 'Commit',
+			label: `Create branch at ${short}…`,
+			promptKind: 'createBranch',
+			hash: c.hash,
+			destructive: false,
+			blocked: null
+		})
+		entries.push({
+			kind: 'prompt',
+			group: 'Commit',
+			label: `Create tag at ${short}…`,
+			promptKind: 'createTag',
+			hash: c.hash,
+			destructive: false,
+			blocked: null
+		})
+		entries.push(actionEntry('Commit', `Checkout ${short} (detached HEAD)`, { kind: 'checkoutCommit', hash: c.hash }, patterns))
+		entries.push(actionEntry('Commit', `Cherry-pick ${short}`, { kind: 'cherryPick', hash: c.hash, merge: isMerge }, patterns))
+		entries.push(actionEntry('Commit', `Revert ${short}`, { kind: 'revert', hash: c.hash, merge: isMerge }, patterns))
+		entries.push(actionEntry('Commit', `Reset HEAD to ${short} (soft)`, { kind: 'reset', hash: c.hash, mode: 'soft' }, patterns))
+		entries.push(actionEntry('Commit', `Reset HEAD to ${short} (mixed)`, { kind: 'reset', hash: c.hash, mode: 'mixed' }, patterns))
+		entries.push(actionEntry('Commit', `Reset HEAD to ${short} (hard)`, { kind: 'reset', hash: c.hash, mode: 'hard' }, patterns))
+	}
+
+	// Repo-level actions
+	if (ctx.inProgress) {
+		entries.push(actionEntry('Repository', `Abort ${ctx.inProgress} in progress`, { kind: 'abort', op: ctx.inProgress }, patterns))
+	}
+	entries.push({
+		kind: 'fetchAll',
+		group: 'Repository',
+		label: 'Fetch all remotes (--prune)',
+		command: 'git fetch --all --prune',
+		destructive: false,
+		blocked: null
+	})
+	entries.push(actionEntry('Repository', 'Pull (merge)', { kind: 'pull', mode: 'merge' }, patterns))
+	entries.push(actionEntry('Repository', 'Pull (rebase)', { kind: 'pull', mode: 'rebase' }, patterns))
+	entries.push(actionEntry('Repository', 'Pull (fast-forward only)', { kind: 'pull', mode: 'ff-only' }, patterns))
+	if (ctx.headBranch) {
+		entries.push(actionEntry('Repository', `Push ${ctx.headBranch} to ${primaryRemote}`, { kind: 'push', remote: primaryRemote, branch: ctx.headBranch, setUpstream: true, force: false }, patterns))
+		entries.push(actionEntry('Repository', `Force push ${ctx.headBranch} (--force-with-lease)`, { kind: 'push', remote: primaryRemote, branch: ctx.headBranch, setUpstream: false, force: true }, patterns))
+	}
+
+	return entries
+}

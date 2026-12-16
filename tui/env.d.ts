@@ -47,14 +47,27 @@ declare module 'node:child_process' {
 		options: { cwd?: string; maxBuffer?: number; env?: Record<string, string | undefined> },
 		callback: (error: Error | null, stdout: string, stderr: string) => void
 	): ChildProcess
+	export function execFileSync(
+		file: string,
+		args: readonly string[],
+		options?: { cwd?: string; env?: Record<string, string | undefined> }
+	): { toString(): string }
 }
 
 declare module 'node:fs' {
 	const fs: {
 		existsSync(path: string): boolean
 		readFileSync(path: string, encoding: 'utf8'): string
+		mkdtempSync(prefix: string): string
+		writeFileSync(path: string, data: string): void
+		rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void
 	}
 	export default fs
+}
+
+declare module 'node:os' {
+	const os: { tmpdir(): string }
+	export default os
 }
 
 declare module 'node:path' {
