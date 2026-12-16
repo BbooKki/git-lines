@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { FIELD as F, RECORD as R, logArgs, searchArgs, parseStashes, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats } from './git'
+import { FIELD as F, RECORD as R, logArgs, searchArgs, parseStashes, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats } from './core/git'
 
 test('log args show every branch, tag and HEAD, and remotes only when asked', () => {
 	const all = logArgs({ max: 300, skip: 0, branches: [], remotes: true })

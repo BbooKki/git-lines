@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { SIDE, layoutGraph, type GraphCommit } from './graph'
+import { SIDE, layoutGraph, type GraphCommit } from './core/graph'
 
 const c = (hash: string, ...parents: string[]): GraphCommit => ({ hash, parents })
 const cols = (commits: GraphCommit[]) => layoutGraph(commits).rows.map((r) => r.col)

@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+// Git Lanes TUI CLI entrypoint.
+import path from 'node:path'
+import { loadRepo, repoRoot } from '../src/core/runner.ts'
+import { detectColorMode } from './ansi.ts'
+import { runTui } from './app.ts'
+import { renderGraphView, renderHeaderBar } from './render.ts'
+
+async function main(): Promise<void> {
+	const args = process.argv.slice(2)
+	if (args.includes('--help') || args.includes('-h')) {
+		process.stdout.write(
+			'Usage: git-lanes [path] [--snapshot] [--remotes]\n\n' +
+			'Options:\n' +
+			'  --snapshot   Print one rendered graph frame and exit (non-interactive)\n' +
+			'  --remotes    Include remote branches in snapshot mode\n' +
+			'  -h, --help   Show this help\n'
+		)
+		return
+	}
+
+	const snapshot = args.includes('--snapshot')
+	const remotes = args.includes('--remotes')
+	const targetArg = args.find((a) => !a.startsWith('-')) ?? process.cwd()
+	const root = await repoRoot(path.resolve(targetArg))
+	if (!root) {
+		process.stdout.write(`git-lanes: "${targetArg}" is not inside a Git repository.\n`)
+		process.exit(1)
+	}
+
+	if (snapshot) {
+		const width = Math.max(60, process.stdout.columns ?? 100)
+		const mode = detectColorMode()
+		const page = await loadRepo({ repo: root, branches: [], remotes, max: 40, skip: 0 })
+		if ('error' in page) {
+			process.stdout.write(`git-lanes: ${page.error}\n`)
+			process.exit(1)
+		}
+		const repoName = root.split('/').pop() || root
+		const header = renderHeaderBar({
+			repoName,
+			branch: page.head.branch,
+			upstream: page.head.upstream,
+			ahead: page.head.ahead,
+			behind: page.head.behind,
+			remotes,
+			searchQuery: null,
+			inProgress: page.inProgress,
+			width,
+			mode
+		})
+		const { lines } = renderGraphView(page, { width, selectedIndex: 0, mode })
+		process.stdout.write(`${header}\n${lines.slice(0, 35).join('\n')}\n`)
+		return
+	}
+
+	await runTui(root)
+}
+
+void main()

@@ -18,6 +18,7 @@ declare module 'node:fs' {
 		existsSync(path: string): boolean
 		watch(path: string, options: { recursive?: boolean }, listener: (event: string, file: string | null) => void): FSWatcher
 		mkdtempSync(prefix: string): string
+		readFileSync(path: string, encoding: 'utf8'): string
 		realpathSync(path: string): string
 		writeFileSync(path: string, data: string): void
 		appendFileSync(path: string, data: string): void
@@ -27,7 +28,12 @@ declare module 'node:fs' {
 }
 
 declare module 'node:path' {
-	const path: { join(...parts: string[]): string }
+	const path: {
+		basename(p: string): string
+		dirname(p: string): string
+		join(...parts: string[]): string
+		resolve(...parts: string[]): string
+	}
 	export default path
 }
 

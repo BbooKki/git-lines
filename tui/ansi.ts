@@ -1,0 +1,141 @@
+// Terminal ANSI colour, styling, and display-width helpers.
+
+export type ColorMode = 'truecolor' | '256' | 'none'
+
+export const LANE_HEX = [
+	'#c9a227',
+	'#d9558c',
+	'#a27be8',
+	'#a86f32',
+	'#3cb3a3',
+	'#5b9be6',
+	'#e07a5f',
+	'#8aa53a'
+] as const
+
+export const UNCOMMITTED_HEX = '#f0a33a'
+export const STASH_HEX = '#8f9bb3'
+export const TEXT_HEX = '#e6edf3'
+export const MUTED_HEX = '#8b949e'
+export const HEADER_HEX = '#7d8590'
+export const SEL_BG_HEX = '#222732'
+export const BAR_BG_HEX = '#161b22'
+export const BADGE_PR_HEX = '#5b9be6'
+export const DIFF_ADD_HEX = '#3fb950'
+export const DIFF_DEL_HEX = '#f85149'
+export const DIFF_HUNK_HEX = '#5b9be6'
+
+export function detectColorMode(env: Record<string, string | undefined> = process.env): ColorMode {
+	if (env.NO_COLOR !== undefined && env.NO_COLOR !== '') return 'none'
+	if (env.TERM === 'dumb') return 'none'
+	const ct = (env.COLORTERM ?? '').toLowerCase()
+	if (ct === 'truecolor' || ct === '24bit') return 'truecolor'
+	const term = (env.TERM ?? '').toLowerCase()
+	if (term.includes('256color') || term.includes('kitty') || term.includes('wezterm') || term.includes('iterm') || env.TERM_PROGRAM) {
+		return env.TERM_PROGRAM === 'Apple_Terminal' ? '256' : 'truecolor'
+	}
+	return '256'
+}
+
+export function parseHex(hex: string): [number, number, number] {
+	const h = hex.startsWith('#') ? hex.slice(1) : hex
+	const n = Number.parseInt(h, 16)
+	return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+/** Map RGB (0-255) to the nearest xterm-256 palette index (16-255). */
+export function rgbTo256(r: number, g: number, b: number): number {
+	if (r === g && g === b) {
+		if (r < 8) return 16
+		if (r > 248) return 231
+		return Math.round(((r - 8) / 247) * 24) + 232
+	}
+	const to6 = (v: number) => Math.round((v / 255) * 5)
+	return 16 + 36 * to6(r) + 6 * to6(g) + to6(b)
+}
+
+export function fg(hex: string, mode: ColorMode): string {
+	if (mode === 'none') return ''
+	const [r, g, b] = parseHex(hex)
+	if (mode === 'truecolor') return `\x1b[38;2;${r};${g};${b}m`
+	return `\x1b[38;5;${rgbTo256(r, g, b)}m`
+}
+
+export function bg(hex: string, mode: ColorMode): string {
+	if (mode === 'none') return ''
+	const [r, g, b] = parseHex(hex)
+	if (mode === 'truecolor') return `\x1b[48;2;${r};${g};${b}m`
+	return `\x1b[48;5;${rgbTo256(r, g, b)}m`
+}
+
+export const RESET = '\x1b[0m'
+export const BOLD = '\x1b[1m'
+export const DIM = '\x1b[2m'
+
+export function style(text: string, mode: ColorMode, ...codes: string[]): string {
+	if (mode === 'none' || text.length === 0) return text
+	const prefix = codes.filter(Boolean).join('')
+	return prefix ? `${prefix}${text}${RESET}` : text
+}
+
+export function stripAnsi(s: string): string {
+	return s.replace(/\x1b\[[0-9;]*m/g, '')
+}
+
+/** Terminal column width for a Unicode code point (2 for Hangul/CJK/fullwidth, 1 otherwise). */
+export function charWidth(cp: number): number {
+	if (cp === 0 || (cp < 32) || (cp >= 0x7f && cp < 0xa0)) return 0
+	// Combining diacritical marks
+	if (cp >= 0x0300 && cp <= 0x036f) return 0
+	if (
+		(cp >= 0x1100 && cp <= 0x115f) || // Hangul Jamo
+		(cp >= 0x2e80 && cp <= 0x303e) || // CJK Radicals / Symbols
+		(cp >= 0x3040 && cp <= 0x33ff) || // Hiragana / Katakana / CJK
+		(cp >= 0x3400 && cp <= 0x4dbf) || // CJK Ext A
+		(cp >= 0x4e00 && cp <= 0x9fff) || // CJK Unified
+		(cp >= 0xac00 && cp <= 0xd7a3) || // Hangul Syllables
+		(cp >= 0xf900 && cp <= 0xfaff) || // CJK Compatibility
+		(cp >= 0xff01 && cp <= 0xff60) || // Fullwidth ASCII
+		(cp >= 0xffe0 && cp <= 0xffe6) ||
+		(cp >= 0x1f300 && cp <= 0x1f9ff) // Emoji
+	) {
+		return 2
+	}
+	return 1
+}
+
+export function visibleWidth(s: string): number {
+	const plain = stripAnsi(s)
+	let w = 0
+	for (const ch of plain) {
+		const cp = ch.codePointAt(0)
+		if (cp !== undefined) w += charWidth(cp)
+	}
+	return w
+}
+
+/** Truncate plain text to fit within `maxWidth` terminal columns, appending `…` if needed. */
+export function truncateText(s: string, maxWidth: number): string {
+	if (maxWidth <= 0) return ''
+	if (visibleWidth(s) <= maxWidth) return s
+	if (maxWidth === 1) return '…'
+	let w = 0
+	let out = ''
+	for (const ch of s) {
+		const cw = charWidth(ch.codePointAt(0) ?? 0)
+		if (w + cw > maxWidth - 1) break
+		out += ch
+		w += cw
+	}
+	return `${out}…`
+}
+
+export function padRight(s: string, width: number): string {
+	const w = visibleWidth(s)
+	return w >= width ? s : s + ' '.repeat(width - w)
+}
+
+export function padLeft(s: string, width: number): string {
+	const w = visibleWidth(s)
+	return w >= width ? s : ' '.repeat(width - w) + s
+}

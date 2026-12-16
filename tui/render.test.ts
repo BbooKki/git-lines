@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { detectColorMode, rgbTo256, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
+import { renderDetailsView, renderDiffView, renderGraphView, renderHeaderBar, renderHelpView } from './render.ts'
+
+const NOW_SEC = 1_765_872_000
+const NOW_MS = NOW_SEC * 1000
+const DAY = 86_400
+
+test('graph view renders Dylan mock structure: date group, HEAD, connector, merge PR badge, and branches', () => {
+	const page = {
+		commits: [
+			{
+				hash: '171cdb9000000000000000000000000000000000',
+				parents: ['966c4c9000000000000000000000000000000000', '5e18545000000000000000000000000000000000'],
+				author: 'Dylan',
+				email: 'dylan@example.com',
+				date: NOW_SEC - DAY,
+				committed: NOW_SEC - DAY,
+				subject: 'Merge pull request #174 from org/fix/TICKET-1360-dio-nonfatal'
+			},
+			{
+				hash: '5e18545000000000000000000000000000000000',
+				parents: ['966c4c9000000000000000000000000000000000'],
+				author: 'dylan',
+				email: 'dylan@example.com',
+				date: NOW_SEC - DAY,
+				committed: NOW_SEC - DAY,
+				subject: 'stop reporting offline API failures'
+			},
+			{
+				hash: '966c4c9000000000000000000000000000000000',
+				parents: ['aaaa000000000000000000000000000000000000', 'bbbb000000000000000000000000000000000000'],
+				author: 'Dylan',
+				email: 'dylan@example.com',
+				date: NOW_SEC - DAY - 3600,
+				committed: NOW_SEC - DAY - 3600,
+				subject: 'Merge pull request #173 from org/fix/TICKET-1359-today-controller-teardown'
+			}
+		],
+		refs: {
+			heads: [
+				{ name: 'dev', hash: '171cdb9000000000000000000000000000000000' },
+				{ name: 'fix/TICKET-1360-dio-nonfatal', hash: '5e18545000000000000000000000000000000000' }
+			],
+			remotes: [
+				{ name: 'origin/dev', hash: '171cdb9000000000000000000000000000000000' }
+			],
+			tags: []
+		},
+		head: {
+			hash: '171cdb9000000000000000000000000000000000',
+			branch: 'dev',
+			upstream: 'origin/dev',
+			ahead: 0,
+			behind: 0
+		},
+		stashes: [],
+		uncommitted: 0
+	}
+
+	const { lines, itemLineMap } = renderGraphView(page, {
+		width: 115,
+		selectedIndex: 0,
+		mode: 'none',
+		now: NOW_MS
+	})
+
+	assert.deepEqual(itemLineMap, [1, 3, 4])
+	assert.equal(lines[0].trim(), 'YESTERDAY')
+	assert.ok(lines[1].includes('◉'))
+	assert.ok(lines[1].includes('[dev]'))
+	assert.ok(lines[1].includes('┆origin/dev┆'))
+	assert.ok(lines[1].includes('PR #174'))
+	assert.ok(lines[1].includes('171cdb9'))
+	assert.equal(lines[2], ' │╮')
+	assert.ok(lines[3].includes('│●'))
+	assert.ok(lines[3].includes('stop reporting offline API failures'))
+	assert.ok(lines[4].includes('○╯'))
+	assert.ok(lines[4].includes('PR #173'))
+})
+
+test('graph view shows uncommitted row and stash square', () => {
+	const page = {
+		commits: [
+			{
+				hash: 'aaaa111000000000000000000000000000000000',
+				parents: [],
+				author: 'Dylan',
+				email: 'dylan@example.com',
+				date: NOW_SEC - 60,
+				committed: NOW_SEC - 60,
+				subject: 'WIP stash'
+			}
+		],
+		refs: { heads: [], remotes: [], tags: [] },
+		head: { hash: null, branch: 'dev', upstream: null, ahead: 0, behind: 0 },
+		stashes: [{ ref: 'stash@{0}', hash: 'aaaa111000000000000000000000000000000000', base: 'bbbb222', message: 'WIP', created: NOW_SEC - 60 }],
+		uncommitted: 3
+	}
+
+	const { lines, itemLineMap } = renderGraphView(page, {
+		width: 80,
+		selectedIndex: 0,
+		mode: 'none',
+		now: NOW_MS
+	})
+
+	assert.deepEqual(itemLineMap, [0, 2])
+	assert.ok(lines[0].includes('◌'))
+	assert.ok(lines[0].includes('Uncommitted changes (3 files)'))
+	assert.ok(lines[2].includes('■'))
+	assert.ok(lines[2].includes('■ stash@{0}'))
+})
+
+test('details view renders labeled metadata and file tree', () => {
+	const info = {
+		hash: '171cdb9000000000000000000000000000000000',
+		parents: ['966c4c9000000000000000000000000000000000'],
+		author: 'Dylan',
+		authorEmail: 'dylan@example.com',
+		authorDate: NOW_SEC - 3600,
+		committer: 'Dylan',
+		committerEmail: 'dylan@example.com',
+		commitDate: NOW_SEC - 3600,
+		body: 'fix: handle offline dio errors\n\nDetailed explanation line.'
+	}
+	const files = [
+		{ path: 'src/core/runner.ts', status: 'M', additions: 10, deletions: 2 },
+		{ path: 'tui/render.ts', status: 'A', additions: 50, deletions: 0 }
+	]
+	const refs = {
+		heads: [{ name: 'dev', hash: '171cdb9000000000000000000000000000000000' }],
+		remotes: [],
+		tags: []
+	}
+
+	const out = renderDetailsView(info, files, refs, { width: 80, selectedFileIndex: 1, mode: 'none' })
+	const joined = out.lines.join('\n')
+	assert.ok(joined.includes('Commit:'))
+	assert.ok(joined.includes('Parent:'))
+	assert.ok(joined.includes('Author:'))
+	assert.ok(joined.includes('Date:'))
+	assert.ok(joined.includes('Branches:'))
+	assert.ok(joined.includes('Detailed explanation line.'))
+	assert.ok(joined.includes('Files (2)'))
+	assert.equal(out.fileEntries.length, 2)
+})
+
+test('diff view renders colorized diff lines and truncation notice', () => {
+	const diff = [
+		'diff --git a/a.ts b/a.ts',
+		'@@ -1,2 +1,2 @@',
+		'-const oldVal = 1',
+		'+const newVal = 2'
+	].join('\n')
+	const lines = renderDiffView(diff, {
+		path: 'a.ts',
+		hash: '171cdb900000',
+		fileIndex: 0,
+		totalFiles: 2,
+		truncated: true,
+		width: 80,
+		mode: 'truecolor'
+	})
+	const joined = lines.join('\n')
+	assert.ok(joined.includes('a.ts (171cdb9) [1/2]'))
+	assert.ok(joined.includes('\x1b[38;2;'))
+	assert.ok(stripAnsi(joined).includes('diff truncated at 400 KB'))
+})
+
+test('color mode supports truecolor, 256-color fallback, and NO_COLOR', () => {
+	assert.equal(detectColorMode({ COLORTERM: 'truecolor' }), 'truecolor')
+	assert.equal(detectColorMode({ TERM: 'xterm-256color', TERM_PROGRAM: 'Apple_Terminal' }), '256')
+	assert.equal(detectColorMode({ NO_COLOR: '1' }), 'none')
+	assert.equal(rgbTo256(201, 162, 39), 179)
+
+	const barTrue = renderHeaderBar({
+		repoName: 'git-lanes', branch: 'dev', upstream: 'origin/dev', ahead: 1, behind: 0,
+		remotes: false, searchQuery: null, inProgress: null, width: 80, mode: 'truecolor'
+	})
+	const bar256 = renderHeaderBar({
+		repoName: 'git-lanes', branch: 'dev', upstream: 'origin/dev', ahead: 1, behind: 0,
+		remotes: false, searchQuery: null, inProgress: null, width: 80, mode: '256'
+	})
+	assert.ok(barTrue.includes('\x1b[38;2;'))
+	assert.ok(bar256.includes('\x1b[38;5;'))
+	assert.equal(renderHelpView('none').length > 5, true)
+})
+
+test('width helpers handle Korean/CJK double-width characters accurately', () => {
+	assert.equal(visibleWidth('이용 정지'), 9)
+	assert.equal(truncateText('이용 정지 예고', 6), '이용 …')
+})

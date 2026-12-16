@@ -1,10 +1,10 @@
 // Git Lanes panel: an HTML panel drawn with plain DOM and SVG.
-import { SIDE, layoutGraph, type Row } from './graph'
-import type { FileChange, LogCommit, RefInfo, StashEntry } from './git'
+import { SIDE, layoutGraph, type Row } from './core/graph'
+import type { FileChange, LogCommit, RefInfo, StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
-import { buildFileTree, dateGroup, mergeInfo, type FileTree } from './format'
-import { describe, isDestructive, isProtected, type Action, type PullMode, type ResetMode } from './actions'
+import { buildFileTree, dateGroup, mergeInfo, type FileTree } from './core/format'
+import { describe, isDestructive, isProtected, type Action, type PullMode, type ResetMode } from './core/actions'
 import { icon, type IconName } from './icons'
 
 const PAGE = 200

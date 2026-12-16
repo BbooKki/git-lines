@@ -1,0 +1,259 @@
+// Shared git command runner and repository operations for both the Orca worker and the TUI.
+import { execFile } from 'node:child_process'
+import fs from 'node:fs'
+import { DEFAULT_PROTECTED, commands, protectionProblem, validate, type Action, type InProgress } from './actions.ts'
+import { escapeRegex, looksLikeHash } from './format.ts'
+import {
+	LOG_FORMAT, REFS_ARGS, SHOW_FORMAT, STASH_ARGS,
+	logArgs, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStashes, parseStatus, searchArgs, withStats,
+	type CommitInfo, type FileChange, type LogCommit, type RefInfo, type StashEntry
+} from './git.ts'
+
+export { UNCOMMITTED } from './git.ts'
+import { UNCOMMITTED } from './git.ts'
+export const DIFF_LIMIT = 400_000
+
+const GIT_CANDIDATES = ['/usr/bin/git', '/opt/homebrew/bin/git', '/usr/local/bin/git', 'git']
+
+export interface RunResult {
+	ok: boolean
+	out: string
+	err: string
+}
+
+/** Run an external executable without a shell. */
+export function run(file: string, args: string[], cwd?: string, input?: string): Promise<RunResult> {
+	return new Promise((resolve) => {
+		const child = execFile(
+			file,
+			args,
+			{ cwd, maxBuffer: 64 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } },
+			(error, stdout, stderr) =>
+				resolve({
+					ok: !error,
+					out: String(stdout),
+					err: (String(stderr).trim() || (error ? String(stdout).trim() : '') || (error ? error.message : '')).slice(0, 2000)
+				})
+		)
+		if (input !== undefined) child.stdin?.end(input)
+	})
+}
+
+let gitPath: string | null = null
+
+/** Run git in `cwd`, resolving the git binary once. */
+export async function git(args: string[], cwd: string, input?: string): Promise<RunResult> {
+	if (!gitPath) {
+		for (const candidate of GIT_CANDIDATES) {
+			if (candidate !== 'git' && !fs.existsSync(candidate)) continue
+			if ((await run(candidate, ['--version'])).ok) { gitPath = candidate; break }
+		}
+		if (!gitPath) return { ok: false, out: '', err: 'Git was not found on this computer.' }
+	}
+	return run(gitPath, args, cwd, input)
+}
+
+export const toActionResult = (r: RunResult): { error: string | null } => ({ error: r.ok ? null : r.err || 'git failed' })
+
+export async function repoRoot(dir: string): Promise<string | null> {
+	const r = await git(['rev-parse', '--show-toplevel'], dir)
+	return r.ok ? r.out.trim() : null
+}
+
+export async function validBranchName(name: string, repo: string): Promise<boolean> {
+	return name.length > 0 && !name.startsWith('-') && (await git(['check-ref-format', '--branch', name], repo)).ok
+}
+
+export async function uncommittedFiles(repo: string): Promise<{ files: FileChange[] } | { error: string }> {
+	const status = await git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], repo)
+	if (!status.ok) return { error: status.err || 'git status failed' }
+	const numstat = await git(['diff', 'HEAD', '--numstat', '-z', '-M'], repo)
+	return { files: withStats(parseStatus(status.out), parseNumstat(numstat.out)) }
+}
+
+/** Which multi-step operation, if any, is waiting in this repo. */
+export async function inProgress(repo: string): Promise<InProgress | null> {
+	const r = await git(
+		['rev-parse', '--path-format=absolute', '--git-path', 'MERGE_HEAD', '--git-path', 'rebase-merge', '--git-path', 'rebase-apply', '--git-path', 'CHERRY_PICK_HEAD', '--git-path', 'REVERT_HEAD'],
+		repo
+	)
+	if (!r.ok) return null
+	const [merge, rebaseMerge, rebaseApply, pick, revert] = r.out.split('\n')
+	if (fs.existsSync(rebaseMerge) || fs.existsSync(rebaseApply)) return 'rebase'
+	if (fs.existsSync(pick)) return 'cherry-pick'
+	if (fs.existsSync(revert)) return 'revert'
+	if (fs.existsSync(merge)) return 'merge'
+	return null
+}
+
+/** Checks git-level facts the action needs (the ref exists, the tag name is valid, the branch is not protected). */
+export async function checkAction(
+	repo: string,
+	a: Action,
+	protectedPatterns: readonly string[] = DEFAULT_PROTECTED
+): Promise<string | null> {
+	const bad = validate(a)
+	if (bad) return bad
+	const guarded = protectionProblem(a, protectedPatterns)
+	if (guarded) return guarded
+	if ('remote' in a && a.remote) {
+		const remotes = (await git(['remote'], repo)).out.split('\n').map((r) => r.trim())
+		if (!remotes.includes(a.remote)) return `There is no remote called "${a.remote}".`
+	}
+	const newNames = a.kind === 'renameBranch' ? [a.to] : a.kind === 'stashBranch' ? [a.name] : []
+	for (const n of newNames) if (!(await git(['check-ref-format', '--branch', n], repo)).ok) return `"${n}" is not a valid branch name.`
+	if (a.kind.startsWith('stash') && 'ref' in a && !(await git(['rev-parse', '--verify', '-q', a.ref], repo)).ok) return `${a.ref} no longer exists.`
+	if ('ref' in a && !a.kind.startsWith('stash') && !(await git(['rev-parse', '--verify', '-q', `${a.ref}^{commit}`], repo)).ok) return `"${a.ref}" is not a branch or commit here.`
+	if (a.kind === 'createTag' && !(await git(['check-ref-format', `refs/tags/${a.name}`], repo)).ok) return `"${a.name}" is not a valid tag name.`
+	return null
+}
+
+export interface RepoPage {
+	commits: LogCommit[]
+	refs: RefInfo
+	head: { hash: string | null; branch: string | null; upstream: string | null; ahead: number; behind: number }
+	remotes: string[]
+	stashes: StashEntry[]
+	protected: string[]
+	uncommitted: number
+	more: boolean
+	inProgress: InProgress | null
+}
+
+export async function loadRepo(
+	input: { repo: string; branches: string[]; remotes: boolean; max: number; skip: number },
+	protectedPatterns: readonly string[] = DEFAULT_PROTECTED
+): Promise<RepoPage | { error: string }> {
+	const [log, refs, head, branch, status, upstream, counts, remotes, stashes] = await Promise.all([
+		git(logArgs({ ...input, max: input.max + 1 }), input.repo),
+		git(REFS_ARGS, input.repo),
+		git(['rev-parse', '--verify', '-q', 'HEAD'], input.repo),
+		git(['symbolic-ref', '-q', '--short', 'HEAD'], input.repo),
+		git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], input.repo),
+		git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], input.repo),
+		git(['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], input.repo),
+		git(['remote'], input.repo),
+		git(STASH_ARGS, input.repo)
+	])
+	const [ahead, behind] = counts.ok ? counts.out.trim().split(/\s+/).map(Number) : [0, 0]
+	if (!log.ok && head.ok) return { error: log.err }
+	const commits = log.ok ? parseLog(log.out) : []
+	const more = commits.length > input.max
+	return {
+		commits: commits.slice(0, input.max),
+		refs: parseRefs(refs.out),
+		head: {
+			hash: head.ok ? head.out.trim() : null,
+			branch: branch.ok ? branch.out.trim() : null,
+			upstream: upstream.ok ? upstream.out.trim() : null,
+			ahead: ahead || 0,
+			behind: behind || 0
+		},
+		remotes: remotes.ok ? remotes.out.split('\n').map((r) => r.trim()).filter(Boolean) : [],
+		stashes: stashes.ok ? parseStashes(stashes.out) : [],
+		protected: [...protectedPatterns],
+		uncommitted: status.ok ? parseStatus(status.out).length : 0,
+		more,
+		inProgress: await inProgress(input.repo)
+	}
+}
+
+export async function searchCommits(
+	repo: string,
+	query: string,
+	remotes: boolean,
+	max: number
+): Promise<{ commits: LogCommit[]; truncated: boolean } | { error: string }> {
+	const q = query.trim()
+	if (!q) return { commits: [], truncated: false }
+	const opts = { query: q, remotes, max: max + 1 }
+	const runs = [git(searchArgs(opts, 'message', escapeRegex), repo), git(searchArgs(opts, 'author', escapeRegex), repo)]
+	if (looksLikeHash(q)) runs.push(git(['-c', 'log.showSignature=false', 'log', '--no-walk', LOG_FORMAT, `${q}^{commit}`, '--'], repo))
+	const results = await Promise.all(runs)
+	if (!results[0].ok) return { error: results[0].err }
+	const seen = new Map<string, LogCommit>()
+	for (const r of results) if (r.ok) for (const c of parseLog(r.out)) seen.set(c.hash, c)
+	const commits = [...seen.values()].sort((a, b) => b.committed - a.committed)
+	return { commits: commits.slice(0, max), truncated: commits.length > max }
+}
+
+export async function commitDetails(
+	repo: string,
+	hash: string
+): Promise<{ info: CommitInfo | null; files: FileChange[] } | { error: string }> {
+	if (hash === UNCOMMITTED) {
+		const r = await uncommittedFiles(repo)
+		return 'error' in r ? { error: r.error } : { info: null, files: r.files }
+	}
+	const show = await git(['show', '-s', `--format=${SHOW_FORMAT}`, hash], repo)
+	if (!show.ok) return { error: show.err }
+	const info = parseShow(show.out)
+	// Merges are compared with their first parent; a root commit with nothing.
+	const range = info.parents.length > 0 ? [info.parents[0], hash] : ['--root', hash]
+	const [names, stats] = await Promise.all([
+		git(['diff-tree', '-r', '-M', '--no-commit-id', '--name-status', '-z', ...range], repo),
+		git(['diff-tree', '-r', '-M', '--no-commit-id', '--numstat', '-z', ...range], repo)
+	])
+	return { info, files: withStats(parseNameStatus(names.out), parseNumstat(stats.out)) }
+}
+
+export async function fileDiff(
+	repo: string,
+	opts: { hash: string; path: string; oldPath?: string; untracked?: boolean }
+): Promise<{ diff: string; truncated: boolean } | { error: string }> {
+	if (opts.path.startsWith('/') || opts.path.split('/').includes('..')) return { error: 'Invalid file path.' }
+	let r: RunResult
+	if (opts.hash === UNCOMMITTED) {
+		// Untracked files have no history: diff against an empty file (exit code 1 means "differs").
+		r = opts.untracked
+			? await git(['diff', '--no-color', '--no-index', '--', '/dev/null', opts.path], repo)
+			: await git(['diff', '--no-color', 'HEAD', '--', opts.path], repo)
+	} else {
+		if (!/^[0-9a-f]{4,64}$/i.test(opts.hash)) return { error: 'Invalid commit.' }
+		const paths = opts.oldPath && opts.oldPath !== opts.path ? [opts.oldPath, opts.path] : [opts.path]
+		r = await git(['show', '--no-color', '--format=', '-M', '--diff-merges=first-parent', opts.hash, '--', ...paths], repo)
+	}
+	if (!r.ok && !r.out) return { error: r.err || 'git diff failed' }
+	return { diff: r.out.slice(0, DIFF_LIMIT), truncated: r.out.length > DIFF_LIMIT }
+}
+
+export async function checkoutRef(repo: string, ref: string, remote: boolean): Promise<{ error: string | null }> {
+	if (!remote) {
+		if (!(await validBranchName(ref, repo))) return { error: `"${ref}" is not a valid branch name.` }
+		return toActionResult(await git(['checkout', ref, '--'], repo))
+	}
+	// origin/feature/x -> local feature/x tracking it.
+	const local = ref.slice(ref.indexOf('/') + 1)
+	if (!(await validBranchName(local, repo))) return { error: `"${local}" is not a valid branch name.` }
+	const exists = await git(['show-ref', '--verify', '-q', `refs/heads/${local}`], repo)
+	if (exists.ok) return toActionResult(await git(['checkout', local, '--'], repo))
+	return toActionResult(await git(['checkout', '-b', local, '--track', `refs/remotes/${ref}`], repo))
+}
+
+export async function createBranch(repo: string, name: string, at: string, checkout: boolean): Promise<{ error: string | null }> {
+	if (!(await validBranchName(name, repo))) return { error: `"${name}" is not a valid branch name.` }
+	if (!/^[0-9a-f]{4,64}$/i.test(at)) return { error: 'Invalid commit.' }
+	return toActionResult(await git(checkout ? ['checkout', '-b', name, at] : ['branch', name, at], repo))
+}
+
+export async function runAction(
+	repo: string,
+	a: Action,
+	protectedPatterns: readonly string[] = DEFAULT_PROTECTED,
+	onStep?: () => void
+): Promise<{ error: string | null; invalid?: boolean }> {
+	const problem = await checkAction(repo, a, protectedPatterns)
+	// invalid: nothing ran, so the dialog/prompt stays open for the person to fix their input.
+	if (problem) return { error: problem, invalid: true }
+	onStep?.()
+	for (const args of commands(a)) {
+		const r = await git(args, repo)
+		onStep?.()
+		if (!r.ok) return { error: r.err || `git ${args[0]} failed` }
+	}
+	return { error: null }
+}
+
+export async function fetchAll(repo: string): Promise<{ error: string | null }> {
+	return toActionResult(await git(['fetch', '--all', '--prune'], repo))
+}

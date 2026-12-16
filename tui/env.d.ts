@@ -1,0 +1,67 @@
+// Minimal Node.js globals/modules for type-checking tui/ without @types/node.
+declare const process: {
+	argv: string[]
+	cwd(): string
+	env: Record<string, string | undefined>
+	platform: string
+	exit(code?: number): never
+	on(event: string, listener: (...args: unknown[]) => void): void
+	stdin: {
+		isTTY?: boolean
+		setRawMode?(mode: boolean): void
+		resume(): void
+		pause(): void
+		setEncoding(enc: string): void
+		on(event: 'data', listener: (chunk: string) => void): void
+		off(event: string, listener: (chunk: string) => void): void
+	}
+	stdout: {
+		isTTY?: boolean
+		columns?: number
+		rows?: number
+		write(chunk: string): boolean
+		on(event: 'resize', listener: () => void): void
+		off(event: 'resize', listener: () => void): void
+	}
+}
+
+declare module 'node:test' {
+	export function test(name: string, fn: () => void | Promise<void>): void
+}
+
+declare module 'node:assert/strict' {
+	const assert: {
+		equal(actual: unknown, expected: unknown, message?: string): void
+		deepEqual(actual: unknown, expected: unknown, message?: string): void
+		ok(value: unknown, message?: string): void
+		match(value: string, regex: RegExp, message?: string): void
+	}
+	export default assert
+}
+
+declare module 'node:child_process' {
+	interface ChildProcess { stdin: { end(data?: string): void } | null }
+	export function execFile(
+		file: string,
+		args: readonly string[],
+		options: { cwd?: string; maxBuffer?: number; env?: Record<string, string | undefined> },
+		callback: (error: Error | null, stdout: string, stderr: string) => void
+	): ChildProcess
+}
+
+declare module 'node:fs' {
+	const fs: {
+		existsSync(path: string): boolean
+		readFileSync(path: string, encoding: 'utf8'): string
+	}
+	export default fs
+}
+
+declare module 'node:path' {
+	const path: {
+		resolve(...parts: string[]): string
+		dirname(p: string): string
+		join(...parts: string[]): string
+	}
+	export default path
+}

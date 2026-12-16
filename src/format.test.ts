@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { buildFileTree, dateGroup, escapeRegex, looksLikeHash, mergeInfo, shortTime } from './format'
+import { buildFileTree, dateGroup, escapeRegex, looksLikeHash, mergeInfo, shortTime } from './core/format'
 
 test('merge subjects become a badge and the merged branch', () => {
 	assert.deepEqual(mergeInfo('Merge pull request #174 from acme/fix/APP-1360-offline-nonfatal'), { badge: 'PR #174', branch: 'fix/APP-1360-offline-nonfatal' })

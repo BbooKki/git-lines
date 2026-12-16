@@ -1,0 +1,519 @@
+// Pure "lines out" renderers for the Git Lanes TUI (no TTY / stdout side effects).
+import { buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from '../src/core/format.ts'
+import { UNCOMMITTED, type CommitInfo, type FileChange, type LogCommit, type RefInfo, type StashEntry } from '../src/core/git.ts'
+import { SIDE, layoutGraph, type Row } from '../src/core/graph.ts'
+import type { RepoPage } from '../src/core/runner.ts'
+import {
+	BADGE_PR_HEX, BAR_BG_HEX, BOLD, DIFF_ADD_HEX, DIFF_DEL_HEX, DIFF_HUNK_HEX, DIM, HEADER_HEX,
+	LANE_HEX, MUTED_HEX, RESET, SEL_BG_HEX, STASH_HEX, TEXT_HEX, UNCOMMITTED_HEX,
+	bg, fg, padLeft, padRight, style, truncateText, visibleWidth, type ColorMode
+} from './ansi.ts'
+
+export interface ListItem {
+	kind: 'uncommitted' | 'commit'
+	hash: string
+	commit?: LogCommit
+	stash?: StashEntry
+}
+
+export function buildItems(page: Pick<RepoPage, 'commits' | 'stashes' | 'uncommitted'>): ListItem[] {
+	const items: ListItem[] = []
+	if (page.uncommitted > 0) {
+		items.push({ kind: 'uncommitted', hash: UNCOMMITTED })
+	}
+	const stashByHash = new Map(page.stashes.map((s) => [s.hash, s]))
+	for (const c of page.commits) {
+		items.push({ kind: 'commit', hash: c.hash, commit: c, stash: stashByHash.get(c.hash) })
+	}
+	return items
+}
+
+export function laneHex(colorIndex: number): string {
+	if (colorIndex === SIDE) return STASH_HEX
+	return LANE_HEX[((colorIndex % LANE_HEX.length) + LANE_HEX.length) % LANE_HEX.length]
+}
+
+/** Render the graph columns for a single commit row. */
+export function renderGraphNode(
+	row: Row,
+	graphWidth: number,
+	opts: { isHead: boolean; isMerge: boolean; isSide: boolean },
+	mode: ColorMode
+): string {
+	const cells: string[] = []
+	const w = Math.max(graphWidth, 1)
+	for (let c = 0; c < w; c++) {
+		if (c === row.col) {
+			const glyph = opts.isHead ? '◉' : opts.isSide ? '■' : opts.isMerge ? '○' : '●'
+			const hex = laneHex(row.color)
+			cells.push(style(glyph, mode, fg(hex, mode), opts.isHead ? BOLD : ''))
+			continue
+		}
+		// Adjacent right-to-left join on the commit row itself (e.g. ○╯).
+		const adjacentJoin = row.segments.find(
+			(s) => s.fromY === 'top' && s.toY === 'mid' && s.fromCol === c && s.toCol === row.col && c === row.col + 1
+		)
+		const pass = row.segments.find((s) => s.fromY === 'top' && s.toY === 'bottom' && s.fromCol === c && s.toCol === c)
+		if (adjacentJoin && !pass) {
+			cells.push(style('╯', mode, fg(laneHex(adjacentJoin.color), mode)))
+			continue
+		}
+		if (pass) {
+			const ch = pass.color === SIDE ? '┆' : '│'
+			cells.push(style(ch, mode, fg(laneHex(pass.color), mode)))
+			continue
+		}
+		cells.push(' ')
+	}
+	return cells.join('')
+}
+
+/** Render an optional connector line between `row` and `nextRow` when lanes fork or join non-adjacently. */
+export function renderConnector(row: Row, nextRow: Row | undefined, graphWidth: number, mode: ColorMode): string | null {
+	const forks = row.segments.filter((s) => s.fromY === 'mid' && s.toY === 'bottom' && s.fromCol !== s.toCol)
+	const nonAdjacentJoins = nextRow
+		? nextRow.segments.filter((s) => {
+			if (s.fromY !== 'top' || s.toY !== 'mid' || s.fromCol === s.toCol) return false
+			if (s.fromCol === nextRow.col + 1) {
+				const blocked = nextRow.segments.some((p) => p.fromY === 'top' && p.toY === 'bottom' && p.fromCol === s.fromCol)
+				return blocked
+			}
+			return true
+		})
+		: []
+
+	if (forks.length === 0 && nonAdjacentJoins.length === 0) return null
+
+	const w = Math.max(graphWidth, 1)
+	const cells: { ch: string; hex: string }[] = Array.from({ length: w }, () => ({ ch: ' ', hex: '' }))
+
+	for (const s of row.segments) {
+		if (s.toY === 'bottom' && s.fromCol === s.toCol && s.fromCol < w) {
+			cells[s.fromCol] = { ch: s.color === SIDE ? '┆' : '│', hex: laneHex(s.color) }
+		}
+	}
+
+	for (const s of forks) {
+		const hex = laneHex(s.color)
+		if (s.toCol > s.fromCol && s.toCol < w) {
+			cells[s.toCol] = { ch: '╮', hex }
+			for (let c = s.fromCol + 1; c < s.toCol; c++) {
+				if (cells[c].ch === ' ') cells[c] = { ch: '─', hex }
+			}
+		} else if (s.toCol < s.fromCol && s.toCol >= 0) {
+			cells[s.toCol] = { ch: '╭', hex }
+			for (let c = s.toCol + 1; c < s.fromCol; c++) {
+				if (cells[c].ch === ' ') cells[c] = { ch: '─', hex }
+			}
+		}
+	}
+
+	for (const s of nonAdjacentJoins) {
+		const hex = laneHex(s.color)
+		if (s.fromCol > s.toCol && s.fromCol < w) {
+			cells[s.fromCol] = { ch: '╯', hex }
+			for (let c = s.toCol + 1; c < s.fromCol; c++) {
+				if (cells[c].ch === ' ') cells[c] = { ch: '─', hex }
+			}
+		} else if (s.fromCol < s.toCol && s.fromCol >= 0) {
+			cells[s.fromCol] = { ch: '╰', hex }
+			for (let c = s.fromCol + 1; c < s.toCol; c++) {
+				if (cells[c].ch === ' ') cells[c] = { ch: '─', hex }
+			}
+		}
+	}
+
+	// Trim trailing spaces so connector lines stay crisp.
+	let last = cells.length - 1
+	while (last >= 0 && cells[last].ch === ' ') last--
+	if (last < 0) return null
+	return cells
+		.slice(0, last + 1)
+		.map((cell) => (cell.ch === ' ' ? ' ' : style(cell.ch, mode, fg(cell.hex, mode))))
+		.join('')
+}
+
+function buildRefIndex(refs: RefInfo): {
+	heads: Map<string, string[]>
+	remotes: Map<string, string[]>
+	tags: Map<string, string[]>
+} {
+	const index = (list: { name: string; hash: string }[]) => {
+		const m = new Map<string, string[]>()
+		for (const item of list) {
+			const arr = m.get(item.hash)
+			if (arr) arr.push(item.name)
+			else m.set(item.hash, [item.name])
+		}
+		return m
+	}
+	return { heads: index(refs.heads), remotes: index(refs.remotes), tags: index(refs.tags) }
+}
+
+function renderRefPills(
+	hash: string,
+	refIdx: ReturnType<typeof buildRefIndex>,
+	headBranch: string | null,
+	stash: StashEntry | undefined,
+	laneColor: string,
+	mode: ColorMode
+): string {
+	const pills: string[] = []
+	const locals = refIdx.heads.get(hash) ?? []
+	const remotes = refIdx.remotes.get(hash) ?? []
+	const tags = refIdx.tags.get(hash) ?? []
+
+	for (const b of locals) {
+		const isCurrent = b === headBranch
+		const label = `[${truncateText(b, 22)}]`
+		pills.push(isCurrent ? style(label, mode, fg(laneColor, mode), BOLD) : style(label, mode, fg(laneColor, mode)))
+	}
+	for (const r of remotes) {
+		const label = `┆${truncateText(r, 24)}┆`
+		pills.push(style(label, mode, fg(MUTED_HEX, mode), DIM))
+	}
+	for (const t of tags) {
+		pills.push(style(`◆ ${truncateText(t, 18)}`, mode, fg(UNCOMMITTED_HEX, mode)))
+	}
+	if (stash) {
+		pills.push(style(`■ ${stash.ref}`, mode, fg(STASH_HEX, mode)))
+	}
+	return pills.join(' ')
+}
+
+export interface GraphViewOutput {
+	lines: string[]
+	/** Line index in `lines` for each item in `buildItems(page)`. */
+	itemLineMap: number[]
+}
+
+export interface GraphViewOptions {
+	width: number
+	selectedIndex: number
+	mode: ColorMode
+	now?: number
+	showDateGroups?: boolean
+}
+
+export function renderGraphView(
+	page: Pick<RepoPage, 'commits' | 'refs' | 'head' | 'stashes' | 'uncommitted'>,
+	opts: GraphViewOptions
+): GraphViewOutput {
+	const { width, selectedIndex, mode } = opts
+	const nowMs = opts.now ?? Date.now()
+	const showDateGroups = opts.showDateGroups ?? true
+	const items = buildItems(page)
+	const refIdx = buildRefIndex(page.refs)
+	const lines: string[] = []
+	const itemLineMap: number[] = []
+
+	// Layout only real commits (stash entries in commits have side: true if present).
+	const stashHashes = new Set(page.stashes.map((s) => s.hash))
+	const graphCommits = page.commits.map((c) => ({
+		hash: c.hash,
+		parents: c.parents,
+		side: stashHashes.has(c.hash)
+	}))
+	const layout = layoutGraph(graphCommits)
+	const graphWidth = Math.max(layout.width, 1)
+
+	let lastGroup = ''
+	let commitIdx = 0
+
+	for (let i = 0; i < items.length; i++) {
+		const item = items[i]
+		const isSelected = i === selectedIndex
+
+		if (item.kind === 'uncommitted') {
+			itemLineMap.push(lines.length)
+			const graphCol = padRight(style('◌', mode, fg(UNCOMMITTED_HEX, mode), BOLD), graphWidth)
+			const label = `Uncommitted changes (${page.uncommitted} file${page.uncommitted === 1 ? '' : 's'})`
+			const rowText = ` ${graphCol}  ${style(truncateText(label, Math.max(10, width - graphWidth - 4)), mode, fg(UNCOMMITTED_HEX, mode), BOLD)}`
+			lines.push(highlightRow(rowText, width, isSelected, mode))
+			continue
+		}
+
+		const c = item.commit!
+		const row = layout.rows[commitIdx]
+		const nextRow = layout.rows[commitIdx + 1]
+		commitIdx++
+
+		if (showDateGroups) {
+			const group = dateGroup(c.committed, nowMs).toUpperCase()
+			if (group !== lastGroup) {
+				lastGroup = group
+				lines.push(` ${style(group, mode, fg(HEADER_HEX, mode), BOLD)}`)
+			}
+		}
+
+		itemLineMap.push(lines.length)
+
+		const isHead = page.head.hash === c.hash
+		const isMerge = c.parents.length > 1
+		const isSide = row.color === SIDE
+		const hex = laneHex(row.color)
+
+		const graphStr = padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide }, mode), graphWidth)
+		const pills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, mode)
+
+		const timeStr = padLeft(shortTime(c.committed, nowMs), 12).trimStart()
+		const timeCol = padLeft(timeStr, 6)
+		const hashStr = c.hash.slice(0, 7)
+		const authorPlain = truncateText(c.author, 12)
+		const authorStr = padRight(authorPlain, 12)
+		const rightMetaPlainWidth = 2 + 12 + 2 + 6 + 2 + 7 // "  author  time  hash" = 31
+
+		const leftPrefixWidth = 1 + graphWidth + 2 + (pills ? visibleWidth(pills) + 2 : 0)
+		const availSubject = Math.max(12, width - leftPrefixWidth - rightMetaPlainWidth - 1)
+
+		const mi = mergeInfo(c.subject)
+		let subjectStyled: string
+		if (mi) {
+			const badge = style(mi.badge, mode, fg(BADGE_PR_HEX, mode), BOLD)
+			const branchWidth = Math.max(4, availSubject - (mi.badge.length + 1))
+			const branchText = style(truncateText(mi.branch, branchWidth), mode, fg(MUTED_HEX, mode), DIM)
+			subjectStyled = `${badge} ${branchText}`
+		} else {
+			subjectStyled = style(truncateText(c.subject, availSubject), mode, fg(TEXT_HEX, mode))
+		}
+
+		const leftPart = pills ? ` ${graphStr}  ${pills}  ${subjectStyled}` : ` ${graphStr}  ${subjectStyled}`
+		const rightMeta = `${style(authorStr, mode, fg(MUTED_HEX, mode))}  ${style(timeCol, mode, fg(MUTED_HEX, mode))}  ${style(hashStr, mode, fg(MUTED_HEX, mode))}`
+		const gap = Math.max(2, width - visibleWidth(leftPart) - visibleWidth(rightMeta) - 1)
+		const fullLine = `${leftPart}${' '.repeat(gap)}${rightMeta}`
+
+		lines.push(highlightRow(fullLine, width, isSelected, mode))
+
+		const connector = renderConnector(row, nextRow, graphWidth, mode)
+		if (connector) {
+			lines.push(` ${connector}`)
+		}
+	}
+
+	return { lines, itemLineMap }
+}
+
+function highlightRow(line: string, width: number, selected: boolean, mode: ColorMode): string {
+	if (!selected || mode === 'none') return selected ? `> ${line.slice(1)}` : line
+	const pad = Math.max(0, width - visibleWidth(line))
+	const selBg = bg(SEL_BG_HEX, mode)
+	// Re-apply selection background after any inner RESET so the bar stays continuous.
+	const withBg = line.split(RESET).join(`${RESET}${selBg}`)
+	return `${selBg}${withBg}${' '.repeat(pad)}${RESET}`
+}
+
+export interface DetailsViewOutput {
+	lines: string[]
+	/** Maps each flat file index to `{ lineIndex, file }`. */
+	fileEntries: { lineIndex: number; file: FileChange }[]
+}
+
+export function renderDetailsView(
+	info: CommitInfo | null,
+	files: FileChange[],
+	refs: RefInfo,
+	opts: { width: number; selectedFileIndex: number; mode: ColorMode }
+): DetailsViewOutput {
+	const { width, selectedFileIndex, mode } = opts
+	const lines: string[] = []
+	const fileEntries: { lineIndex: number; file: FileChange }[] = []
+
+	if (!info) {
+		lines.push(style(' Uncommitted changes', mode, fg(UNCOMMITTED_HEX, mode), BOLD))
+		lines.push('')
+	} else {
+		const dateStr = new Date(info.authorDate * 1000).toLocaleString()
+		const refIdx = buildRefIndex(refs)
+		const refNames = [
+			...(refIdx.heads.get(info.hash) ?? []),
+			...(refIdx.remotes.get(info.hash) ?? []),
+			...(refIdx.tags.get(info.hash) ?? []).map((t) => `tag:${t}`)
+		]
+		lines.push(` ${style('Commit:  ', mode, fg(MUTED_HEX, mode), BOLD)} ${style(info.hash, mode, fg(TEXT_HEX, mode))}`)
+		if (info.parents.length > 0) {
+			lines.push(` ${style('Parent:  ', mode, fg(MUTED_HEX, mode), BOLD)} ${style(info.parents.map((p) => p.slice(0, 7)).join(', '), mode, fg(TEXT_HEX, mode))}`)
+		}
+		lines.push(` ${style('Author:  ', mode, fg(MUTED_HEX, mode), BOLD)} ${style(`${info.author} <${info.authorEmail}>`, mode, fg(TEXT_HEX, mode))}`)
+		lines.push(` ${style('Date:    ', mode, fg(MUTED_HEX, mode), BOLD)} ${style(dateStr, mode, fg(TEXT_HEX, mode))}`)
+		if (refNames.length > 0) {
+			lines.push(` ${style('Branches:', mode, fg(MUTED_HEX, mode), BOLD)} ${style(refNames.join(', '), mode, fg(LANE_HEX[0], mode))}`)
+		}
+		lines.push('')
+		for (const bLine of info.body.trimEnd().split('\n')) {
+			lines.push(` ${style(truncateText(bLine, Math.max(20, width - 2)), mode, fg(TEXT_HEX, mode))}`)
+		}
+		lines.push('')
+	}
+
+	lines.push(` ${style(`Files (${files.length})`, mode, fg(HEADER_HEX, mode), BOLD)}`)
+	if (files.length === 0) {
+		lines.push(`  ${style('(no file changes)', mode, fg(MUTED_HEX, mode))}`)
+		return { lines, fileEntries }
+	}
+
+	const tree = buildFileTree(files)
+	const walk = (nodes: FileTree<FileChange>[], depth: number) => {
+		const indent = '  '.repeat(depth + 1)
+		for (const n of nodes) {
+			if (n.kind === 'dir') {
+				lines.push(`${indent}${style(`▾ ${n.name}/ (${n.count})`, mode, fg(MUTED_HEX, mode), BOLD)}`)
+				walk(n.children, depth + 1)
+			} else {
+				const idx = fileEntries.length
+				fileEntries.push({ lineIndex: lines.length, file: n.file })
+				const statusColor =
+					n.file.status === 'A' || n.file.status === 'U' ? DIFF_ADD_HEX
+						: n.file.status === 'D' ? DIFF_DEL_HEX
+							: LANE_HEX[0]
+				const add = n.file.additions ?? 0
+				const del = n.file.deletions ?? 0
+				const stats = n.file.additions === null && n.file.deletions === null
+					? style('binary', mode, fg(MUTED_HEX, mode))
+					: `${add > 0 ? style(`+${add}`, mode, fg(DIFF_ADD_HEX, mode)) : ''}${add > 0 && del > 0 ? ' ' : ''}${del > 0 ? style(`-${del}`, mode, fg(DIFF_DEL_HEX, mode)) : ''}`
+				const left = `${indent}${style(n.file.status, mode, fg(statusColor, mode), BOLD)} ${style(n.name, mode, fg(TEXT_HEX, mode))}`
+				const gap = Math.max(2, width - visibleWidth(left) - visibleWidth(stats) - 1)
+				const rowText = stats ? `${left}${' '.repeat(gap)}${stats}` : left
+				lines.push(highlightRow(rowText, width, idx === selectedFileIndex, mode))
+			}
+		}
+	}
+	walk(tree, 0)
+
+	return { lines, fileEntries }
+}
+
+export function renderDiffView(
+	diff: string,
+	opts: { path: string; hash: string; fileIndex?: number; totalFiles?: number; truncated: boolean; width: number; mode: ColorMode }
+): string[] {
+	const { mode, width } = opts
+	const shortHash = opts.hash === UNCOMMITTED ? 'Uncommitted' : opts.hash.slice(0, 7)
+	const counter = opts.totalFiles && opts.totalFiles > 1 && opts.fileIndex !== undefined ? ` [${opts.fileIndex + 1}/${opts.totalFiles}]` : ''
+	const lines: string[] = [
+		` ${style(`${opts.path} (${shortHash})${counter}`, mode, fg(LANE_HEX[5], mode), BOLD)}`,
+		''
+	]
+
+	if (!diff.trim()) {
+		lines.push(` ${style('(empty diff or binary file)', mode, fg(MUTED_HEX, mode))}`)
+		return lines
+	}
+
+	for (const raw of diff.split('\n')) {
+		const line = truncateText(raw, Math.max(20, width - 2))
+		if (raw.startsWith('+++') || raw.startsWith('---') || raw.startsWith('diff ') || raw.startsWith('index ')) {
+			lines.push(` ${style(line, mode, fg(MUTED_HEX, mode), BOLD)}`)
+		} else if (raw.startsWith('@@')) {
+			lines.push(` ${style(line, mode, fg(DIFF_HUNK_HEX, mode))}`)
+		} else if (raw.startsWith('+')) {
+			lines.push(` ${style(line, mode, fg(DIFF_ADD_HEX, mode))}`)
+		} else if (raw.startsWith('-')) {
+			lines.push(` ${style(line, mode, fg(DIFF_DEL_HEX, mode))}`)
+		} else {
+			lines.push(` ${style(line, mode, fg(TEXT_HEX, mode))}`)
+		}
+	}
+
+	if (opts.truncated) {
+		lines.push('')
+		lines.push(` ${style('… diff truncated at 400 KB …', mode, fg(UNCOMMITTED_HEX, mode))}`)
+	}
+	return lines
+}
+
+export function renderHelpView(mode: ColorMode): string[] {
+	const keys: [string, string][] = [
+		['↑ / k, ↓ / j', 'Move selection / scroll'],
+		['PgUp / PgDn', 'Page up / down'],
+		['g / G', 'Jump to top / bottom'],
+		['Enter', 'Open commit details / file diff'],
+		['d', 'Open inline diff for selected commit or file'],
+		['n / p', 'Next / previous file in diff view'],
+		['/', 'Search commits (message, author, hash)'],
+		['r', 'Toggle remote branches'],
+		['R', 'Refresh repository'],
+		['M', 'Load more commits'],
+		['Esc', 'Back / clear search'],
+		['?', 'Toggle this help'],
+		['q', 'Quit']
+	]
+	const lines = [
+		` ${style('Git Lanes TUI — Keybindings', mode, fg(LANE_HEX[0], mode), BOLD)}`,
+		''
+	]
+	for (const [k, desc] of keys) {
+		lines.push(`  ${style(padRight(k, 16), mode, fg(LANE_HEX[4], mode), BOLD)} ${style(desc, mode, fg(TEXT_HEX, mode))}`)
+	}
+	return lines
+}
+
+export function renderHeaderBar(
+	opts: {
+		repoName: string
+		branch: string | null
+		upstream: string | null
+		ahead: number
+		behind: number
+		remotes: boolean
+		searchQuery: string | null
+		inProgress: string | null
+		width: number
+		mode: ColorMode
+	}
+): string {
+	const { mode, width } = opts
+	const parts: string[] = [
+		style('Git Lanes', mode, fg(LANE_HEX[0], mode), BOLD),
+		style(opts.repoName, mode, fg(TEXT_HEX, mode), BOLD)
+	]
+	if (opts.branch) {
+		parts.push(style(`[${opts.branch}]`, mode, fg(LANE_HEX[4], mode), BOLD))
+	}
+	if (opts.upstream) {
+		const ab = `${opts.ahead > 0 ? `↑${opts.ahead}` : ''}${opts.behind > 0 ? `↓${opts.behind}` : ''}`
+		parts.push(style(ab ? `${opts.upstream} ${ab}` : opts.upstream, mode, fg(MUTED_HEX, mode)))
+	}
+	if (opts.inProgress) {
+		parts.push(style(`(${opts.inProgress} in progress)`, mode, fg(UNCOMMITTED_HEX, mode), BOLD))
+	}
+	if (opts.searchQuery !== null) {
+		parts.push(style(`search: "${opts.searchQuery}"`, mode, fg(LANE_HEX[5], mode), BOLD))
+	}
+	const right = style(opts.remotes ? 'Remotes: ON' : 'Remotes: OFF', mode, fg(MUTED_HEX, mode))
+	const left = ` ${parts.join('  ')}`
+	const gap = Math.max(2, width - visibleWidth(left) - visibleWidth(right) - 1)
+	const bar = `${left}${' '.repeat(gap)}${right} `
+	if (mode === 'none') return truncateText(bar, width)
+	const barBg = bg(BAR_BG_HEX, mode)
+	return `${barBg}${bar.split(RESET).join(`${RESET}${barBg}`)}${RESET}`
+}
+
+export function renderFooterBar(
+	opts: {
+		view: 'graph' | 'details' | 'diff' | 'help' | 'search-input'
+		statusText: string
+		searchDraft?: string
+		width: number
+		mode: ColorMode
+	}
+): string {
+	const { mode, width } = opts
+	let left: string
+	if (opts.view === 'search-input') {
+		left = ` ${style('/', mode, fg(LANE_HEX[0], mode), BOLD)} ${style(opts.searchDraft ?? '', mode, fg(TEXT_HEX, mode))}_  ${style('(Enter search · Esc cancel)', mode, fg(MUTED_HEX, mode))}`
+	} else if (opts.view === 'details') {
+		left = ` ${style('↑↓/jk file · Enter/d diff · Esc back · ? help · q quit', mode, fg(MUTED_HEX, mode))}`
+	} else if (opts.view === 'diff') {
+		left = ` ${style('↑↓/jk scroll · n/p next/prev file · Esc back · ? help · q quit', mode, fg(MUTED_HEX, mode))}`
+	} else if (opts.view === 'help') {
+		left = ` ${style('Esc / ? back · q quit', mode, fg(MUTED_HEX, mode))}`
+	} else {
+		left = ` ${style('↑↓/jk move · Enter details · d diff · / search · r remotes · ? help · q quit', mode, fg(MUTED_HEX, mode))}`
+	}
+	const right = style(opts.statusText, mode, fg(MUTED_HEX, mode))
+	const gap = Math.max(2, width - visibleWidth(left) - visibleWidth(right) - 1)
+	const bar = `${left}${' '.repeat(gap)}${right} `
+	if (mode === 'none') return truncateText(bar, width)
+	const barBg = bg(BAR_BG_HEX, mode)
+	return `${barBg}${bar.split(RESET).join(`${RESET}${barBg}`)}${RESET}`
+}

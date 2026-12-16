@@ -1,8 +1,8 @@
 // The panel <-> worker contract, read by src/panel.ts and src/worker.ts.
-import type { CommitInfo, FileChange, LogCommit, RefInfo, StashEntry } from './git'
-import type { Action, InProgress } from './actions'
-
-export const UNCOMMITTED = '*'
+import type { CommitInfo, FileChange, LogCommit, RefInfo, StashEntry } from './core/git'
+import type { Action, InProgress } from './core/actions'
+// Re-exported from a module with no Node imports: the panel (a browser frame) imports this file.
+export { UNCOMMITTED } from './core/git'
 
 export interface RepoEntry {
 	path: string

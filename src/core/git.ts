@@ -1,6 +1,9 @@
 // Git command lines and parsers. Pure functions: the worker runs the commands,
 // these build their arguments and read their output.
 
+/** The pseudo-hash of the uncommitted-changes row. Lives here (no Node imports) so the panel can use it. */
+export const UNCOMMITTED = '*'
+
 export const FIELD = '\x1f'
 export const RECORD = '\x1e'
 

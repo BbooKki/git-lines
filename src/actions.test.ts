@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { DEFAULT_PROTECTED, commands, describe, isDestructive, isProtected, protectionProblem, validate, type Action } from './actions'
+import { DEFAULT_PROTECTED, commands, describe, isDestructive, isProtected, protectionProblem, validate, type Action } from './core/actions'
 
 const H = '5e18545968aa00112233445566778899aabbccdd'
 
