@@ -60,3 +60,37 @@ export function escapeRegex(text: string): string {
 export function looksLikeHash(query: string): boolean {
 	return /^[0-9a-f]{4,40}$/i.test(query)
 }
+
+/** A changed-files tree: folders (single-child chains compacted, like `lib/service/pairing`) then files. */
+export type FileTree<F extends { path: string }> =
+	| { kind: 'dir'; name: string; path: string; count: number; children: FileTree<F>[] }
+	| { kind: 'file'; name: string; file: F }
+
+export function buildFileTree<F extends { path: string }>(files: readonly F[]): FileTree<F>[] {
+	type Dir = { dirs: Map<string, Dir>; files: F[] }
+	const root: Dir = { dirs: new Map(), files: [] }
+	for (const f of files) {
+		const parts = f.path.split('/')
+		let at = root
+		for (const part of parts.slice(0, -1)) {
+			if (!at.dirs.has(part)) at.dirs.set(part, { dirs: new Map(), files: [] })
+			at = at.dirs.get(part) as Dir
+		}
+		at.files.push(f)
+	}
+	const count = (d: Dir): number => d.files.length + [...d.dirs.values()].reduce((n, x) => n + count(x), 0)
+	const toNodes = (d: Dir, prefix: string): FileTree<F>[] => {
+		const dirs = [...d.dirs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, sub]): FileTree<F> => {
+			let label = name, path = prefix + name, node = sub
+			// Compact a chain of folders that only contain one folder.
+			while (node.files.length === 0 && node.dirs.size === 1) {
+				const [childName, child] = [...node.dirs.entries()][0]
+				label += `/${childName}`; path += `/${childName}`; node = child
+			}
+			return { kind: 'dir', name: label, path, count: count(node), children: toNodes(node, `${path}/`) }
+		})
+		const leaves = [...d.files].sort((a, b) => a.path.localeCompare(b.path)).map((f): FileTree<F> => ({ kind: 'file', name: f.path.split('/').pop() as string, file: f }))
+		return [...dirs, ...leaves]
+	}
+	return toNodes(root, '')
+}

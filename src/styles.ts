@@ -4,10 +4,21 @@ export const STYLES = `
 html, body { margin: 0; height: 100%; background: var(--orca-background); color: var(--orca-foreground);
 	font: 12.5px/1.4 var(--orca-font-sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; }
+/* Strong text: the theme colour pushed towards white (dark themes) or black (light themes). */
+html.dark .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 45%, #ffffff); }
+html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 55%, #000000); }
+.gl { --fg-strong: var(--orca-foreground); }
 .gl { display: flex; flex-direction: column; height: 100vh; container-type: inline-size;
 	--danger: #e5534b; --ok: #3fb27f; --warn: #f0a33a; --row-bg: var(--orca-background);
 	--hover: color-mix(in srgb, var(--orca-foreground) 6%, transparent); --press: color-mix(in srgb, var(--orca-foreground) 10%, transparent); }
 .gl-ico { flex: none; display: block; }
+/* Thin scrollbars in the theme's colours (the default ones are bright on dark themes). */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--orca-foreground) 22%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--orca-foreground) 18%, transparent); border-radius: 6px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--orca-foreground) 32%, transparent); }
+::-webkit-scrollbar-corner { background: transparent; }
 /* Label text trimmed to its capital height, so flex centring centres the letters themselves
    (a plain line box carries descender space and makes text sit low). */
 .gl-t { display: block; line-height: 1; text-box: trim-both cap alphabetic; }
@@ -50,10 +61,10 @@ button { font: inherit; color: inherit; }
 .gl-picker:focus-within { outline: 2px solid var(--orca-ring); outline-offset: 1px; }
 .gl-picker > .gl-ico:first-child { position: absolute; left: 8px; pointer-events: none; }
 .gl-picker > .gl-ico:last-child { position: absolute; right: 7px; pointer-events: none; }
-.gl-select { appearance: none; -webkit-appearance: none; height: 100%; max-width: 230px; padding: 0 26px 0 27px; border: 0; outline: none;
+.gl-select { appearance: none; -webkit-appearance: none; height: 100%; max-width: 190px; padding: 0 26px 0 27px; border: 0; outline: none;
 	background: transparent; color: var(--orca-foreground); font: 500 12.5px var(--orca-font-sans); cursor: pointer; text-overflow: ellipsis; }
 .gl-select option { background: var(--orca-popover); color: var(--orca-popover-foreground); }
-.gl-search-wrap { flex: 1 1 170px; min-width: 130px; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px;
+.gl-search-wrap { flex: 1 1 140px; min-width: 110px; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px;
 	border: 1px solid var(--orca-input); border-radius: 6px; background: var(--orca-background); color: var(--orca-muted-foreground); }
 .gl-search-wrap:focus-within { border-color: var(--orca-ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--orca-ring) 25%, transparent); }
 .gl-search { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--orca-foreground); font: inherit; }
@@ -66,7 +77,7 @@ button { font: inherit; color: inherit; }
 	box-shadow: 0 1px 0 color-mix(in srgb, var(--orca-border) 60%, transparent); }
 .gl-group .gl-cell-graph { height: 24px; }
 .gl-badge { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 650; line-height: 1;
-	color: var(--orca-foreground); background: color-mix(in srgb, var(--orca-primary) 20%, transparent); }
+	color: var(--fg-strong); background: color-mix(in srgb, var(--orca-primary) 20%, transparent); }
 .gl-row { --row-bg: var(--orca-background); display: grid; grid-template-columns: auto minmax(0, 1fr) 110px 74px 62px; align-items: center;
 	height: 26px; padding-right: 8px; cursor: default; white-space: nowrap; background: var(--row-bg); transition: background-color .08s ease; }
 .gl-row:hover { --row-bg: color-mix(in srgb, var(--orca-foreground) 5%, var(--orca-background)); }
@@ -74,10 +85,10 @@ button { font: inherit; color: inherit; }
 .gl-cell-graph { display: flex; height: 26px; }
 .gl-graph { display: block; overflow: visible; }
 .gl-cell-msg { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
-.gl-subject { overflow: hidden; text-overflow: ellipsis; }
+.gl-subject { overflow: hidden; text-overflow: ellipsis; color: var(--fg-strong); }
 .gl-row-merge .gl-subject { color: var(--orca-muted-foreground); }
 .gl-row-uncommitted { --row-bg: color-mix(in srgb, var(--warn) 9%, var(--orca-background)); box-shadow: inset 3px 0 0 var(--warn); }
-.gl-row-uncommitted .gl-subject { font-weight: 600; color: var(--orca-foreground); }
+.gl-row-uncommitted .gl-subject { font-weight: 600; color: var(--fg-strong); }
 .gl-badge-wip { color: #1c1d26; background: var(--warn); }
 .gl-badge-stash { color: var(--orca-foreground); background: color-mix(in srgb, #8f9bb3 28%, transparent); }
 .gl-row-stash .gl-subject { color: var(--orca-muted-foreground); font-style: italic; }
@@ -92,8 +103,8 @@ button { font: inherit; color: inherit; }
 .gl-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Room for descenders (g, p, y) inside the clipped, cap-trimmed box, without moving the text. */
 .gl-pill-text.gl-t { padding-block: 4px; margin-block: -4px; }
-.gl-pill-head { background: color-mix(in srgb, var(--lane) 22%, transparent); }
-.gl-pill-current { background: color-mix(in srgb, var(--lane) 30%, transparent); border: 1.5px solid var(--lane); color: var(--orca-foreground); font-weight: 700; gap: 5px; }
+.gl-pill-head { background: color-mix(in srgb, var(--lane) 22%, transparent); color: var(--fg-strong); }
+.gl-pill-current { background: color-mix(in srgb, var(--lane) 30%, transparent); border: 1.5px solid var(--lane); color: var(--fg-strong); font-weight: 700; gap: 5px; }
 .gl-pill-current::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--lane); }
 .gl-pill-remote { border-style: dashed; color: var(--orca-muted-foreground); }
 .gl-pill-tag { border-color: var(--orca-border); color: var(--orca-muted-foreground); border-radius: 3px; }
@@ -109,12 +120,32 @@ button { font: inherit; color: inherit; }
 .gl-x-body { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; padding: 12px 40px 14px 4px; }
 @container (max-width: 760px) { .gl-x-body { grid-template-columns: minmax(0, 1fr); } }
 .gl-x-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.gl-x-title { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.gl-x-title { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; color: var(--fg-strong); }
 .gl-x-meta { color: var(--orca-muted-foreground); font-size: 12px; }
-.gl-x-msg { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.45; color: var(--orca-foreground); max-height: 220px; overflow: auto; }
+.gl-x-msg { margin: 4px 0 0; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--orca-foreground) 5%, transparent); border: 1px solid color-mix(in srgb, var(--orca-border) 70%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.45; color: var(--fg-strong); max-height: 220px; overflow: auto; }
 .gl-x-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 8px; margin-top: 2px; border-top: 1px solid color-mix(in srgb, var(--orca-border) 70%, transparent); }
 .gl-x-files { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .gl-x-sub { color: var(--orca-muted-foreground); font-size: 12px; margin-bottom: 4px; }
+.gl-strong { color: var(--fg-strong); }
+.gl-muted { color: var(--orca-muted-foreground); }
+.gl-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 12px; align-items: baseline; margin-top: 2px; }
+.gl-kv-k { color: var(--orca-muted-foreground); }
+.gl-kv-v { min-width: 0; overflow-wrap: anywhere; color: var(--fg-strong); }
+.gl-kv-v .gl-link { font-size: 11.5px; }
+.gl-kv-list { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; }
+.gl-kv-ref { padding: 0 6px; border-radius: 4px; font-size: 11px; background: color-mix(in srgb, var(--orca-primary) 16%, transparent); }
+.gl-kv-ref-remote { background: transparent; border: 1px dashed var(--orca-border); color: var(--orca-muted-foreground); }
+.gl-kv-ref-tag { background: color-mix(in srgb, var(--orca-foreground) 10%, transparent); }
+.gl-x-fhead { display: flex; align-items: center; gap: 8px; height: 26px; margin-bottom: 4px; font-size: 12px; }
+.gl-x-fhint { flex: 1; color: var(--orca-muted-foreground); font-size: 11.5px; }
+.gl-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: color-mix(in srgb, var(--orca-foreground) 6%, transparent); }
+.gl-seg .gl-btn-sm { height: 20px; padding: 0 8px; font-size: 11.5px; }
+.gl-x-tree { display: flex; flex-direction: column; gap: 1px; }
+.gl-dir { display: flex; align-items: center; gap: 5px; height: 24px; padding-right: 6px; border-radius: 5px; cursor: pointer; color: var(--orca-muted-foreground); user-select: none; }
+.gl-dir:hover { background: var(--hover); color: var(--orca-foreground); }
+.gl-dir-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.gl-dir-chev { display: inline-flex; transform: rotate(-90deg); transition: transform .12s ease; }
+.gl-dir-chev.gl-open { transform: none; }
 .gl-x-close { position: absolute; top: 8px; right: 8px; }
 .gl-file { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px 0 6px; border-radius: 5px; white-space: nowrap; }
 .gl-file-link { cursor: pointer; }
@@ -122,7 +153,7 @@ button { font: inherit; color: inherit; }
 .gl-file[aria-expanded="true"] { background: color-mix(in srgb, var(--orca-primary) 14%, transparent); }
 .gl-st { flex: none; width: 15px; text-align: center; font-family: var(--orca-font-mono); font-weight: 700; font-size: 11px; }
 .gl-st-A, .gl-st-U { color: #3fb27f; } .gl-st-M, .gl-st-T { color: #f0a33a; } .gl-st-D { color: #ef6f6c; } .gl-st-R, .gl-st-C { color: #4f8ff7; }
-.gl-file-name { flex: none; }
+.gl-file-name { flex: none; color: var(--fg-strong); }
 .gl-file-dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--orca-muted-foreground); }
 .gl-staged { flex: none; font-size: 10.5px; padding: 0 5px; border-radius: 4px; color: #3fb27f; border: 1px solid color-mix(in srgb, #3fb27f 50%, transparent); }
 .gl-file-tools { flex: none; display: inline-flex; gap: 1px; opacity: .55; transition: opacity .12s ease; }
@@ -172,7 +203,7 @@ button { font: inherit; color: inherit; }
 .gl-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
 .gl-dialog { width: min(400px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 10px; padding: 16px; box-shadow: 0 18px 48px rgba(0,0,0,.45);
 	background: var(--orca-popover); color: var(--orca-popover-foreground); border: 1px solid var(--orca-border); border-radius: var(--orca-radius); }
-.gl-dialog-title { font-weight: 600; font-size: 14px; }
+.gl-dialog-title { font-weight: 600; font-size: 14px; color: var(--fg-strong); }
 .gl-dialog-sub { color: var(--orca-muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gl-input { height: 30px; background: var(--orca-background); color: var(--orca-foreground); border: 1px solid var(--orca-input);
 	border-radius: 6px; padding: 0 9px; font: inherit; }
@@ -183,6 +214,8 @@ button { font: inherit; color: inherit; }
 	border: 1px solid var(--orca-border); box-shadow: 0 6px 18px rgba(0,0,0,.3); white-space: pre-wrap; }
 .gl-toast-error { border-color: var(--orca-destructive); }
 
+/* Medium width: toolbar buttons become icon-only (their tooltips keep the names). */
+@container (max-width: 880px) { .gl-collapsible > span { display: none; } .gl-collapsible.gl-btn-md { padding: 0 8px; } }
 /* Narrow sidebar: drop author, then hash. */
 @container (max-width: 640px) { .gl-row { grid-template-columns: auto minmax(0, 1fr) 70px 62px; } .gl-cell-author { display: none; } }
 @container (max-width: 460px) { .gl-row { grid-template-columns: auto minmax(0, 1fr) 64px; } .gl-cell-hash { display: none; } .gl-pill { max-width: 38%; } }

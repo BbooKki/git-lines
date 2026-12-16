@@ -3,7 +3,7 @@ import { SIDE, layoutGraph, type Row } from './graph'
 import type { FileChange, LogCommit, RefInfo, StashEntry } from './git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
-import { dateGroup, mergeInfo } from './format'
+import { buildFileTree, dateGroup, mergeInfo, type FileTree } from './format'
 import { describe, isDestructive, isProtected, type Action, type PullMode, type ResetMode } from './actions'
 import { icon, type IconName } from './icons'
 
@@ -123,8 +123,9 @@ const pullBtn = btn('Pull', { icon: 'pull', title: 'Pull the current branch', on
 const pushBtn = btn('Push', { icon: 'push', title: 'Push the current branch', onClick: () => pushDialog(state.data?.head.branch ?? '') })
 const searchBox = h('input', { class: 'gl-search', type: 'search', placeholder: 'Search message, author or hash', 'aria-label': 'Search commits', spellcheck: false })
 const pickerOf = (sel: HTMLSelectElement, ico: IconName) => h('label', { class: 'gl-picker' }, icon(ico, 13), sel, icon('chevron', 12))
+fetchBtn.classList.add('gl-collapsible'); pullBtn.classList.add('gl-collapsible'); pushBtn.classList.add('gl-collapsible'); remotesBtn.classList.add('gl-collapsible')
 toolbar.append(
-	pickerOf(repoSelect, 'stash'), pickerOf(branchSelect, 'branch'),
+	pickerOf(repoSelect, 'folder'), pickerOf(branchSelect, 'branch'),
 	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
 	remotesBtn, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn
 )
@@ -438,51 +439,73 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 	const close = btn('', { icon: 'close', variant: 'ghost', size: 'sm', title: 'Close details', onClick: closeDetails })
 	close.classList.add('gl-x-close')
 
-	const info = commit?.stash
-		? h('div', { class: 'gl-x-info' },
+	const stashActions = () => actionBar([[
+		btn('Apply', { icon: 'pull', size: 'sm', title: 'Apply and keep the stash', onClick: () => stashApplyDialog(commit.stash as StashEntry) }),
+		btn('Pop', { icon: 'stash', size: 'sm', title: 'Apply and remove the stash', onClick: () => confirmAction({ title: 'Pop stash', ok: 'Pop', text: 'Applies the stash to your working tree and removes it from the list.', build: () => ({ kind: 'stashPop', ref: (commit.stash as StashEntry).ref }) }) }),
+		btn('Branch', { icon: 'branch', size: 'sm', title: 'Create a branch from the stash', onClick: () => stashBranchDialog(commit.stash as StashEntry) })
+	]], [
+		btn('Drop…', { icon: 'trash', variant: 'danger', size: 'sm', title: 'Delete the stash', onClick: () => stashDropDialog(commit.stash as StashEntry) })
+	])
+	const commitActions = () => actionBar([
+		[
+			btn('Check out', { icon: 'checkout', size: 'sm', title: 'Check out this commit (detached HEAD)', onClick: () => void runAndReload({ kind: 'checkoutCommit', hash }, 'Checked out (detached HEAD)') }),
+			btn('Branch', { icon: 'branch', size: 'sm', title: 'Create a branch here', onClick: () => createBranchDialog(commit) }),
+			btn('Tag', { icon: 'tag', size: 'sm', title: 'Create a tag here', onClick: () => tagDialog(commit) })
+		], [
+			btn('Cherry-pick', { icon: 'cherry', size: 'sm', title: `Apply this commit on top of ${currentName()}`, onClick: () => confirmAction({ title: 'Cherry-pick', text: `Applies this commit on top of ${currentName()}.`, build: () => ({ kind: 'cherryPick', hash, merge: commit.parents.length > 1 }) }) }),
+			btn('Revert', { icon: 'revert', size: 'sm', title: 'Add a commit that undoes this one', onClick: () => confirmAction({ title: 'Revert', text: `Adds a new commit on ${currentName()} that undoes this one.`, build: () => ({ kind: 'revert', hash, merge: commit.parents.length > 1 }) }) })
+		]
+	], [
+		btn('Reset…', { icon: 'reset', variant: 'danger', size: 'sm', title: `Move ${currentName()} to this commit`, onClick: () => resetDialog(commit) })
+	])
+
+	let info: HTMLElement
+	if (commit?.stash) {
+		const st = commit.stash
+		info = h('div', { class: 'gl-x-info' },
 			h('div', { class: 'gl-x-title' }, commit.subject || '(no message)'),
-			h('div', { class: 'gl-x-meta' }, `${commit.stash.ref} · ${fullDate(commit.stash.created)} · made on ${commit.stash.base.slice(0, 7)}`),
-			actionBar([[
-				btn('Apply', { icon: 'pull', size: 'sm', title: 'Apply and keep the stash', onClick: () => stashApplyDialog(commit.stash as StashEntry) }),
-				btn('Pop', { icon: 'stash', size: 'sm', title: 'Apply and remove the stash', onClick: () => confirmAction({ title: 'Pop stash', ok: 'Pop', text: 'Applies the stash to your working tree and removes it from the list.', build: () => ({ kind: 'stashPop', ref: (commit.stash as StashEntry).ref }) }) }),
-				btn('Branch', { icon: 'branch', size: 'sm', title: 'Create a branch from the stash', onClick: () => stashBranchDialog(commit.stash as StashEntry) })
-			]], [
-				btn('Drop…', { icon: 'trash', variant: 'danger', size: 'sm', title: 'Delete the stash', onClick: () => stashDropDialog(commit.stash as StashEntry) })
-			]))
-		: uncommitted
-		? h('div', { class: 'gl-x-info' },
+			kvTable([
+				['Stash', copyable(st.ref, st.ref)],
+				['Made on', commitLink(st.base)],
+				['Date', dateValue(st.created)]
+			]),
+			stashActions())
+	} else if (uncommitted) {
+		const staged = d.files.filter((f) => f.staged).length
+		const unstaged = d.files.filter((f) => f.unstaged).length
+		info = h('div', { class: 'gl-x-info' },
 			h('div', { class: 'gl-x-title' }, 'Uncommitted changes'),
-			h('div', { class: 'gl-x-meta' }, `On ${state.data?.head.branch ?? 'detached HEAD'} · ${d.files.filter((f) => f.staged).length} staged, ${d.files.filter((f) => f.unstaged).length} not staged`),
+			kvTable([
+				['Branch', state.data?.head.branch ?? 'detached HEAD'],
+				['Staged', `${staged} file${staged === 1 ? '' : 's'}`],
+				['Not staged', `${unstaged} file${unstaged === 1 ? '' : 's'}`]
+			]),
 			actionBar([
 				[btn('Stash…', { icon: 'stash', size: 'sm', title: 'git stash push', onClick: () => stashDialog() })]
 			], [
 				btn('Discard all…', { icon: 'trash', variant: 'danger', size: 'sm', title: 'git reset --hard', onClick: () => discardAllDialog() }),
 				btn('Clean…', { icon: 'clean', variant: 'danger', size: 'sm', title: 'Delete untracked files (git clean)', onClick: () => confirmAction({ title: 'Clean untracked files', text: 'Deletes every untracked file and folder (ignored files are kept). This cannot be undone.', build: () => ({ kind: 'clean' }) }) })
 			]))
-		: h('div', { class: 'gl-x-info' },
-			h('div', { class: 'gl-x-title' }, (d.info?.body ?? commit.subject).split('\n')[0]),
-			d.info ? h('div', { class: 'gl-x-meta' },
-				d.info.author, ' · ', h('span', { title: fullDate(d.info.authorDate) }, fullDate(d.info.authorDate)), ' · ',
-				copyable(d.info.hash.slice(0, 10), d.info.hash),
-				d.info.committer !== d.info.author ? ` · committed by ${d.info.committer}` : '',
-				d.info.parents.length > 1 ? ` · merge of ${d.info.parents.map((p) => p.slice(0, 7)).join(' + ')}` : '') : null,
-			(() => { const rest = d.info ? d.info.body.split('\n').slice(1).join('\n').trim() : ''; return rest ? h('pre', { class: 'gl-x-msg' }, rest) : null })(),
-			actionBar([
-				[
-					btn('Check out', { icon: 'checkout', size: 'sm', title: 'Check out this commit (detached HEAD)', onClick: () => void runAndReload({ kind: 'checkoutCommit', hash }, 'Checked out (detached HEAD)') }),
-					btn('Branch', { icon: 'branch', size: 'sm', title: 'Create a branch here', onClick: () => createBranchDialog(commit) }),
-					btn('Tag', { icon: 'tag', size: 'sm', title: 'Create a tag here', onClick: () => tagDialog(commit) })
-				], [
-					btn('Cherry-pick', { icon: 'cherry', size: 'sm', title: `Apply this commit on top of ${currentName()}`, onClick: () => confirmAction({ title: 'Cherry-pick', text: `Applies this commit on top of ${currentName()}.`, build: () => ({ kind: 'cherryPick', hash, merge: commit.parents.length > 1 }) }) }),
-					btn('Revert', { icon: 'revert', size: 'sm', title: 'Add a commit that undoes this one', onClick: () => confirmAction({ title: 'Revert', text: `Adds a new commit on ${currentName()} that undoes this one.`, build: () => ({ kind: 'revert', hash, merge: commit.parents.length > 1 }) }) })
-				]
-			], [
-				btn('Reset…', { icon: 'reset', variant: 'danger', size: 'sm', title: `Move ${currentName()} to this commit`, onClick: () => resetDialog(commit) })
-			]))
+	} else {
+		const i = d.info
+		const refs = state.data ? refsByCommit(state.data.refs).get(hash) ?? [] : []
+		const body = i ? i.body.split('\n').slice(1).join('\n').trim() : ''
+		info = h('div', { class: 'gl-x-info' },
+			h('div', { class: 'gl-x-title' }, (i?.body ?? commit.subject).split('\n')[0]),
+			i ? kvTable([
+				['Commit', copyable(i.hash, i.hash)],
+				[i.parents.length > 1 ? 'Parents' : 'Parent', i.parents.length ? h('span', { class: 'gl-kv-list' }, ...i.parents.map(commitLink)) : 'none (first commit)'],
+				['Author', person(i.author, i.authorEmail)],
+				['Date', dateValue(i.authorDate)],
+				...(i.committer !== i.author || i.committerEmail !== i.authorEmail ? [['Committer', person(i.committer, i.committerEmail)] as [string, Node | string]] : []),
+				...(Math.abs(i.commitDate - i.authorDate) > 60 ? [['Committed', dateValue(i.commitDate)] as [string, Node | string]] : []),
+				...(refs.length ? [['Branches', h('span', { class: 'gl-kv-list' }, ...refs.map((r) => h('span', { class: `gl-kv-ref gl-kv-ref-${r.kind}` }, r.kind === 'tag' ? `# ${r.name}` : r.name)))] as [string, Node | string]] : [])
+			]) : null,
+			body ? h('pre', { class: 'gl-x-msg' }, body) : null,
+			commitActions())
+	}
 
-	const files = h('div', { class: 'gl-x-files' },
-		h('div', { class: 'gl-x-sub' }, `${d.files.length} file${d.files.length === 1 ? '' : 's'} changed · click a file to see its diff`),
-		...d.files.map((f) => fileRow(hash, f)))
+	const files = filesPanel(hash, d.files)
 
 	const box = h('div', { class: `gl-expand${uncommitted ? ' gl-expand-wip' : ''}`, 'data-for': hash },
 		h('div', { class: 'gl-cell-graph gl-x-graph', style: `width:${state.results ? LANE_W + 8 : state.width * LANE_W + 8}px` }, passThrough(hash) as unknown as Node),
@@ -493,6 +516,80 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 	rowEl.after(box)
 }
 
+/** Label / value rows, like a property sheet. */
+function kvTable(rows: [string, Node | string][]): HTMLElement {
+	return h('div', { class: 'gl-kv' }, ...rows.flatMap(([k, v]) => [h('div', { class: 'gl-kv-k' }, k), h('div', { class: 'gl-kv-v' }, v)]))
+}
+
+function person(name: string, email: string): HTMLElement {
+	return h('span', {}, h('span', { class: 'gl-strong' }, name), email ? h('span', { class: 'gl-muted' }, ` <${email}>`) : null)
+}
+
+function dateValue(seconds: number): HTMLElement {
+	const d = new Date(seconds * 1000)
+	const text = d.toLocaleString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+	return h('span', {}, h('span', { class: 'gl-strong' }, text), h('span', { class: 'gl-muted' }, ` · ${relativeTime(seconds)}`))
+}
+
+/** A short hash that opens that commit when it is in the list, else copies it. */
+function commitLink(full: string): HTMLElement {
+	const loaded = state.commits.some((c) => c.hash === full)
+	const el = h('button', { class: 'gl-link', title: loaded ? 'Show this commit' : 'Copy hash (not in the loaded history)' }, full.slice(0, 7))
+	el.addEventListener('click', (e) => {
+		e.stopPropagation()
+		if (!loaded) { void runAction(orca.plugin.request('lanes.copy', { text: full }), 'Hash copied'); return }
+		void showDetails(full).then(() => list.querySelector(`.gl-row[data-hash="${CSS.escape(full)}"]`)?.scrollIntoView({ block: 'nearest' }))
+	})
+	return el
+}
+
+let fileView: 'tree' | 'list' = 'tree'
+const collapsedDirs = new Set<string>()
+
+/** Changed files: header with totals and a tree / list switch, then the files. */
+function filesPanel(hash: string, files: FileChange[]): HTMLElement {
+	const add = files.reduce((n, f) => n + (f.additions ?? 0), 0)
+	const del = files.reduce((n, f) => n + (f.deletions ?? 0), 0)
+	const body = h('div', { class: 'gl-x-tree' })
+	const draw = () => {
+		body.replaceChildren(...(fileView === 'list' ? files.map((f) => fileRow(hash, f, true, 0)) : treeRows(hash, buildFileTree(files), 0)))
+		treeBtn.setAttribute('aria-pressed', String(fileView === 'tree'))
+		listBtn.setAttribute('aria-pressed', String(fileView === 'list'))
+	}
+	const treeBtn = btn('Tree', { variant: 'ghost', size: 'sm', onClick: () => { fileView = 'tree'; draw() } })
+	const listBtn = btn('List', { variant: 'ghost', size: 'sm', onClick: () => { fileView = 'list'; draw() } })
+	const head = h('div', { class: 'gl-x-fhead' },
+		h('span', { class: 'gl-strong' }, `${files.length} file${files.length === 1 ? '' : 's'} changed`),
+		add || del ? h('span', { class: 'gl-file-stat' }, h('span', { class: 'gl-add' }, `+${add}`), h('span', { class: 'gl-del' }, `−${del}`)) : null,
+		h('span', { class: 'gl-x-fhint' }, 'click a file for its diff'),
+		h('span', { class: 'gl-seg' }, treeBtn, listBtn))
+	draw()
+	return h('div', { class: 'gl-x-files' }, head, body)
+}
+
+function treeRows(hash: string, nodes: FileTree<FileChange>[], depth: number): HTMLElement[] {
+	const out: HTMLElement[] = []
+	for (const n of nodes) {
+		if (n.kind === 'file') { out.push(fileRow(hash, n.file, false, depth)); continue }
+		const key = `${hash}:${n.path}`
+		const open = !collapsedDirs.has(key)
+		const row = h('div', { class: 'gl-dir', style: `padding-left:${6 + depth * 14}px`, 'aria-expanded': String(open), role: 'button', tabindex: 0, title: n.path },
+			h('span', { class: `gl-dir-chev${open ? ' gl-open' : ''}` }, icon('chevron', 11)),
+			icon('folder', 13), h('span', { class: 'gl-dir-name' }, n.name), h('span', { class: 'gl-muted' }, String(n.count)))
+		const children = h('div', { hidden: !open }, ...treeRows(hash, n.children, depth + 1))
+		row.addEventListener('click', (e) => {
+			e.stopPropagation()
+			if (collapsedDirs.has(key)) collapsedDirs.delete(key); else collapsedDirs.add(key)
+			const nowOpen = !collapsedDirs.has(key)
+			children.hidden = !nowOpen
+			row.setAttribute('aria-expanded', String(nowOpen))
+			row.firstElementChild?.classList.toggle('gl-open', nowOpen)
+		})
+		out.push(row, children)
+	}
+	return out
+}
+
 /** Actions in related groups, with destructive ones set apart at the end. */
 function actionBar(groups: HTMLElement[][], danger: HTMLElement[] = []): HTMLElement {
 	return h('div', { class: 'gl-x-actions' },
@@ -500,7 +597,7 @@ function actionBar(groups: HTMLElement[][], danger: HTMLElement[] = []): HTMLEle
 		danger.length ? h('div', { class: 'gl-btn-cluster gl-btn-cluster-end' }, ...danger) : null)
 }
 
-function fileRow(hash: string, f: FileChange): HTMLElement {
+function fileRow(hash: string, f: FileChange, showDir = true, depth = 0): HTMLElement {
 	const uncommitted = hash === UNCOMMITTED
 	const name = f.path.split('/').pop() as string
 	const dir = f.path.slice(0, f.path.length - name.length)
@@ -520,10 +617,10 @@ function fileRow(hash: string, f: FileChange): HTMLElement {
 			build: () => ({ kind: 'discardFile', path: f.path, untracked: f.status === 'U' })
 		}), true)
 	}
-	const el = h('div', { class: 'gl-file gl-file-link', title: f.oldPath ? `${f.oldPath} → ${f.path}` : f.path, 'aria-expanded': openDiffs.has(key) ? 'true' : 'false' },
+	const el = h('div', { class: 'gl-file gl-file-link', style: `padding-left:${6 + depth * 14}px`, title: f.oldPath ? `${f.oldPath} → ${f.path}` : f.path, 'aria-expanded': openDiffs.has(key) ? 'true' : 'false' },
 		h('span', { class: `gl-st gl-st-${f.status}` }, f.status),
 		h('span', { class: 'gl-file-name' }, name),
-		h('span', { class: 'gl-file-dir' }, dir),
+		h('span', { class: 'gl-file-dir' }, showDir ? dir : (f.oldPath ? `← ${f.oldPath.split('/').pop()}` : '')),
 		uncommitted && f.staged ? h('span', { class: 'gl-staged', title: 'Staged' }, 'staged') : null,
 		h('span', { class: 'gl-file-tools' }, ...tools),
 		h('span', { class: 'gl-file-stat' },

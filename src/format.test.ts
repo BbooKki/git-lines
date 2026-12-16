@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { dateGroup, escapeRegex, looksLikeHash, mergeInfo, shortTime } from './format'
+import { buildFileTree, dateGroup, escapeRegex, looksLikeHash, mergeInfo, shortTime } from './format'
 
 test('merge subjects become a badge and the merged branch', () => {
 	assert.deepEqual(mergeInfo('Merge pull request #174 from acme/fix/APP-1360-offline-nonfatal'), { badge: 'PR #174', branch: 'fix/APP-1360-offline-nonfatal' })
@@ -36,4 +36,25 @@ test('search helpers', () => {
 	assert.ok(looksLikeHash('5e18545'))
 	assert.ok(!looksLikeHash('APP-1360'))
 	assert.ok(!looksLikeHash('abc'))
+})
+
+test('file tree: folders first, single-folder chains compacted, counts per folder', () => {
+	const tree = buildFileTree([
+		{ path: 'lib/service/pairing/health_data_api_call.dart' },
+		{ path: 'test/service/pairing/upload_test.dart' },
+		{ path: 'test/service/pairing/sendyn_test.dart' },
+		{ path: 'README.md' }
+	])
+	assert.deepEqual(tree.map((n) => (n.kind === 'dir' ? `${n.name}/ (${n.count})` : n.name)), ['lib/service/pairing/ (1)', 'test/service/pairing/ (2)', 'README.md'])
+	const test = tree[1]
+	assert.ok(test.kind === 'dir' && test.path === 'test/service/pairing')
+	if (test.kind === 'dir') assert.deepEqual(test.children.map((n) => n.name), ['sendyn_test.dart', 'upload_test.dart'])
+})
+
+test('file tree keeps a folder that has both files and sub-folders', () => {
+	const tree = buildFileTree([{ path: 'src/a.ts' }, { path: 'src/ui/b.ts' }])
+	assert.equal(tree.length, 1)
+	const src = tree[0]
+	assert.ok(src.kind === 'dir' && src.name === 'src' && src.count === 2)
+	if (src.kind === 'dir') assert.deepEqual(src.children.map((n) => n.name), ['ui', 'a.ts'])
 })
