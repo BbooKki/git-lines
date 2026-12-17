@@ -36,7 +36,8 @@ Open `check.png`: a **blank white panel means the panel is broken**, even when e
 
 ## Working rules
 
-- Never commit or push without Dylan's explicit OK. The repo stays **private**.
+- Never commit or push without Dylan's explicit OK.
+- Never put work project names (company, client or ticket names) in this repo, not even in test data.
 - Releases: bump `version` in `orca-plugin.json` and `package.json`, commit, then tag `vX.Y.Z` and push the tag.
   Installs (`orca plugin install/update`) use the newest tag, so only tag tested versions.
 - Test destructive git actions only on throwaway repos (`mktemp -d`), never on real project repos.

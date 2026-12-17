@@ -1,52 +1,70 @@
-# Git Lines for Orca
+# Git Lines
 
-A commit graph in Orca's right sidebar: every branch as a coloured lane, with commit
-details, uncommitted changes and quick branch actions.
+A git commit graph in two places: a panel in Orca's right sidebar, and a terminal app. Every branch is a
+coloured line; commits, branches, tags, pull requests and stashes are easy to tell apart, and every git action
+shows the exact command before it runs.
 
 > Working on this repo? Read [AGENTS.md](AGENTS.md) first.
 
-## Features
+![Git Lines panel in Orca](docs/images/panel.png)
 
-- Lane graph for all branches, tags and (optionally) remote branches
-- Date groups (Today, Yesterday, This week, ...) and short PR rows (`PR #174 branch-name`)
-- Search the whole history by message, author or hash
-- Repo picker that follows the focused Orca workspace
-- Branch filter, load-more paging, auto-refresh when the repo changes
-- Click a commit to expand its details in place: message, author, files with +/- counts, and each file's diff
-- Uncommitted changes row: stage, unstage, discard per file, open the diff in Orca; stash, discard all, clean
-- Commit actions with a preview of the exact git command: check out, branch, tag, cherry-pick, revert,
-  reset (soft / mixed / hard), merge, rebase; a banner to abort a merge or rebase stopped on conflicts
-- Right-click: check out a branch (remote branches get a local tracking branch),
-  create a branch at any commit, copy hash / subject / branch name
-- Double-click a branch label to check it out; Fetch, Pull and Push with ahead/behind counts
-- Branch, tag and stash menus: rename, delete (also on the remote), push tags, apply / pop / drop stashes
-- Protected branches (Settings → Git Lines): no delete, rename or force push from the panel
+## Orca panel
 
-## Install
+- **Graph:** every branch as a coloured line, with merges and forks drawn as rounded curves; your checked-out
+  commit glows
+- **Labels with icons:** local branches, remote branches (dashed), tags, pull-request merges (`#174`), stashes and
+  uncommitted changes
+- **History filters:** author (with suggestions), file or folder, and date range, combined with each other and
+  with search (message, author or hash)
+- **Commit details in place:** message, author, files with +/- counts, and each file's diff
+- **Uncommitted changes:** stage, unstage, discard per file; stash, discard all, clean
+- **Actions with a command preview:** check out, branch, tag, cherry-pick, revert, reset (soft / mixed / hard),
+  merge, rebase, push, pull, fetch; a banner to abort a merge or rebase stopped on conflicts
+- **Fetch / Pull / Push** with ahead / behind counts on the buttons
+- **Protected branches** (Settings → Git Lines): no delete, rename or force push from the panel
+- Follows the focused Orca workspace, refreshes when the repo changes, uses Orca's theme colours
+
+### Install
 
     orca plugin install BbooKki/git-lines
 
-Orca shows what the plugin asks for (read your workspaces, keep its own settings) and
-the command to approve it.
+Orca shows what the plugin asks for (read your workspaces, keep its own settings) and the command to approve it.
 
-## Terminal (TUI)
+## Terminal app
 
-Requires **Node.js >= 22.18** (runs `.ts` files directly with zero dependencies).
+![Git Lines in a terminal](docs/images/terminal.png)
 
-    node tui/cli.ts [path]              # run directly from the repo
-    npm link && git-lines [path]        # or install globally as `git-lines`
+The same graph in your terminal. In Orca, iTerm2, WezTerm and Ghostty it is drawn as a crisp picture; other
+terminals get box-drawing characters.
 
-Remote branches are shown by default; start with `--no-remotes` to hide them.
+Requires **Node.js 22.18 or newer** (it runs the `.ts` files directly; no dependencies).
 
-Keys: `↑↓` / `j k` move, `h` jump to your commit (HEAD), `b` this branch only, `Enter` commit details, `d` inline diff, `a` git actions (with exact-command confirmation and protected branches), `f` fetch, `/` search, `o` show / hide remote branches, `r` refresh, `M` load more, `Esc` back, `?` help, `q` quit.
-In commit details, the action buttons above the footer run with their key or a mouse click.
+    node tui/cli.ts [path]          # run from a clone of this repo
+    npm link && git-lines [path]    # or install it as the `git-lines` command
+
+| Key | What it does |
+|---|---|
+| `↑↓` / `j k` | Move |
+| `h` | Jump to your commit (HEAD); the app also starts there |
+| `b` | This branch only / all branches |
+| `o` | Show / hide remote branches (shown by default; `--no-remotes` starts with them hidden) |
+| `Enter` / `d` | Commit details / diff |
+| `a` | Git actions, each with the exact command and a confirmation |
+| `/` | Search message, author or hash |
+| `f` / `r` | Fetch / refresh |
+| `?` / `q` | Help / quit |
+
+In commit details, a row of buttons (stage, discard, stash, checkout, cherry-pick, revert, reset…) runs with its key
+or a mouse click.
 
 ## Develop
 
     orca plugin dev watch . --check --shot .orca/shots
     orca plugin test .
+    node --test tui/*.test.ts
 
-`src/core/` holds the shared pure modules (`graph.ts`, `git.ts`, `actions.ts`, `format.ts`, `runner.ts`) used by both the Orca plugin (`src/worker.ts`, `src/panel.ts`) and the terminal UI (`tui/`).
+`src/core/` holds the shared modules (`graph.ts`, `git.ts`, `actions.ts`, `format.ts`, `runner.ts`) used by both the
+Orca plugin (`src/worker.ts`, `src/panel.ts`) and the terminal app (`tui/`).
 
 ## License
 
