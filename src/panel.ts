@@ -116,15 +116,21 @@ root.append(toolbar, banner, list, status)
 
 const repoSelect = h('select', { class: 'gl-select', title: 'Repository', 'aria-label': 'Repository' })
 const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 'aria-label': 'Branches shown' })
-const remotesBtn = btn('Remotes', { icon: 'cloud', variant: 'ghost', title: 'Show remote branches' })
+const remotesBtn = btn('Remotes', { icon: 'eye', variant: 'ghost', title: 'Show or hide remote branches' })
 remotesBtn.setAttribute('aria-pressed', 'true')
-const fetchBtn = btn('Fetch', { icon: 'fetch', title: 'Fetch all remotes (git fetch --all --prune)' })
+const fetchBtn = btn('Fetch', { icon: 'fetch', title: 'Fetch: download new commits and branches from the remote. Never changes your files. (git fetch --all --prune)' })
 const refreshBtn = btn('', { icon: 'refresh', variant: 'ghost', title: 'Refresh' })
-const pullBtn = btn('Pull', { icon: 'pull', title: 'Pull the current branch', onClick: () => pullDialog() })
-const pushBtn = btn('Push', { icon: 'push', title: 'Push the current branch', onClick: () => pushDialog(state.data?.head.branch ?? '') })
+const pullBtn = btn('Pull', { icon: 'pull', title: 'Pull: bring new remote commits into your current branch (asks first)', onClick: () => pullDialog() })
+// Counts live in their own badge so they stay visible when the label collapses on narrow panels.
+const pullCount = h('span', { class: 'gl-count' })
+pullBtn.append(pullCount)
+const pushBtn = btn('Push', { icon: 'push', title: 'Push: upload your new commits to the remote (asks first)', onClick: () => pushDialog(state.data?.head.branch ?? '') })
+const pushCount = h('span', { class: 'gl-count' })
+pushBtn.append(pushCount)
 const searchBox = h('input', { class: 'gl-search', type: 'search', placeholder: 'Search message, author or hash', 'aria-label': 'Search commits', spellcheck: false })
 const pickerOf = (sel: HTMLSelectElement, ico: IconName) => h('label', { class: 'gl-picker' }, icon(ico, 13), sel, icon('chevron', 12))
-fetchBtn.classList.add('gl-collapsible'); pullBtn.classList.add('gl-collapsible'); pushBtn.classList.add('gl-collapsible'); remotesBtn.classList.add('gl-collapsible')
+// Remotes loses its label first; Fetch / Pull / Push keep theirs until the panel is really narrow.
+fetchBtn.classList.add('gl-collapsible-late'); pullBtn.classList.add('gl-collapsible-late'); pushBtn.classList.add('gl-collapsible-late'); remotesBtn.classList.add('gl-collapsible')
 toolbar.append(
 	pickerOf(repoSelect, 'folder'), pickerOf(branchSelect, 'branch'),
 	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
@@ -961,8 +967,8 @@ function updateSyncButtons(): void {
 	const onBranch = !!head?.branch
 	pullBtn.toggleAttribute('disabled', !onBranch || !head?.upstream)
 	pushBtn.toggleAttribute('disabled', !onBranch)
-	pullBtn.lastElementChild!.textContent = head?.behind ? `Pull ${head.behind}` : 'Pull'
-	pushBtn.lastElementChild!.textContent = head?.ahead ? `Push ${head.ahead}` : 'Push'
+	pullCount.textContent = head?.behind ? String(head.behind) : ''
+	pushCount.textContent = head?.ahead ? String(head.ahead) : ''
 	pullBtn.classList.toggle('gl-btn-attn', !!head?.behind)
 	pushBtn.classList.toggle('gl-btn-attn', !!head?.ahead || (onBranch && !head?.upstream))
 }

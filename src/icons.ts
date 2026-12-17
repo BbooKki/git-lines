@@ -4,7 +4,9 @@ const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r
 
 export const ICONS = {
 	search: [circle(11, 11, 6.5), 'M20 20l-4.2-4.2'],
-	fetch: ['M12 4v10.5', 'M7.5 10l4.5 4.5 4.5-4.5', 'M5 19.5h14'],
+	// Fetch: a cloud with an arrow coming down out of it (download only, unlike pull's arrow into a tray).
+	fetch: ['M7.5 16.5H7a4.25 4.25 0 0 1-.5-8.47A5.75 5.75 0 0 1 17.6 8.4a4.1 4.1 0 0 1 .4 8.1h-.5', 'M12 11.5v9', 'M9 17.5l3 3 3-3'],
+	eye: ['M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z', circle(12, 12, 2.8)],
 	refresh: ['M19.5 12a7.5 7.5 0 1 1-2.2-5.3', 'M19.5 4.5V9H15'],
 	cloud: ['M7.5 18.5h9.5a4 4 0 0 0 .5-7.97A5.75 5.75 0 0 0 6.4 9.8a4.35 4.35 0 0 0 1.1 8.7z'],
 	checkout: ['M13.5 5.5h4.5a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-4.5', 'M10 16l4-4-4-4', 'M14 12H4.5'],

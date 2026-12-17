@@ -233,6 +233,11 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 
 /* Medium width: toolbar buttons become icon-only (their tooltips keep the names). */
 @container (max-width: 880px) { .gl-collapsible > span { display: none; } .gl-collapsible.gl-btn-md { padding: 0 8px; } }
+@container (max-width: 560px) { .gl-collapsible-late > span:not(.gl-count) { display: none; } .gl-collapsible-late.gl-btn-md { padding: 0 8px; } }
+/* Pull / Push counts: a small badge that stays when the label is hidden. */
+.gl-count { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+	font-size: 10.5px; font-weight: 600; line-height: 1; background: var(--orca-primary); color: var(--orca-primary-foreground, #fff); }
+.gl-count:empty { display: none; }
 /* Narrow sidebar: drop author, then hash. */
 @container (max-width: 640px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 70px 62px; } .gl-cell-author { display: none !important; } }
 @container (max-width: 460px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 64px; } .gl-cell-hash { display: none !important; } .gl-pill { max-width: 38%; } }
