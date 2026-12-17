@@ -115,6 +115,9 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Room for descenders (g, p, y) inside the clipped, cap-trimmed box, without moving the text. */
 .gl-pill-text.gl-t { padding-block: 4px; margin-block: -4px; }
+/* Text is centred on capital height, so lowercase names (dev, main) sat ~1px low; half a pixel up balances both. */
+.gl-pill-text { transform: translateY(-1px); }
+@media (min-resolution: 2dppx) { .gl-pill-text { transform: translateY(-0.5px); } }
 /* Local branches: a soft wash of the lane colour, a softened border and lane-tinted text (easy on the eyes). */
 .gl-pill-head { background: color-mix(in srgb, var(--lane) 16%, transparent); border-color: color-mix(in srgb, var(--lane) 55%, transparent); color: color-mix(in srgb, var(--lane) 45%, var(--fg-strong)); }
 .gl-pill-current { background: color-mix(in srgb, var(--lane) 24%, transparent); border: 1.5px solid color-mix(in srgb, var(--lane) 80%, transparent); color: color-mix(in srgb, var(--lane) 35%, var(--fg-strong)); font-weight: 600; gap: 5px; }

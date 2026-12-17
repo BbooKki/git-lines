@@ -268,9 +268,10 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 		// Stash: a small rounded square, so it never reads as a commit.
 		svg.append(s('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, rx: 2.5, fill: 'var(--row-bg)', stroke: STASH, 'stroke-width': LINE_W }))
 	} else if (isHead) {
-		// Checked out: a ring with a dot inside.
-		svg.append(s('circle', { cx, cy, r: 6.5, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
-		svg.append(s('circle', { cx, cy, r: 3, fill: color }))
+		// Checked out: a filled dot like the one in the current-branch pill, slightly larger, with a soft glow
+		// so it still stands out from ordinary commits.
+		svg.append(s('circle', { cx, cy, r: 8.5, fill: color, 'fill-opacity': 0.22 }))
+		svg.append(s('circle', { cx, cy, r: 5.2, fill: color }))
 	} else if (commit.parents.length > 1) {
 		// Merge commits: hollow rings.
 		svg.append(s('circle', { cx, cy, r: 4.8, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
