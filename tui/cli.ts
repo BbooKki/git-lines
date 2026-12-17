@@ -2,7 +2,7 @@
 // Git Lanes TUI CLI entrypoint.
 import path from 'node:path'
 import { loadRepo, repoRoot } from '../src/core/runner.ts'
-import { detectColorMode } from './ansi.ts'
+import { detectColorMode, fitLine } from './ansi.ts'
 import { runTui } from './app.ts'
 import { detectGraphMode } from './image_graph.ts'
 import { renderGraphView, renderHeaderBar } from './render.ts'
@@ -31,7 +31,7 @@ async function main(): Promise<void> {
 	}
 
 	if (snapshot) {
-		const width = Math.max(60, process.stdout.columns ?? 100)
+		const width = Math.max(1, process.stdout.columns ?? 100)
 		const mode = detectColorMode()
 		const page = await loadRepo({ repo: root, branches: [], remotes, max: 40, skip: 0 })
 		if ('error' in page) {
@@ -52,7 +52,7 @@ async function main(): Promise<void> {
 			mode
 		})
 		const { lines } = renderGraphView(page, { width, selectedIndex: 0, mode, showRemotes: remotes })
-		process.stdout.write(`${header}\n${lines.slice(0, 35).join('\n')}\n`)
+		process.stdout.write(`${[header, ...lines.slice(0, 35)].map((l) => fitLine(l, width)).join('\n')}\n`)
 		return
 	}
 

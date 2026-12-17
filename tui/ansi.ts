@@ -130,6 +130,36 @@ export function truncateText(s: string, maxWidth: number): string {
 	return `${out}…`
 }
 
+/**
+ * Clip a styled line to at most `width` terminal columns, keeping its ANSI codes. A line that is cut ends with
+ * RESET so its colours never bleed into the next line. This is what stops text from wrapping into the row below.
+ */
+export function fitLine(s: string, width: number): string {
+	if (width <= 0) return s.includes('\x1b[') ? RESET : ''
+	if (visibleWidth(s) <= width) return s
+	let w = 0
+	let out = ''
+	let i = 0
+	while (i < s.length) {
+		if (s[i] === '\x1b') {
+			const m = /^\x1b\[[0-9;?]*[A-Za-z]/.exec(s.slice(i))
+			if (m) {
+				out += m[0]
+				i += m[0].length
+				continue
+			}
+		}
+		const cp = s.codePointAt(i) ?? 0
+		const ch = String.fromCodePoint(cp)
+		const cw = charWidth(cp)
+		if (w + cw > width) break
+		out += ch
+		w += cw
+		i += ch.length
+	}
+	return out.includes('\x1b[') ? `${out}${RESET}` : out
+}
+
 export function padRight(s: string, width: number): string {
 	const w = visibleWidth(s)
 	return w >= width ? s : s + ' '.repeat(width - w)

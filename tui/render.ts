@@ -6,7 +6,7 @@ import type { RepoPage } from '../src/core/runner.ts'
 import {
 	BADGE_PR_HEX, BAR_BG_HEX, BOLD, DIFF_ADD_HEX, DIFF_DEL_HEX, DIFF_HUNK_HEX, DIM, HEADER_HEX,
 	LANE_HEX, MUTED_HEX, RESET, SEL_BG_HEX, STASH_HEX, TEXT_HEX, UNCOMMITTED_HEX,
-	bg, fg, padLeft, padRight, style, truncateText, visibleWidth, type ColorMode
+	bg, fg, fitLine, padLeft, padRight, style, truncateText, visibleWidth, type ColorMode
 } from './ansi.ts'
 import type { MenuEntry } from './actions_menu.ts'
 import type { GraphMode, GraphRowDescriptor } from './image_graph.ts'
@@ -17,6 +17,9 @@ export interface ListItem {
 	commit?: LogCommit
 	stash?: StashEntry
 }
+
+/** Fewest subject columns a commit row keeps before it starts hiding author / time / hash. */
+const MIN_SUBJECT = 12
 
 export function buildItems(page: Pick<RepoPage, 'commits' | 'stashes' | 'uncommitted'>): ListItem[] {
 	const items: ListItem[] = []
@@ -228,7 +231,7 @@ export function renderGraphView(
 				? ' '.repeat(graphCols)
 				: padRight(style('◌', mode, fg(UNCOMMITTED_HEX, mode), BOLD), graphCols)
 			const label = `Uncommitted changes (${page.uncommitted} file${page.uncommitted === 1 ? '' : 's'})`
-			const rowText = ` ${graphCol}  ${style(truncateText(label, Math.max(10, width - graphCols - 4)), mode, fg(UNCOMMITTED_HEX, mode), BOLD)}`
+			const rowText = ` ${graphCol}  ${style(truncateText(label, Math.max(1, width - graphCols - 4)), mode, fg(UNCOMMITTED_HEX, mode), BOLD)}`
 			lines.push(highlightRow(rowText, width, isSelected, mode))
 			continue
 		}
@@ -270,10 +273,15 @@ export function renderGraphView(
 		const hashStr = c.hash.slice(0, 7)
 		const authorPlain = truncateText(c.author, 12)
 		const authorStr = padRight(authorPlain, 12)
-		const rightMetaPlainWidth = 2 + 12 + 2 + 6 + 2 + 7 // "  author  time  hash" = 31
 
+		// Narrow windows drop the author first, then the time, then the hash, so the subject keeps room.
 		const leftPrefixWidth = 1 + graphCols + 2 + (pills ? visibleWidth(pills) + 2 : 0)
-		const availSubject = Math.max(12, width - leftPrefixWidth - rightMetaPlainWidth - 1)
+		const metaParts = [authorStr, timeCol, hashStr]
+		const metaWidth = (parts: string[]) => parts.reduce((sum, p) => sum + 2 + visibleWidth(p), 0)
+		while (metaParts.length > 0 && width - leftPrefixWidth - metaWidth(metaParts) - 1 < MIN_SUBJECT) {
+			metaParts.shift()
+		}
+		const availSubject = Math.max(1, width - leftPrefixWidth - metaWidth(metaParts) - 1)
 
 		const mi = mergeInfo(c.subject)
 		let subjectStyled: string
@@ -287,8 +295,8 @@ export function renderGraphView(
 		}
 
 		const leftPart = pills ? ` ${graphStr}  ${pills}  ${subjectStyled}` : ` ${graphStr}  ${subjectStyled}`
-		const rightMeta = `${style(authorStr, mode, fg(MUTED_HEX, mode))}  ${style(timeCol, mode, fg(MUTED_HEX, mode))}  ${style(hashStr, mode, fg(MUTED_HEX, mode))}`
-		const gap = Math.max(2, width - visibleWidth(leftPart) - visibleWidth(rightMeta) - 1)
+		const rightMeta = metaParts.map((p) => style(p, mode, fg(MUTED_HEX, mode))).join('  ')
+		const gap = rightMeta ? Math.max(2, width - visibleWidth(leftPart) - visibleWidth(rightMeta) - 1) : 0
 		const fullLine = `${leftPart}${' '.repeat(gap)}${rightMeta}`
 
 		lines.push(highlightRow(fullLine, width, isSelected, mode))
@@ -487,11 +495,18 @@ export function renderHeaderBar(
 	if (opts.searchQuery !== null) {
 		parts.push(style(`search: "${opts.searchQuery}"`, mode, fg(LANE_HEX[5], mode), BOLD))
 	}
-	const right = style(opts.remotes ? 'Remotes: ON' : 'Remotes: OFF', mode, fg(MUTED_HEX, mode))
 	const left = ` ${parts.join('  ')}`
-	const gap = Math.max(2, width - visibleWidth(left) - visibleWidth(right) - 1)
-	const bar = `${left}${' '.repeat(gap)}${right} `
-	if (mode === 'none') return truncateText(bar, width)
+	// The remotes flag is the least important part: drop it before the repo/branch get cut.
+	let right = style(opts.remotes ? 'Remotes: ON' : 'Remotes: OFF', mode, fg(MUTED_HEX, mode))
+	if (visibleWidth(left) + 2 + visibleWidth(right) + 1 > width) right = ''
+	return renderBar(left, right, width, mode)
+}
+
+/** A full-width bar: `left`, then `right` pushed to the right edge, clipped to `width`, on the bar background. */
+function renderBar(left: string, right: string, width: number, mode: ColorMode): string {
+	const used = visibleWidth(left) + visibleWidth(right) + 1
+	const bar = fitLine(`${left}${' '.repeat(Math.max(0, width - used))}${right} `, width)
+	if (mode === 'none') return bar
 	const barBg = bg(BAR_BG_HEX, mode)
 	return `${barBg}${bar.split(RESET).join(`${RESET}${barBg}`)}${RESET}`
 }
@@ -592,28 +607,26 @@ export function renderFooterBar(
 	}
 ): string {
 	const { mode, width } = opts
+	// Status (right) wins over the key hints: hints are shortened first, then the status is dropped if it alone
+	// does not fit. The search input is never shortened from the left: the typed text must stay visible.
+	let right = style(opts.statusText, mode, fg(MUTED_HEX, mode))
+	if (visibleWidth(right) + 3 > width) right = ''
+	const room = Math.max(0, width - visibleWidth(right) - (right ? 2 : 0) - 2)
 	let left: string
 	if (opts.view === 'search-input') {
 		left = ` ${style('/', mode, fg(LANE_HEX[0], mode), BOLD)} ${style(opts.searchDraft ?? '', mode, fg(TEXT_HEX, mode))}_  ${style('(Enter search · Esc cancel)', mode, fg(MUTED_HEX, mode))}`
-	} else if (opts.view === 'actions') {
-		left = ` ${style('↑↓/jk choose · Enter select · Esc back · q quit', mode, fg(MUTED_HEX, mode))}`
-	} else if (opts.view === 'confirm') {
-		left = ` ${style('y / Enter confirm · n / Esc cancel', mode, fg(MUTED_HEX, mode))}`
-	} else if (opts.view === 'prompt') {
-		left = ` ${style('Type value · Enter preview · Esc cancel', mode, fg(MUTED_HEX, mode))}`
-	} else if (opts.view === 'details') {
-		left = ` ${style('↑↓/jk file · Enter/d diff · a actions · Esc back · ? help · q quit', mode, fg(MUTED_HEX, mode))}`
-	} else if (opts.view === 'diff') {
-		left = ` ${style('↑↓/jk scroll · n/p next/prev file · Esc back · ? help · q quit', mode, fg(MUTED_HEX, mode))}`
-	} else if (opts.view === 'help') {
-		left = ` ${style('Esc / ? back · q quit', mode, fg(MUTED_HEX, mode))}`
 	} else {
-		left = ` ${style('↑↓/jk move · Enter details · d diff · a actions · / search · ? help · q quit', mode, fg(MUTED_HEX, mode))}`
+		left = ` ${style(truncateText(FOOTER_HINTS[opts.view], room), mode, fg(MUTED_HEX, mode))}`
 	}
-	const right = style(opts.statusText, mode, fg(MUTED_HEX, mode))
-	const gap = Math.max(2, width - visibleWidth(left) - visibleWidth(right) - 1)
-	const bar = `${left}${' '.repeat(gap)}${right} `
-	if (mode === 'none') return truncateText(bar, width)
-	const barBg = bg(BAR_BG_HEX, mode)
-	return `${barBg}${bar.split(RESET).join(`${RESET}${barBg}`)}${RESET}`
+	return renderBar(left, right, width, mode)
+}
+
+const FOOTER_HINTS: Record<Exclude<Parameters<typeof renderFooterBar>[0]['view'], 'search-input'>, string> = {
+	graph: '↑↓/jk move · Enter details · d diff · a actions · / search · ? help · q quit',
+	details: '↑↓/jk file · Enter/d diff · a actions · Esc back · ? help · q quit',
+	diff: '↑↓/jk scroll · n/p next/prev file · Esc back · ? help · q quit',
+	help: 'Esc / ? back · q quit',
+	actions: '↑↓/jk choose · Enter select · Esc back · q quit',
+	confirm: 'y / Enter confirm · n / Esc cancel',
+	prompt: 'Type value · Enter preview · Esc cancel'
 }

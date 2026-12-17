@@ -7,7 +7,7 @@ import {
 	type RepoPage
 } from '../src/core/runner.ts'
 import { buildActionMenu, type MenuEntry } from './actions_menu.ts'
-import { detectColorMode, type ColorMode } from './ansi.ts'
+import { detectColorMode, fitLine, type ColorMode } from './ansi.ts'
 import {
 	detectGraphMode, formatIterm2Image, imageGraphCols, queryCellSize, renderGraphStripPng,
 	type CellSize, type GraphMode
@@ -73,6 +73,9 @@ interface GraphCache {
 	width: number
 	remotes: boolean
 	mode: ColorMode
+	/** The graph mode asked for (image when the terminal supports it); the cache key. */
+	wantImage: boolean
+	/** The mode actually drawn: image falls back to text when the window is too narrow for the picture. */
 	graphMode: GraphMode
 	output: GraphViewOutput
 }
@@ -227,7 +230,7 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 		process.stdin.off('data', onData)
 		if (process.stdin.setRawMode) process.stdin.setRawMode(false)
 		process.stdin.pause()
-		process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l')
+		process.stdout.write('\x1b[?7h\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l')
 	}
 
 	const failExit = (err: unknown) => {
@@ -238,39 +241,28 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 	}
 
 	const getGraphOutput = (page: RepoPage, width: number): GraphViewOutput => {
-		const useImage = state.graphMode === 'image' && state.cellSize !== null
-		const activeMode: GraphMode = useImage ? 'image' : 'text'
+		const wantImage = state.graphMode === 'image' && state.cellSize !== null
 		const c = state.graphCache
-		if (c && c.page === page && c.width === width && c.remotes === state.remotes && c.mode === state.mode && c.graphMode === activeMode) {
+		if (c && c.page === page && c.width === width && c.remotes === state.remotes && c.mode === state.mode && c.wantImage === wantImage) {
 			return c.output
 		}
 		// Render with selectedIndex: -1 once so scrolling only highlights the active row.
-		let output = renderGraphView(page, {
-			width,
-			selectedIndex: -1,
-			mode: state.mode,
-			showRemotes: state.remotes,
-			blankGraph: useImage
-		})
-		if (useImage && state.cellSize) {
+		const base = { width, selectedIndex: -1, mode: state.mode, showRemotes: state.remotes }
+		let output = renderGraphView(page, base)
+		let graphMode: GraphMode = 'text'
+		if (wantImage && state.cellSize) {
 			const cols = imageGraphCols(output.graphWidth, state.cellSize)
-			if (cols !== output.graphCols) {
-				output = renderGraphView(page, {
-					width,
-					selectedIndex: -1,
-					mode: state.mode,
-					showRemotes: state.remotes,
-					blankGraph: true,
-					graphColsOverride: cols
-				})
+			if (imageFits(cols, width)) {
+				output = renderGraphView(page, { ...base, blankGraph: true, graphColsOverride: cols })
+				graphMode = 'image'
 			}
 		}
-		state.graphCache = { page, width, remotes: state.remotes, mode: state.mode, graphMode: activeMode, output }
+		state.graphCache = { page, width, remotes: state.remotes, mode: state.mode, wantImage, graphMode, output }
 		return output
 	}
 
 	const getImageOverlay = (page: RepoPage, out: GraphViewOutput, scroll: number, bodyHeight: number): string => {
-		if (state.graphMode !== 'image' || !state.cellSize) return ''
+		if (state.graphCache?.graphMode !== 'image' || !state.cellSize) return ''
 		const visibleRows = out.rowDescriptors.slice(scroll, scroll + bodyHeight)
 		if (visibleRows.length === 0) return ''
 		const { width: cellW, height: cellH } = state.cellSize
@@ -293,9 +285,10 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 	}
 
 	const render = () => {
-		const width = Math.max(40, process.stdout.columns ?? 100)
-		const height = Math.max(10, process.stdout.rows ?? 30)
-		const bodyHeight = Math.max(1, height - 2)
+		// Use the real window size: a floor here makes lines longer than the window, and the terminal wraps them.
+		const width = Math.max(1, process.stdout.columns ?? 100)
+		const height = Math.max(1, process.stdout.rows ?? 30)
+		const bodyHeight = Math.max(0, height - 2)
 
 		const head = state.page?.head ?? { hash: null, branch: null, upstream: null, ahead: 0, behind: 0 }
 		const header = renderHeaderBar({
@@ -409,7 +402,8 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 			imageOverlay = getImageOverlay(state.page, out, scroll, bodyHeight)
 		}
 
-		const frame = [header, ...visibleBody, footer].map((l) => `\x1b[2K${l}`).join('\n')
+		const frameLines = [header, ...visibleBody.slice(0, bodyHeight), footer].slice(0, height)
+		const frame = frameLines.map((l) => `\x1b[2K${fitLine(l, width)}`).join('\n')
 		process.stdout.write(`\x1b[H${frame}${imageOverlay}`)
 	}
 
@@ -618,7 +612,12 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 		}
 	}
 
-	const onResize = () => render()
+	// Clear first: a shrinking window can leave stale cells and image pixels behind the new frame.
+	const onResize = () => {
+		state.imageStripCache = null
+		process.stdout.write('\x1b[2J')
+		render()
+	}
 
 	/** Process one key; returns true if the caller still needs to call render(). */
 	const handleKey = async (key: string): Promise<boolean> => {
@@ -907,7 +906,8 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 		}).catch(failExit)
 	}
 
-	process.stdout.write('\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h')
+	// ?7l turns off auto-wrap so a line can never spill into the row below; cleanup turns it back on.
+	process.stdout.write('\x1b[?1049h\x1b[?7l\x1b[?25l\x1b[?1000h\x1b[?1006h')
 	if (process.stdin.setRawMode) process.stdin.setRawMode(true)
 	process.stdin.resume()
 	process.stdin.setEncoding('utf8')
@@ -936,4 +936,9 @@ function keepInView(scroll: number, targetLine: number, viewHeight: number, tota
 	if (targetLine < s) s = targetLine
 	else if (targetLine >= s + viewHeight) s = targetLine - viewHeight + 1
 	return clampScroll(s, totalLines, viewHeight)
+}
+
+/** The graph picture fits when it leaves room for at least a short subject beside it. */
+export function imageFits(graphCols: number, width: number): boolean {
+	return 1 + graphCols + 2 + 12 <= width
 }

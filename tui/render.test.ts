@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { detectColorMode, rgbTo256, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
-import { parseInputKeys } from './app.ts'
-import { renderDetailsView, renderDiffView, renderGraphNode, renderGraphView, renderHeaderBar, renderHelpView } from './render.ts'
+import { detectColorMode, fitLine, rgbTo256, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
+import { imageFits, parseInputKeys } from './app.ts'
+import { renderDetailsView, renderDiffView, renderFooterBar, renderGraphNode, renderGraphView, renderHeaderBar, renderHelpView } from './render.ts'
 
 const NOW_SEC = 1_765_872_000
 const NOW_MS = NOW_SEC * 1000
@@ -272,4 +272,85 @@ test('merges and forks to the left use ╰ and ╭; pass-through lanes stay │'
 test('a lane that merges in and forks off on the same row becomes a tee', () => {
 	const row = { col: 0, color: 0, segments: [seg(1, 'top', 0, 'mid', 1), seg(0, 'mid', 1, 'bottom', 2)] }
 	assert.equal(node(row, 2), '●─┤')
+})
+
+// --- Narrow windows: no line may be wider than the window, or the terminal wraps it into the row below. ---
+
+function narrowPage() {
+	const commit = (n: number, parents: string[], subject: string) => ({
+		hash: `${n}`.repeat(40).slice(0, 40),
+		parents,
+		author: 'Somebody With A Long Name',
+		email: 'a@example.com',
+		date: NOW_SEC - n * 3600,
+		committed: NOW_SEC - n * 3600,
+		subject
+	})
+	return {
+		commits: [
+			commit(1, ['2'.repeat(40), '3'.repeat(40)], 'Merge pull request #12 from org/feature/very-long-branch-name-here'),
+			commit(2, ['4'.repeat(40)], 'a fairly long commit subject that will not fit in a narrow window'),
+			commit(3, ['4'.repeat(40)], 'side branch work'),
+			commit(4, [], 'initial commit')
+		],
+		refs: { heads: [{ name: 'main', hash: '1'.repeat(40) }], remotes: [{ name: 'origin/main', hash: '1'.repeat(40) }], tags: [] },
+		head: { hash: '1'.repeat(40), branch: 'main', upstream: 'origin/main', ahead: 2, behind: 1 },
+		stashes: [],
+		uncommitted: 3
+	}
+}
+
+for (const mode of ['none', 'truecolor'] as const) {
+	test(`graph rows, header and footer never exceed the window width (${mode})`, () => {
+		for (const width of [30, 45, 60, 100]) {
+			const { lines } = renderGraphView(narrowPage(), { width, selectedIndex: 1, mode, now: NOW_MS })
+			lines.forEach((l, i) => assert.ok(visibleWidth(fitLine(l, width)) <= width, `w${width} row ${i}`))
+			const header = renderHeaderBar({ repoName: 'my-app', branch: 'main', upstream: 'origin/main', ahead: 2, behind: 1, remotes: true, searchQuery: null, inProgress: null, width, mode })
+			assert.ok(visibleWidth(header) <= width, `header at ${width}: ${visibleWidth(header)}`)
+			for (const view of ['graph', 'details', 'diff', 'help', 'actions', 'confirm', 'prompt', 'search-input'] as const) {
+				const footer = renderFooterBar({ view, statusText: '200+ commits · M: load more', searchDraft: 'abc', width, mode })
+				assert.ok(visibleWidth(footer) <= width, `footer ${view} at ${width}: ${visibleWidth(footer)}`)
+			}
+		}
+	})
+}
+
+test('commit rows drop author, then time, then hash as the window narrows; the subject stays', () => {
+	const row = (width: number) => stripAnsi(renderGraphView(narrowPage(), { width, selectedIndex: -1, mode: 'none', now: NOW_MS }).lines[3])
+	const wide = row(100)
+	assert.ok(wide.includes('Somebody'), wide)
+	assert.ok(wide.includes('2222222'), wide)
+	const mid = row(45)
+	assert.ok(!mid.includes('Somebody'), 'author dropped at 45: ' + mid)
+	assert.ok(mid.includes('15:00') && mid.includes('2222222'), 'time and hash kept at 45: ' + mid)
+	const narrow = row(30)
+	assert.ok(!narrow.includes('15:00') && narrow.includes('2222222'), 'time dropped, hash kept at 30: ' + narrow)
+	const tiny = row(22)
+	assert.ok(!tiny.includes('2222222'), 'hash dropped at 22: ' + tiny)
+	assert.ok(tiny.includes('a fairly'), 'subject kept at 22: ' + tiny)
+})
+
+test('footer keeps the status visible and shortens the key hints instead', () => {
+	const footer = stripAnsi(renderFooterBar({ view: 'graph', statusText: '120 commits', width: 50, mode: 'truecolor' }))
+	assert.ok(footer.includes('120 commits'), footer)
+	assert.ok(footer.includes('…'), footer)
+	assert.equal(visibleWidth(footer), 50)
+})
+
+test('fitLine clips by terminal columns, keeps colour codes, and resets after a cut', () => {
+	assert.equal(fitLine('hello', 10), 'hello')
+	assert.equal(fitLine('hello world', 5), 'hello')
+	assert.equal(fitLine('한글자', 3), '한', 'a wide character that does not fully fit is left out')
+	const red = '\x1b[31mred text\x1b[0m'
+	const cut = fitLine(red, 3)
+	assert.equal(stripAnsi(cut), 'red')
+	assert.ok(cut.startsWith('\x1b[31m') && cut.endsWith('\x1b[0m'), JSON.stringify(cut))
+	assert.equal(fitLine('anything', 0), '')
+})
+
+test('the graph picture is used only when it leaves room for a subject', () => {
+	assert.equal(imageFits(5, 100), true)
+	assert.equal(imageFits(5, 20), true)
+	assert.equal(imageFits(5, 19), false)
+	assert.equal(imageFits(30, 40), false)
 })
