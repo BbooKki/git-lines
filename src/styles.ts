@@ -121,6 +121,10 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-pill { flex: none; display: inline-flex; align-items: center; justify-content: center; max-width: 220px;
 	padding: 0 7px; height: 18px; line-height: 1; border-radius: 9px; font-size: 11.5px; border: 1px solid var(--lane); cursor: default; }
 .gl-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Label icons: small, in the label's own colour, a touch quieter than the text. */
+.gl-pill > .gl-ico, .gl-badge > .gl-ico { flex: none; opacity: .9; stroke-width: 2.1; }
+.gl-pill:has(> .gl-ico) { gap: 4px; padding-left: 6px; }
+.gl-badge:has(> .gl-ico) { gap: 4px; padding-left: 5px; }
 /* Room for descenders (g, p, y) inside the clipped, cap-trimmed box, without moving the text. */
 .gl-pill-text.gl-t { padding-block: 4px; margin-block: -4px; }
 /* Text is centred on capital height, so lowercase names (dev, main) sat ~1px low; half a pixel up balances both. */

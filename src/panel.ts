@@ -136,7 +136,8 @@ const filterCount = h('span', { class: 'gl-count' })
 filterBtn.append(filterCount)
 filterBtn.classList.add('gl-collapsible')
 const authorList = h('datalist', { id: 'gl-authors' })
-const authorBox = h('input', { class: 'gl-finput', type: 'search', placeholder: 'Author', 'aria-label': 'Filter by author', list: 'gl-authors', spellcheck: false })
+// The suggestion list is attached only while there is text, so the browser never pops it open on focus or click.
+const authorBox = h('input', { class: 'gl-finput', type: 'search', placeholder: 'Author', 'aria-label': 'Filter by author', autocomplete: 'off', spellcheck: false })
 const pathBox = h('input', { class: 'gl-finput gl-finput-path', type: 'search', placeholder: 'File or folder, e.g. lib/controller', 'aria-label': 'Filter by file or folder', spellcheck: false })
 const sinceSelect = h('select', { class: 'gl-select', 'aria-label': 'Filter by date' }, ...Object.entries(SINCE_CHOICES).map(([v, label]) => h('option', { value: v }, label)))
 const clearFiltersBtn = btn('Clear', { variant: 'ghost', size: 'sm', title: 'Clear all filters' })
@@ -323,15 +324,17 @@ function groupHeader(label: string, passing: Row['segments'], width = state.widt
 function messageCell(commit: DisplayCommit, pills: HTMLElement[]): HTMLElement {
 	const merge = commit.parents.length > 1 ? mergeInfo(commit.subject) : null
 	if (merge) {
+		// A merge icon says "pull request", so the badge only needs the number: "#174".
+		const pr = /^PR (#\d+)$/.exec(merge.badge)
 		return h('div', { class: 'gl-cell-msg', title: commit.subject }, ...pills,
-			h('span', { class: 'gl-badge' }, h('span', { class: 'gl-t' }, merge.badge)),
+			h('span', { class: 'gl-badge', title: pr ? `Pull request ${pr[1]}` : merge.badge }, icon(pr ? 'pr' : 'merge', 12), h('span', { class: 'gl-t' }, pr ? pr[1] : merge.badge)),
 			h('span', { class: 'gl-subject' }, merge.branch))
 	}
 	if (commit.uncommitted) {
-		return h('div', { class: 'gl-cell-msg' }, h('span', { class: 'gl-badge gl-badge-wip' }, h('span', { class: 'gl-t' }, 'Uncommitted')), h('span', { class: 'gl-subject' }, commit.subject))
+		return h('div', { class: 'gl-cell-msg' }, h('span', { class: 'gl-badge gl-badge-wip' }, icon('pencil', 12), h('span', { class: 'gl-t' }, 'Uncommitted')), h('span', { class: 'gl-subject' }, commit.subject))
 	}
 	if (commit.stash) {
-		return h('div', { class: 'gl-cell-msg', title: `${commit.stash.ref}: ${commit.stash.message}` }, h('span', { class: 'gl-badge gl-badge-stash' }, h('span', { class: 'gl-t' }, 'Stash')), h('span', { class: 'gl-subject' }, commit.subject))
+		return h('div', { class: 'gl-cell-msg', title: `${commit.stash.ref}: ${commit.stash.message}` }, h('span', { class: 'gl-badge gl-badge-stash' }, icon('stash', 12), h('span', { class: 'gl-t' }, 'Stash')), h('span', { class: 'gl-subject' }, commit.subject))
 	}
 	return h('div', { class: 'gl-cell-msg' }, ...pills, h('span', { class: 'gl-subject', title: commit.subject }, commit.subject))
 }
@@ -346,7 +349,10 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 			style: `--lane:${laneColor(laneIndex)}`,
 			title: ref.kind === 'tag' ? `Tag ${ref.name}` : ref.kind === 'remote' ? `Remote branch ${ref.name}` : current ? `${ref.name} (checked out)` : `Branch ${ref.name}`,
 			'data-ref': ref.name, 'data-kind': ref.kind
-		}, h('span', { class: 'gl-pill-text gl-t' }, ref.kind === 'tag' ? `⌂ ${ref.name}` : ref.name))
+		},
+		// Small line icons tell the kinds apart at a glance; the checked-out branch keeps its dot instead.
+		current ? null : icon(ref.kind === 'tag' ? 'tag' : ref.kind === 'remote' ? 'cloud' : 'branch', 12),
+		h('span', { class: 'gl-pill-text gl-t' }, ref.name))
 	})
 	return h('div', {
 		class: `gl-row${commit.uncommitted ? ' gl-row-uncommitted' : ''}${commit.stash ? ' gl-row-stash' : ''}${commit.parents.length > 1 ? ' gl-row-merge' : ''}${state.selected === commit.hash ? ' gl-row-selected' : ''}`,
@@ -1137,6 +1143,7 @@ let filterTimer: ReturnType<typeof setTimeout> | undefined
 function setFilter(f: HistoryFilter, run = false): void {
 	state.filter = f
 	authorBox.value = f.author ?? ''
+	authorBox.removeAttribute('list')
 	pathBox.value = f.path ?? ''
 	sinceSelect.value = f.since ?? ''
 	updateFilterUi()
@@ -1155,9 +1162,12 @@ function updateAuthors(): void {
 filterBtn.addEventListener('click', () => {
 	filterBar.hidden = !filterBar.hidden
 	updateFilterUi()
-	if (!filterBar.hidden) authorBox.focus()
 })
-authorBox.addEventListener('input', readFilter)
+authorBox.addEventListener('input', () => {
+	if (authorBox.value.trim()) authorBox.setAttribute('list', 'gl-authors')
+	else authorBox.removeAttribute('list')
+	readFilter()
+})
 pathBox.addEventListener('input', readFilter)
 sinceSelect.addEventListener('change', readFilter)
 clearFiltersBtn.addEventListener('click', () => setFilter({}, true))
