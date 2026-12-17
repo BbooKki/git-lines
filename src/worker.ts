@@ -11,21 +11,37 @@ import type { ActionResult, RepoEntry } from './protocol'
 const ORCA_CLI = '/Applications/Orca.app/Contents/Resources/bin/orca'
 
 // ---- repos: the local Git repos among Orca's workspaces ----
+// One entry per repository, labelled with its project name only: branches are chosen in the Branches menu.
+// Extra worktrees of a repo (other folders checked out from it) share that entry; the entry opens the worktree
+// of the focused Orca workspace when it belongs to that repo, otherwise the main checkout.
 async function listRepos(orca: OrcaWorkerApi): Promise<{ repos: RepoEntry[]; focused: string | null }> {
 	const ctx = await orca.host.call('workspace.readContext', {})
 	const { workspaces } = await orca.host.call('workspace.list', {})
-	const repos: RepoEntry[] = []
-	let focused: string | null = null
+	const groups = new Map<string, { label: string; main: string | null; first: string; focused: string | null }>()
 	for (const ws of workspaces) {
 		if (ws.hostId && ws.hostId !== 'local') continue
 		if (!ws.path || !fs.existsSync(ws.path)) continue
 		const root = await repoRoot(ws.path)
 		if (!root) continue
-		if (!repos.some((r) => r.path === root)) {
-			const label = ws.project && ws.project !== ws.name ? `${ws.project} · ${ws.name}` : (ws.project || ws.name)
-			repos.push({ path: root, label })
-		}
-		if (ctx && ws.id === ctx.workspaceId) focused = root
+		const common = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'], root)
+		const key = common.ok ? common.out.trim() : root
+		// The main checkout is the folder that holds the shared .git directory.
+		const isMain = common.ok && path.basename(key) === '.git' && path.dirname(key) === root
+		const group = groups.get(key) ?? { label: ws.project || path.basename(isMain ? root : path.dirname(key)) || ws.name, main: null, first: root, focused: null }
+		if (isMain) group.main = root
+		if (ctx && ws.id === ctx.workspaceId) group.focused = root
+		groups.set(key, group)
+	}
+	const repos: RepoEntry[] = []
+	let focused: string | null = null
+	const seen = new Map<string, number>()
+	for (const g of groups.values()) {
+		const at = g.focused ?? g.main ?? g.first
+		if (g.focused) focused = at
+		// Two different repos with the same project name get their folder name added.
+		const n = (seen.get(g.label) ?? 0) + 1
+		seen.set(g.label, n)
+		repos.push({ path: at, label: n === 1 ? g.label : `${g.label} (${path.basename(at)})` })
 	}
 	return { repos, focused }
 }

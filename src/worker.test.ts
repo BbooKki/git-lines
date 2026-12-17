@@ -38,8 +38,30 @@ async function setup() {
 test('lists the focused workspace repo and selects it', async () => {
 	const { repo, worker } = await setup()
 	const out = await worker.request('lanes.repos')
-	assert.deepEqual(out, { repos: [{ path: repo, label: 'demo · main' }], selected: repo })
+	assert.deepEqual(out, { repos: [{ path: repo, label: 'demo' }], selected: repo })
 	await worker.deactivate()
+})
+
+test('a repo with an extra worktree is one entry, named by project; it follows the focused worktree', async () => {
+	const repo = makeRepo()
+	const extra = `${repo}-hotfix`
+	execFileSync('git', ['worktree', 'add', '-q', '--detach', extra], { cwd: repo })
+	const workspaces = [
+		{ id: 'w1', kind: 'worktree', name: 'main', project: 'demo', path: repo, branch: 'main', hostId: 'local' },
+		{ id: 'w2', kind: 'worktree', name: 'demo', project: 'demo', path: extra, branch: '', hostId: 'local' }
+	]
+	const list = async (focus: string) => {
+		const host = mockHost({ results: { 'workspace.readContext': { workspaceId: focus, branch: '', displayName: 'demo', terminals: [] }, 'workspace.list': { workspaces, truncated: false } } })
+		const worker = await mountWorker(main, { host })
+		const out = await worker.request('lanes.repos')
+		await worker.deactivate()
+		return out
+	}
+	const realExtra = fs.realpathSync(extra)
+	assert.deepEqual(await list('w1'), { repos: [{ path: repo, label: 'demo' }], selected: repo }, 'focused on the main checkout')
+	assert.deepEqual(await list('w2'), { repos: [{ path: realExtra, label: 'demo' }], selected: realExtra }, 'focused on the extra worktree: the one entry opens it')
+	assert.deepEqual(await list('other'), { repos: [{ path: repo, label: 'demo' }], selected: repo }, 'not focused: the main checkout')
+	execFileSync('git', ['worktree', 'remove', '--force', extra], { cwd: repo })
 })
 
 test('loads commits, refs, HEAD and the uncommitted count', async () => {
