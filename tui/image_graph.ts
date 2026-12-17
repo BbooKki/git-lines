@@ -122,8 +122,8 @@ export function renderGraphStripPng(
 		if (d.kind === 'uncommitted') {
 			const cx = xAt(0)
 			canvas.drawLine(cx, mid, cx, bottom, lineW, UNCOMMITTED_HEX, wipDash)
-			canvas.clearCircle(cx, mid, 7.5 * u)
-			canvas.strokeCircle(cx, mid, 5.5 * u, Math.max(2, 2 * u), UNCOMMITTED_HEX, wipDash)
+			canvas.clearCircle(cx, mid, 8.5 * u)
+			canvas.strokeCircle(cx, mid, 6.5 * u, Math.max(2.5, 2.5 * u), UNCOMMITTED_HEX, wipDash)
 			continue
 		}
 
@@ -153,17 +153,18 @@ export function renderGraphStripPng(
 
 		const cx = xAt(row.col)
 		const color = laneHex(row.color)
-		canvas.clearCircle(cx, mid, (isHead ? 8.5 : 7.5) * u)
+		// Dots ~20% larger than the panel's: they are drawn scaled down to the shorter terminal rows.
+		canvas.clearCircle(cx, mid, (isHead ? 9.5 : 8.5) * u)
 		if (isSide) {
-			canvas.strokeRoundedSquare(cx, mid, 5 * u, 2.5 * u, lineW, STASH_HEX)
+			canvas.strokeRoundedSquare(cx, mid, 6 * u, 3 * u, lineW, STASH_HEX)
 		} else if (isHead) {
 			// Like the panel: a filled dot with a soft glow, not a ring.
-			canvas.fillCircle(cx, mid, 8.5 * u, color, 0.22)
-			canvas.fillCircle(cx, mid, 5.2 * u, color)
+			canvas.fillCircle(cx, mid, 9.5 * u, color, 0.22)
+			canvas.fillCircle(cx, mid, 6.2 * u, color)
 		} else if (isMerge) {
-			canvas.strokeCircle(cx, mid, 4.8 * u, lineW, color)
+			canvas.strokeCircle(cx, mid, 5.8 * u, lineW, color)
 		} else {
-			canvas.fillCircle(cx, mid, 4.6 * u, color)
+			canvas.fillCircle(cx, mid, 5.6 * u, color)
 		}
 	}
 
