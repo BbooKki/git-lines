@@ -260,7 +260,7 @@ export async function runTui(
 			return c.output
 		}
 		// Render with selectedIndex: -1 once so scrolling only highlights the active row.
-		const base = { width, selectedIndex: -1, mode: state.mode, showRemotes: state.remotes }
+		const base = { width, selectedIndex: -1, mode: state.mode, showRemotes: state.remotes, important: page.protected }
 		let output = renderGraphView(page, base)
 		let graphMode: GraphMode = 'text'
 		if (wantImage && state.cellSize) {

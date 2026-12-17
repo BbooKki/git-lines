@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { detectColorMode, fitLine, rgbTo256, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
+import { detectColorMode, fg, fitLine, rgbTo256, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
 import { imageFits, parseInputKeys } from './app.ts'
 import { renderDetailsView, renderDiffView, renderFooterBar, renderGraphNode, renderGraphView, renderHeaderBar, renderHelpView } from './render.ts'
 
@@ -382,4 +382,32 @@ test('the graph picture is used only when it leaves room for a subject', () => {
 	assert.equal(imageFits(5, 20), true)
 	assert.equal(imageFits(5, 19), false)
 	assert.equal(imageFits(30, 40), false)
+})
+
+test('remote labels use the lane colour, not grey; important branches are bold, local or remote', () => {
+	const page = narrowPage()
+	page.refs = {
+		heads: [{ name: 'main', hash: '1'.repeat(40) }, { name: 'feature/x', hash: '2'.repeat(40) }],
+		remotes: [{ name: 'origin/main', hash: '1'.repeat(40) }, { name: 'origin/release/1.2', hash: '2'.repeat(40) }, { name: 'origin/fix/y', hash: '3'.repeat(40) }],
+		tags: []
+	}
+	const lines = renderGraphView(page, { width: 160, selectedIndex: -1, mode: 'truecolor', now: NOW_MS }).lines
+	const grey = fg('#8b949e', 'truecolor')
+	const labelCodes = (label: string) => {
+		const line = lines.find((l) => stripAnsi(l).includes(label))
+		assert.ok(line, `${label} is drawn`)
+		const at = line!.indexOf(label)
+		return line!.slice(line!.lastIndexOf('\x1b[0m', at) + 1, at)
+	}
+	for (const r of ['┆origin/main┆', '┆origin/release/1.2┆', '┆origin/fix/y┆']) {
+		assert.ok(!labelCodes(r).includes(grey), `${r} is not grey`)
+		assert.ok(!labelCodes(r).includes('\x1b[2m'), `${r} is not dimmed`)
+	}
+	assert.ok(labelCodes('┆origin/main┆').includes('\x1b[1m'), 'origin/main is bold (protected pattern)')
+	assert.ok(labelCodes('┆origin/release/1.2┆').includes('\x1b[1m'), 'origin/release/* is bold')
+	assert.ok(!labelCodes('┆origin/fix/y┆').includes('\x1b[1m'), 'an ordinary remote branch is not bold')
+	assert.ok(!labelCodes('[feature/x]').includes('\x1b[1m'), 'an ordinary local branch is not bold')
+	const custom = renderGraphView(page, { width: 160, selectedIndex: -1, mode: 'truecolor', now: NOW_MS, important: ['fix/*'] }).lines
+	const fixLine = custom.find((l) => stripAnsi(l).includes('┆origin/fix/y┆'))!
+	assert.ok(fixLine.slice(0, fixLine.indexOf('┆origin/fix/y┆')).endsWith('\x1b[1m') || /\x1b\[1m[^┆]*$/.test(fixLine.slice(0, fixLine.indexOf('┆origin/fix/y┆'))), 'the protected-branch setting decides what is important')
 })

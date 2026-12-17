@@ -1,4 +1,5 @@
 // Pure "lines out" renderers for the Git Lanes TUI (no TTY / stdout side effects).
+import { DEFAULT_PROTECTED, isProtected } from '../src/core/actions.ts'
 import { buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from '../src/core/format.ts'
 import { UNCOMMITTED, type CommitInfo, type FileChange, type LogCommit, type RefInfo, type StashEntry } from '../src/core/git.ts'
 import { SIDE, layoutGraph, type Row } from '../src/core/graph.ts'
@@ -146,21 +147,26 @@ function renderRefPills(
 	stash: StashEntry | undefined,
 	laneColor: string,
 	showRemotes: boolean,
-	mode: ColorMode
+	mode: ColorMode,
+	important: readonly string[] = DEFAULT_PROTECTED
 ): string {
 	const pills: string[] = []
 	const locals = refIdx.heads.get(hash) ?? []
 	const remotes = showRemotes ? (refIdx.remotes.get(hash) ?? []) : []
 	const tags = refIdx.tags.get(hash) ?? []
 
+	// Remote labels share the lane colour (the ┆ border marks them as remote); important branches, the
+	// protected-branch patterns such as main, dev and release/*, are bold whether local or remote.
 	for (const b of locals) {
-		const isCurrent = b === headBranch
+		const strong = b === headBranch || isProtected(b, important)
 		const label = `[${truncateText(b, 22)}]`
-		pills.push(isCurrent ? style(label, mode, fg(laneColor, mode), BOLD) : style(label, mode, fg(laneColor, mode)))
+		pills.push(style(label, mode, fg(laneColor, mode), strong ? BOLD : ''))
 	}
 	for (const r of remotes) {
+		const slash = r.indexOf('/')
+		const strong = isProtected(slash === -1 ? r : r.slice(slash + 1), important)
 		const label = `┆${truncateText(r, 24)}┆`
-		pills.push(style(label, mode, fg(MUTED_HEX, mode), DIM))
+		pills.push(style(label, mode, fg(laneColor, mode), strong ? BOLD : ''))
 	}
 	for (const t of tags) {
 		pills.push(style(`◆ ${truncateText(t, 18)}`, mode, fg(UNCOMMITTED_HEX, mode)))
@@ -189,6 +195,8 @@ export interface GraphViewOptions {
 	showRemotes?: boolean
 	blankGraph?: boolean
 	graphColsOverride?: number
+	/** Branch patterns drawn bold (the protected-branch setting); defaults to DEFAULT_PROTECTED. */
+	important?: readonly string[]
 }
 
 export function renderGraphView(
@@ -266,7 +274,7 @@ export function renderGraphView(
 		const graphStr = blankGraph
 			? ' '.repeat(graphCols)
 			: padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide }, mode), graphCols)
-		const refPills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode)
+		const refPills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode, opts.important)
 		// A solid "HEAD" chip marks your current commit, so it stands out among other people's branches.
 		const headBadge = isHead ? (mode === 'none' ? 'HEAD' : style(' HEAD ', mode, bg(hex, mode), fg('#0d1117', mode), BOLD)) : ''
 		const pills = [headBadge, refPills].filter(Boolean).join(' ')
