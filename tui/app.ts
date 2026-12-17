@@ -219,7 +219,7 @@ export async function runTui(
 
 	const state = createInitialState(repo)
 	state.graphMode = requestedGraphMode
-	state.remotes = opts.remotes ?? false
+	state.remotes = opts.remotes ?? true
 	let cleanedUp = false
 
 	const watcher = new RepoWatcher(() => {

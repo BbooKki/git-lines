@@ -11,10 +11,10 @@ async function main(): Promise<void> {
 	const args = process.argv.slice(2)
 	if (args.includes('--help') || args.includes('-h')) {
 		process.stdout.write(
-			'Usage: git-lanes [path] [--snapshot] [--remotes] [--graph=image|text]\n\n' +
+			'Usage: git-lanes [path] [--snapshot] [--no-remotes] [--graph=image|text]\n\n' +
 			'Options:\n' +
 			'  --snapshot           Print one rendered graph frame and exit (non-interactive)\n' +
-			'  --remotes            Start with remote branches shown (press r to toggle)\n' +
+			'  --no-remotes         Start with remote branches hidden (press r to toggle)\n' +
 			'  --graph=image|text   Force image (OSC 1337) or text (box-drawing) graph\n' +
 			'  -h, --help           Show this help\n'
 		)
@@ -22,7 +22,8 @@ async function main(): Promise<void> {
 	}
 
 	const snapshot = args.includes('--snapshot')
-	const remotes = args.includes('--remotes')
+	// Remote branches are shown by default, like the Orca panel. --remotes is still accepted (it was the old opt-in).
+	const remotes = !args.includes('--no-remotes')
 	const targetArg = args.find((a) => !a.startsWith('-')) ?? process.cwd()
 	const root = await repoRoot(path.resolve(targetArg))
 	if (!root) {
