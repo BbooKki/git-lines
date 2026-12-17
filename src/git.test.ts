@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { FIELD as F, RECORD as R, logArgs, searchArgs, parseStashes, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats } from './core/git'
+import { FIELD as F, RECORD as R, cleanPath, filterArgs, filterLogArgs, hasFilter, logArgs, searchArgs, parseStashes, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStatus, withStats } from './core/git'
 
 test('log args show every branch, tag and HEAD, and remotes only when asked', () => {
 	const all = logArgs({ max: 300, skip: 0, branches: [], remotes: true })
@@ -92,4 +92,29 @@ test('search args: fixed-string message match, regex-escaped author, never an op
 test('parses stash list entries with their base commit', () => {
 	const st = parseStashes([`stash@{0}${F}aaa${F}base1 idx1${F}1700000000${F}On main: wip`, `stash@{1}${F}bbb${F}base2 idx2 untr2${F}1690000000${F}WIP on dev: 123 msg`, ''].join('\n'))
 	assert.deepEqual(st.map((x) => [x.ref, x.base, x.message]), [['stash@{0}', 'base1', 'On main: wip'], ['stash@{1}', 'base2', 'WIP on dev: 123 msg']])
+})
+
+test('history filter: author, whitelisted since and a path after --, never an option', () => {
+	const esc = (t: string) => t.replace(/[.*]/g, '\\$&')
+	const f = filterArgs({ author: ' a.b ', since: '1.week.ago', path: './lib/controller/' }, esc)
+	assert.deepEqual(f.opts, ['--author=a\\.b', '--since=1.week.ago'])
+	assert.deepEqual(f.paths, ['lib/controller/'])
+	assert.deepEqual(filterArgs({ since: '--exec=rm' }, esc).opts, [], 'only SINCE_CHOICES values reach --since')
+	const args = filterLogArgs({ path: '--all' }, false, 50, esc)
+	assert.equal(args.at(-1), '--all', 'a path that looks like an option stays after --')
+	assert.equal(args.at(-2), '--')
+	assert.ok(!args.slice(0, -2).includes('--all'))
+	assert.equal(cleanPath('  /src/core.ts '), 'src/core.ts')
+	assert.equal(hasFilter({}), false)
+	assert.equal(hasFilter({ author: '  ', path: './', since: 'bogus' }), false)
+	assert.equal(hasFilter({ since: '1.day.ago' }), true)
+})
+
+test('search with an author filter: the author run leaves the filter author out (git ORs --author)', () => {
+	const esc = (t: string) => t
+	const run = searchArgs({ query: 'kim', max: 50, remotes: false }, 'author', esc, { author: 'lee', path: 'lib' })
+	assert.deepEqual(run.filter((a) => a.startsWith('--author=')), ['--author=kim'])
+	assert.equal(run.at(-1), 'lib')
+	const msg = searchArgs({ query: 'fix', max: 50, remotes: false }, 'message', esc, { author: 'lee' })
+	assert.ok(msg.includes('--author=lee') && msg.includes('--grep=fix'))
 })

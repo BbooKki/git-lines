@@ -6,6 +6,9 @@ export const ICONS = {
 	search: [circle(11, 11, 6.5), 'M20 20l-4.2-4.2'],
 	// Fetch: a cloud with an arrow coming down out of it (download only, unlike pull's arrow into a tray).
 	fetch: ['M7.5 16.5H7a4.25 4.25 0 0 1-.5-8.47A5.75 5.75 0 0 1 17.6 8.4a4.1 4.1 0 0 1 .4 8.1h-.5', 'M12 11.5v9', 'M9 17.5l3 3 3-3'],
+	user: [circle(12, 8.5, 3.5), 'M5 19.5c.8-3.3 3.6-5.2 7-5.2s6.2 1.9 7 5.2'],
+	clock: [circle(12, 12, 8), 'M12 7.5V12l3 2'],
+	filter: ['M4 5.5h16l-6.2 7.4V18l-3.6 1.6v-6.7z'],
 	eye: ['M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z', circle(12, 12, 2.8)],
 	refresh: ['M19.5 12a7.5 7.5 0 1 1-2.2-5.3', 'M19.5 4.5V9H15'],
 	cloud: ['M7.5 18.5h9.5a4 4 0 0 0 .5-7.97A5.75 5.75 0 0 0 6.4 9.8a4.35 4.35 0 0 0 1.1 8.7z'],

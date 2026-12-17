@@ -72,6 +72,14 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 	border: 1px solid var(--orca-input); border-radius: 6px; background: var(--orca-background); color: var(--orca-muted-foreground); }
 .gl-search-wrap:focus-within { border-color: var(--orca-ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--orca-ring) 25%, transparent); }
 .gl-search { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--orca-foreground); font: inherit; }
+/* ---- history filter bar (opened by the Filter button) ---- */
+.gl-filterbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; flex-wrap: wrap; border-bottom: 1px solid var(--orca-border);
+	background: color-mix(in srgb, var(--orca-secondary) 35%, transparent); }
+.gl-filterbar[hidden] { display: none; }
+.gl-filter-label { font-size: 10.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--orca-muted-foreground); padding: 0 2px; }
+.gl-fwrap { flex: 0 1 170px; }
+.gl-fwrap-path { flex: 1 1 220px; }
+.gl-finput { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--orca-foreground); font: inherit; }
 .gl-check { display: inline-flex; align-items: center; gap: 6px; color: var(--orca-foreground); user-select: none; }
 
 /* ---- list ---- */
@@ -232,7 +240,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-toast-error { border-color: var(--orca-destructive); }
 
 /* Medium width: toolbar buttons become icon-only (their tooltips keep the names). */
-@container (max-width: 880px) { .gl-collapsible > span { display: none; } .gl-collapsible.gl-btn-md { padding: 0 8px; } }
+@container (max-width: 1100px) { .gl-collapsible > span:not(.gl-count) { display: none; } .gl-collapsible.gl-btn-md { padding: 0 8px; } }
 @container (max-width: 560px) { .gl-collapsible-late > span:not(.gl-count) { display: none; } .gl-collapsible-late.gl-btn-md { padding: 0 8px; } }
 /* Pull / Push counts: a small badge that stays when the label is hidden. */
 .gl-count { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;

@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { UNCOMMITTED } from '../src/core/git.ts'
-import { createBranch, loadRepo, runAction } from '../src/core/runner.ts'
+import { createBranch, loadRepo, runAction, searchCommits } from '../src/core/runner.ts'
 import { buildActionMenu, buildQuickButtons } from './actions_menu.ts'
 import { stripAnsi, visibleWidth } from './ansi.ts'
 import { parseInputKeys } from './app.ts'
@@ -195,4 +195,30 @@ test('button bar wraps instead of cutting a button off, and click targets match 
 test('parseInputKeys turns a left click into click:col;row and ignores the release', () => {
 	assert.deepEqual(parseInputKeys('\x1b[<0;12;30M\x1b[<0;12;30m'), ['click:12;30'])
 	assert.deepEqual(parseInputKeys('\x1b[<64;1;1M'), ['wheel-up'])
+})
+
+test('throwaway repo: history filters by author, path and search text', async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-lanes-filter-'))
+	try {
+		const g = (args: string[], name = 'Kim') => execFileSync('git', ['-c', `user.name=${name}`, '-c', `user.email=${name.toLowerCase()}@x.com`, ...args], { cwd: dir })
+		g(['init', '-q', '-b', 'main'])
+		fs.mkdirSync(path.join(dir, 'lib'))
+		fs.writeFileSync(path.join(dir, 'lib', 'a.ts'), '1\n'); g(['add', '.']); g(['commit', '-qm', 'kim adds lib'], 'Kim')
+		fs.writeFileSync(path.join(dir, 'README.md'), 'r\n'); g(['add', '.']); g(['commit', '-qm', 'lee adds readme'], 'Lee')
+		fs.writeFileSync(path.join(dir, 'lib', 'a.ts'), '2\n'); g(['commit', '-qam', 'lee fixes lib'], 'Lee')
+		const subjects = async (q: string, filter: object) => {
+			const r = await searchCommits(dir, q, false, 50, filter)
+			assert.ok(!('error' in r), JSON.stringify(r))
+			return 'error' in r ? [] : r.commits.map((c) => c.subject)
+		}
+		assert.deepEqual(await subjects('', { author: 'lee' }), ['lee fixes lib', 'lee adds readme'])
+		assert.deepEqual(await subjects('', { path: 'lib' }), ['lee fixes lib', 'kim adds lib'])
+		assert.deepEqual(await subjects('', { author: 'LEE', path: 'lib' }), ['lee fixes lib'], 'AND, case-insensitive')
+		assert.deepEqual(await subjects('adds', { author: 'kim' }), ['kim adds lib'], 'search text + filter')
+		assert.deepEqual(await subjects('kim', { author: 'lee' }), [], 'author search run does not OR with the filter author')
+		assert.deepEqual(await subjects('', { since: '1.day.ago' }), ['lee fixes lib', 'lee adds readme', 'kim adds lib'])
+		assert.deepEqual(await subjects('', {}), [], 'no text and no filter: nothing to show')
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true })
+	}
 })

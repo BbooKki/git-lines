@@ -1,5 +1,5 @@
 // The panel <-> worker contract, read by src/panel.ts and src/worker.ts.
-import type { CommitInfo, FileChange, LogCommit, RefInfo, StashEntry } from './core/git'
+import type { CommitInfo, FileChange, HistoryFilter, LogCommit, RefInfo, StashEntry } from './core/git'
 import type { Action, InProgress } from './core/actions'
 // Re-exported from a module with no Node imports: the panel (a browser frame) imports this file.
 export { UNCOMMITTED } from './core/git'
@@ -46,7 +46,7 @@ declare module 'orca' {
 		'lanes.repos': { output: { repos: RepoEntry[]; selected: string | null } }
 		'lanes.select': { input: { repo: string }; output: ActionResult }
 		'lanes.load': { input: LoadInput; output: LoadOutput | { error: string } }
-		'lanes.search': { input: { repo: string; query: string; remotes: boolean; max: number }; output: { commits: LogCommit[]; truncated: boolean } | { error: string } }
+		'lanes.search': { input: { repo: string; query: string; remotes: boolean; max: number; filter?: HistoryFilter }; output: { commits: LogCommit[]; truncated: boolean } | { error: string } }
 		'lanes.details': { input: { repo: string; hash: string }; output: DetailsOutput | { error: string } }
 		'lanes.openDiff': { input: { repo: string; path: string; status: string }; output: ActionResult }
 		'lanes.checkout': { input: { repo: string; ref: string; remote: boolean }; output: ActionResult }

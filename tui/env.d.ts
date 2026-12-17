@@ -81,6 +81,7 @@ declare module 'node:fs' {
 		readFileSync(path: string, encoding: 'utf8'): string
 		watch(path: string, options: { recursive?: boolean }, listener: (event: string, file: string | null) => void): FSWatcher
 		mkdtempSync(prefix: string): string
+		mkdirSync(path: string, options?: { recursive?: boolean }): void
 		writeFileSync(path: string, data: string): void
 		rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void
 	}

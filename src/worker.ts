@@ -73,7 +73,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 		return result
 	})
 
-	orca.panels.handle('lanes.search', ({ repo, query, remotes, max }) => searchCommits(repo, query, remotes, max))
+	orca.panels.handle('lanes.search', ({ repo, query, remotes, max, filter }) => searchCommits(repo, query, remotes, max, filter))
 
 	orca.panels.handle('lanes.details', ({ repo, hash }) => commitDetails(repo, hash))
 

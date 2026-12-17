@@ -213,11 +213,61 @@ export interface SearchOptions {
 	remotes: boolean
 }
 
-/** Two log runs, merged by the worker: message matches and author matches (case-insensitive). */
-export function searchArgs(o: SearchOptions, kind: 'message' | 'author', escape: (t: string) => string): string[] {
+/** History filters (like IntelliJ's log filters): all optional, combined with AND. */
+export interface HistoryFilter {
+	/** Name or email, case-insensitive substring. */
+	author?: string
+	/** A file or folder, relative to the repo root. */
+	path?: string
+	/** One of the SINCE_CHOICES keys ('' = any time). */
+	since?: string
+}
+
+/** Date choices offered by the panel; only these values ever reach `git log --since`. */
+export const SINCE_CHOICES: Record<string, string> = {
+	'': 'Any time',
+	'1.day.ago': 'Last 24 hours',
+	'1.week.ago': 'Last 7 days',
+	'1.month.ago': 'Last 30 days',
+	'3.months.ago': 'Last 3 months',
+	'1.year.ago': 'Last year'
+}
+
+/** The path as git expects it after `--`: trimmed, without ./ or a leading slash. Empty means no path filter. */
+export function cleanPath(path: string | undefined): string {
+	return (path ?? '').trim().replace(/^(\.\/)+/, '').replace(/^\/+/, '')
+}
+
+export function hasFilter(f: HistoryFilter | undefined): boolean {
+	return !!f && (!!f.author?.trim() || !!cleanPath(f.path) || !!(f.since && f.since in SINCE_CHOICES))
+}
+
+/** Options before the revisions, and paths after `--`. Values stay inside `--x=` or after `--`, never options. */
+export function filterArgs(f: HistoryFilter | undefined, escape: (t: string) => string, withAuthor = true): { opts: string[]; paths: string[] } {
+	const opts: string[] = []
+	const author = f?.author?.trim()
+	if (author && withAuthor) opts.push(`--author=${escape(author)}`)
+	if (f?.since && f.since in SINCE_CHOICES) opts.push(`--since=${f.since}`)
+	const path = cleanPath(f?.path)
+	return { opts, paths: path ? [path] : [] }
+}
+
+/**
+ * Log runs, merged by the worker: message matches and author matches (case-insensitive), narrowed by the
+ * filter. In the author run the filter's author is left out (git ORs two --author flags); the worker re-checks it.
+ */
+export function searchArgs(o: SearchOptions, kind: 'message' | 'author', escape: (t: string) => string, f?: HistoryFilter): string[] {
 	const revs = ['--branches', '--tags', ...(o.remotes ? ['--remotes'] : []), 'HEAD']
-	const filter = kind === 'message' ? ['--fixed-strings', `--grep=${o.query}`] : [`--author=${escape(o.query)}`]
-	return ['-c', 'log.showSignature=false', 'log', '--date-order', '-i', ...filter, LOG_FORMAT, `--max-count=${o.max}`, ...revs, '--']
+	const match = kind === 'message' ? ['--fixed-strings', `--grep=${o.query}`] : [`--author=${escape(o.query)}`]
+	const { opts, paths } = filterArgs(f, escape, kind === 'message')
+	return ['-c', 'log.showSignature=false', 'log', '--date-order', '-i', ...match, ...opts, LOG_FORMAT, `--max-count=${o.max}`, ...revs, '--', ...paths]
+}
+
+/** History narrowed by a filter alone (no search text). */
+export function filterLogArgs(f: HistoryFilter, remotes: boolean, max: number, escape: (t: string) => string): string[] {
+	const revs = ['--branches', '--tags', ...(remotes ? ['--remotes'] : []), 'HEAD']
+	const { opts, paths } = filterArgs(f, escape)
+	return ['-c', 'log.showSignature=false', 'log', '--date-order', '-i', ...opts, LOG_FORMAT, `--max-count=${max}`, ...revs, '--', ...paths]
 }
 
 export interface StashEntry {

@@ -1,6 +1,6 @@
 // Git Lanes panel: an HTML panel drawn with plain DOM and SVG.
 import { SIDE, layoutGraph, type Row } from './core/graph'
-import type { FileChange, LogCommit, RefInfo, StashEntry } from './core/git'
+import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
 import { buildFileTree, dateGroup, mergeInfo, type FileTree } from './core/format'
@@ -43,12 +43,14 @@ interface State {
 	/** Search results, or null when not searching. */
 	results: LogCommit[] | null
 	resultsTruncated: boolean
+	/** History filters (author, file or folder, date); any set switches the list to results. */
+	filter: HistoryFilter
 }
 
 const state: State = {
 	repos: [], repo: null, branch: '', remotes: true, data: null,
 	commits: [], rows: [], width: 1, selected: null, details: null, loading: false,
-	query: '', results: null, resultsTruncated: false
+	query: '', results: null, resultsTruncated: false, filter: {}
 }
 
 // ---------- small DOM helpers ----------
@@ -112,7 +114,8 @@ const toolbar = h('div', { class: 'gl-toolbar' })
 const list = h('div', { class: 'gl-list', tabindex: 0 })
 const banner = h('div', { class: 'gl-banner', hidden: true })
 const status = h('div', { class: 'gl-status' })
-root.append(toolbar, banner, list, status)
+const filterBar = h('div', { class: 'gl-filterbar', hidden: true, role: 'group', 'aria-label': 'History filters' })
+root.append(toolbar, filterBar, banner, list, status)
 
 const repoSelect = h('select', { class: 'gl-select', title: 'Repository', 'aria-label': 'Repository' })
 const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 'aria-label': 'Branches shown' })
@@ -128,13 +131,29 @@ const pushBtn = btn('Push', { icon: 'push', title: 'Push: upload your new commit
 const pushCount = h('span', { class: 'gl-count' })
 pushBtn.append(pushCount)
 const searchBox = h('input', { class: 'gl-search', type: 'search', placeholder: 'Search message, author or hash', 'aria-label': 'Search commits', spellcheck: false })
+const filterBtn = btn('Filter', { icon: 'filter', variant: 'ghost', title: 'Filter history by author, file or folder, and date' })
+const filterCount = h('span', { class: 'gl-count' })
+filterBtn.append(filterCount)
+filterBtn.classList.add('gl-collapsible')
+const authorList = h('datalist', { id: 'gl-authors' })
+const authorBox = h('input', { class: 'gl-finput', type: 'search', placeholder: 'Author', 'aria-label': 'Filter by author', list: 'gl-authors', spellcheck: false })
+const pathBox = h('input', { class: 'gl-finput gl-finput-path', type: 'search', placeholder: 'File or folder, e.g. lib/controller', 'aria-label': 'Filter by file or folder', spellcheck: false })
+const sinceSelect = h('select', { class: 'gl-select', 'aria-label': 'Filter by date' }, ...Object.entries(SINCE_CHOICES).map(([v, label]) => h('option', { value: v }, label)))
+const clearFiltersBtn = btn('Clear', { variant: 'ghost', size: 'sm', title: 'Clear all filters' })
+filterBar.append(
+	h('span', { class: 'gl-filter-label' }, 'Filter'),
+	h('label', { class: 'gl-search-wrap gl-fwrap' }, icon('user', 13), authorBox), authorList,
+	h('label', { class: 'gl-search-wrap gl-fwrap gl-fwrap-path' }, icon('folder', 13), pathBox),
+	h('label', { class: 'gl-picker' }, icon('clock', 13), sinceSelect, icon('chevron', 12)),
+	clearFiltersBtn
+)
 const pickerOf = (sel: HTMLSelectElement, ico: IconName) => h('label', { class: 'gl-picker' }, icon(ico, 13), sel, icon('chevron', 12))
 // Remotes loses its label first; Fetch / Pull / Push keep theirs until the panel is really narrow.
 fetchBtn.classList.add('gl-collapsible-late'); pullBtn.classList.add('gl-collapsible-late'); pushBtn.classList.add('gl-collapsible-late'); remotesBtn.classList.add('gl-collapsible')
 toolbar.append(
 	pickerOf(repoSelect, 'folder'), pickerOf(branchSelect, 'branch'),
 	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
-	remotesBtn, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn
+	filterBtn, remotesBtn, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn
 )
 
 // ---------- data loading ----------
@@ -175,7 +194,8 @@ async function reload(more = false): Promise<void> {
 	state.data = more && state.data ? { ...r, commits: [...state.data.commits, ...r.commits] } : r
 	buildRows()
 	renderBranches()
-	if (state.query) { await runSearch(); return }
+	updateAuthors()
+	if (state.query || hasFilter(state.filter)) { await runSearch(); return }
 	renderList()
 	renderBanner()
 	if (state.selected && !state.commits.some((c) => c.hash === state.selected)) {
@@ -343,7 +363,7 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 /** Column titles, in the same grid as the rows so each title sits over its column. */
 function columnHeader(graphWidth: number): HTMLElement {
 	return h('div', { class: 'gl-colhead', role: 'row' },
-		h('div', { class: 'gl-cell-graph', style: `width:${graphWidth}px`, role: 'columnheader' }, 'Graph'),
+		h('div', { class: 'gl-cell-graph', style: `width:${graphWidth}px`, role: 'columnheader', 'aria-label': 'Graph' }, graphWidth >= 48 ? 'Graph' : ''),
 		h('div', { class: 'gl-cell-msg', role: 'columnheader' }, 'Description'),
 		h('div', { class: 'gl-cell-author', role: 'columnheader' }, 'Author'),
 		h('div', { class: 'gl-cell-date', role: 'columnheader' }, 'Date'),
@@ -392,18 +412,42 @@ function renderResults(): void {
 		svg.append(s('circle', { cx: 4 + LANE_W / 2, cy: ROW_H / 2, r: commit.parents.length > 1 ? 3 : 4, fill: 'var(--orca-muted-foreground)' }))
 		rows.push(commitRow(commit, svg as unknown as Node, 0))
 	}
-	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, `No commits match "${state.query}".`))
+	const what = describeSearch()
+	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, `No commits match ${what}.`))
 	list.replaceChildren(...rows)
-	status.textContent = `${results.length}${state.resultsTruncated ? '+' : ''} result${results.length === 1 && !state.resultsTruncated ? '' : 's'} for "${state.query}" · Esc to clear`
+	status.textContent = `${results.length}${state.resultsTruncated ? '+' : ''} result${results.length === 1 && !state.resultsTruncated ? '' : 's'} for ${what} · ${state.query ? 'Esc to clear search' : 'Clear filters to see the graph'}`
 }
 
+/** "fix" · author Lee · in lib/ · last 7 days */
+function describeSearch(): string {
+	const parts: string[] = []
+	if (state.query) parts.push(`"${state.query}"`)
+	const f = state.filter
+	if (f.author?.trim()) parts.push(`author ${f.author.trim()}`)
+	if (cleanPath(f.path)) parts.push(`in ${cleanPath(f.path)}`)
+	if (f.since && SINCE_CHOICES[f.since] && f.since !== '') parts.push(SINCE_CHOICES[f.since].toLowerCase())
+	return parts.join(' · ')
+}
+
+function updateFilterUi(): void {
+	const f = state.filter
+	const n = [f.author?.trim(), cleanPath(f.path), f.since].filter(Boolean).length
+	filterCount.textContent = n ? String(n) : ''
+	filterBtn.setAttribute('aria-pressed', String(!filterBar.hidden || n > 0))
+	clearFiltersBtn.toggleAttribute('disabled', n === 0)
+}
+
+let searchKey = ''
 async function runSearch(): Promise<void> {
 	const query = searchBox.value.trim()
 	state.query = query
-	if (!query || !state.repo) { state.results = null; if (state.data) renderList(); return }
-	status.textContent = 'Searching…'
-	const r = await call(orca.plugin.request('lanes.search', { repo: state.repo, query, remotes: state.remotes, max: 300 }, { timeoutMs: 60000 }))
-	if (!r || state.query !== query) return
+	const filter = { ...state.filter }
+	if ((!query && !hasFilter(filter)) || !state.repo) { state.results = null; if (state.data) { buildRows(); renderList() } return }
+	status.textContent = query ? 'Searching…' : 'Filtering…'
+	const key = JSON.stringify([query, filter])
+	searchKey = key
+	const r = await call(orca.plugin.request('lanes.search', { repo: state.repo, query, remotes: state.remotes, max: 300, filter }, { timeoutMs: 60000 }))
+	if (!r || searchKey !== key) return
 	if ('error' in r) { toast(r.error, true); return }
 	state.results = r.commits
 	state.resultsTruncated = r.truncated
@@ -1084,9 +1128,41 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 searchBox.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => void runSearch(), 300) })
 searchBox.addEventListener('keydown', (e) => {
 	if (e.key === 'Enter') { clearTimeout(searchTimer); void runSearch() }
-	if (e.key === 'Escape') { searchBox.value = ''; clearTimeout(searchTimer); state.query = ''; state.results = null; if (state.data) { buildRows(); renderList() } }
+	// Esc clears the search text only; active filters stay (Clear in the filter bar removes them).
+	if (e.key === 'Escape') { searchBox.value = ''; clearTimeout(searchTimer); void runSearch() }
 })
-repoSelect.addEventListener('change', () => { searchBox.value = ''; state.query = ''; state.results = null; void selectRepo(repoSelect.value) })
+repoSelect.addEventListener('change', () => { searchBox.value = ''; state.query = ''; state.results = null; setFilter({}); void selectRepo(repoSelect.value) })
+// ---------- history filters ----------
+let filterTimer: ReturnType<typeof setTimeout> | undefined
+function setFilter(f: HistoryFilter, run = false): void {
+	state.filter = f
+	authorBox.value = f.author ?? ''
+	pathBox.value = f.path ?? ''
+	sinceSelect.value = f.since ?? ''
+	updateFilterUi()
+	if (run) { clearTimeout(filterTimer); void runSearch() }
+}
+function readFilter(): void {
+	state.filter = { author: authorBox.value, path: pathBox.value, since: sinceSelect.value }
+	updateFilterUi()
+	clearTimeout(filterTimer)
+	filterTimer = setTimeout(() => void runSearch(), 300)
+}
+function updateAuthors(): void {
+	const names = [...new Set((state.data?.commits ?? []).map((c) => c.author))].sort((a, b) => a.localeCompare(b))
+	authorList.replaceChildren(...names.map((n) => h('option', { value: n })))
+}
+filterBtn.addEventListener('click', () => {
+	filterBar.hidden = !filterBar.hidden
+	updateFilterUi()
+	if (!filterBar.hidden) authorBox.focus()
+})
+authorBox.addEventListener('input', readFilter)
+pathBox.addEventListener('input', readFilter)
+sinceSelect.addEventListener('change', readFilter)
+clearFiltersBtn.addEventListener('click', () => setFilter({}, true))
+for (const box of [authorBox, pathBox]) box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { box.value = ''; readFilter() } })
+updateFilterUi()
 branchSelect.addEventListener('change', () => { state.branch = branchSelect.value; void reload() })
 remotesBtn.addEventListener('click', () => {
 	state.remotes = !state.remotes

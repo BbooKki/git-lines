@@ -5,8 +5,8 @@ import { DEFAULT_PROTECTED, commands, protectionProblem, validate, type Action, 
 import { escapeRegex, looksLikeHash } from './format.ts'
 import {
 	LOG_FORMAT, REFS_ARGS, SHOW_FORMAT, STASH_ARGS,
-	logArgs, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStashes, parseStatus, searchArgs, withStats,
-	type CommitInfo, type FileChange, type LogCommit, type RefInfo, type StashEntry
+	filterLogArgs, hasFilter, logArgs, parseLog, parseNameStatus, parseNumstat, parseRefs, parseShow, parseStashes, parseStatus, searchArgs, withStats,
+	type CommitInfo, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry
 } from './git.ts'
 
 export { UNCOMMITTED } from './git.ts'
@@ -162,18 +162,25 @@ export async function searchCommits(
 	repo: string,
 	query: string,
 	remotes: boolean,
-	max: number
+	max: number,
+	filter?: HistoryFilter
 ): Promise<{ commits: LogCommit[]; truncated: boolean } | { error: string }> {
 	const q = query.trim()
-	if (!q) return { commits: [], truncated: false }
+	const filtered = hasFilter(filter)
+	if (!q && !filtered) return { commits: [], truncated: false }
 	const opts = { query: q, remotes, max: max + 1 }
-	const runs = [git(searchArgs(opts, 'message', escapeRegex), repo), git(searchArgs(opts, 'author', escapeRegex), repo)]
-	if (looksLikeHash(q)) runs.push(git(['-c', 'log.showSignature=false', 'log', '--no-walk', LOG_FORMAT, `${q}^{commit}`, '--'], repo))
+	const runs = q
+		? [git(searchArgs(opts, 'message', escapeRegex, filter), repo), git(searchArgs(opts, 'author', escapeRegex, filter), repo)]
+		: [git(filterLogArgs(filter as HistoryFilter, remotes, max + 1, escapeRegex), repo)]
+	if (q && looksLikeHash(q)) runs.push(git(['-c', 'log.showSignature=false', 'log', '--no-walk', LOG_FORMAT, `${q}^{commit}`, '--'], repo))
 	const results = await Promise.all(runs)
 	if (!results[0].ok) return { error: results[0].err }
 	const seen = new Map<string, LogCommit>()
 	for (const r of results) if (r.ok) for (const c of parseLog(r.out)) seen.set(c.hash, c)
-	const commits = [...seen.values()].sort((a, b) => b.committed - a.committed)
+	const author = filter?.author?.trim().toLowerCase()
+	const commits = [...seen.values()]
+		.filter((c) => !author || c.author.toLowerCase().includes(author) || c.email.toLowerCase().includes(author))
+		.sort((a, b) => b.committed - a.committed)
 	return { commits: commits.slice(0, max), truncated: commits.length > max }
 }
 
