@@ -9,14 +9,14 @@ import { icon, type IconName } from './icons'
 
 const PAGE = 200
 const ROW_H = 26
-const LANE_W = 12
-const LINE_W = 1.6
+const LANE_W = 16
+const LINE_W = 2
 /** Warm, muted lane colours: gold, magenta, violet, brown, teal, sky, coral, olive. */
 // Lane colours; keep in sync with LANE_HEX in tui/ansi.ts so the panel and the terminal app match.
-const PALETTE = ['#f5b544', '#f0648f', '#a78bfa', '#fb923c', '#2dd4bf', '#60a5fa', '#f87171', '#a3e635']
+const PALETTE = ['#60a5fa', '#f0648f', '#a78bfa', '#2dd4bf', '#fb923c', '#e879f9', '#a3e635', '#f87171']
 const laneColor = (i: number) => (i < 0 ? '#8f9bb3' : PALETTE[i % PALETTE.length])
 /** Accent for work in progress (the uncommitted row). */
-const WIP = '#f0a33a'
+const WIP = '#fbbf24'
 
 interface DisplayCommit extends LogCommit {
 	uncommitted?: boolean
@@ -261,21 +261,21 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 	const color = laneColor(row.color)
 	const cx = x(row.col), cy = y.mid
 	// A ring of row background around every dot keeps lines from touching it.
-	svg.append(s('circle', { cx, cy, r: isHead ? 7 : 6, fill: 'var(--row-bg)' }))
+	svg.append(s('circle', { cx, cy, r: isHead ? 8.5 : 7.5, fill: 'var(--row-bg)' }))
 	if (commit.uncommitted) {
-		svg.append(s('circle', { cx, cy, r: 4.5, fill: 'var(--row-bg)', stroke: WIP, 'stroke-width': 2 }))
+		svg.append(s('circle', { cx, cy, r: 5.5, fill: 'var(--row-bg)', stroke: WIP, 'stroke-width': 2 }))
 	} else if (commit.stash) {
 		// Stash: a small rounded square, so it never reads as a commit.
-		svg.append(s('rect', { x: cx - 4, y: cy - 4, width: 8, height: 8, rx: 2, fill: 'var(--row-bg)', stroke: STASH, 'stroke-width': LINE_W }))
+		svg.append(s('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, rx: 2.5, fill: 'var(--row-bg)', stroke: STASH, 'stroke-width': LINE_W }))
 	} else if (isHead) {
 		// Checked out: a ring with a dot inside.
-		svg.append(s('circle', { cx, cy, r: 5, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
-		svg.append(s('circle', { cx, cy, r: 2.3, fill: color }))
+		svg.append(s('circle', { cx, cy, r: 6.5, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
+		svg.append(s('circle', { cx, cy, r: 3, fill: color }))
 	} else if (commit.parents.length > 1) {
 		// Merge commits: hollow rings.
-		svg.append(s('circle', { cx, cy, r: 4, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
+		svg.append(s('circle', { cx, cy, r: 4.8, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
 	} else {
-		svg.append(s('circle', { cx, cy, r: 3.6, fill: color }))
+		svg.append(s('circle', { cx, cy, r: 4.6, fill: color }))
 	}
 	return svg
 }

@@ -4,17 +4,18 @@ export type ColorMode = 'truecolor' | '256' | 'none'
 
 // Lane colours; keep in sync with PALETTE in src/panel.ts.
 export const LANE_HEX = [
-	'#f5b544',
+	'#60a5fa',
 	'#f0648f',
 	'#a78bfa',
-	'#fb923c',
 	'#2dd4bf',
-	'#60a5fa',
-	'#f87171',
-	'#a3e635'
+	'#fb923c',
+	'#e879f9',
+	'#a3e635',
+	'#f87171'
 ] as const
 
-export const UNCOMMITTED_HEX = '#f0a33a'
+export const UNCOMMITTED_HEX = '#fbbf24'
+export const TAG_HEX = '#b6c2d1'
 export const STASH_HEX = '#8f9bb3'
 export const TEXT_HEX = '#e6edf3'
 export const MUTED_HEX = '#8b949e'

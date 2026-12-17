@@ -158,7 +158,7 @@ test('graph view shows uncommitted row and stash square', () => {
 	assert.ok(lines[2].includes('■ stash@{0}'))
 
 	const colored = renderGraphView(page, { width: 80, selectedIndex: 0, mode: 'truecolor', now: NOW_MS })
-	assert.ok(colored.lines[1].includes('\x1b[38;2;240;163;58m┆'), 'uncommitted connector should be amber #f0a33a')
+	assert.ok(colored.lines[1].includes('\x1b[38;2;251;191;36m┆'), 'uncommitted connector should be amber #fbbf24')
 })
 
 test('details view renders labeled metadata and file tree', () => {

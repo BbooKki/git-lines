@@ -5,11 +5,11 @@ html, body { margin: 0; height: 100%; background: var(--orca-background); color:
 	font: 12.5px/1.4 var(--orca-font-sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; }
 /* Strong text: the theme colour pushed towards white (dark themes) or black (light themes). */
-html.dark .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 45%, #ffffff); }
-html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 55%, #000000); }
+html.dark .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 62%, #ffffff); }
+html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #000000); }
 .gl { --fg-strong: var(--orca-foreground); }
 .gl { display: flex; flex-direction: column; height: 100vh; container-type: inline-size;
-	--danger: #e5534b; --ok: #3fb27f; --warn: #f0a33a; --row-bg: var(--orca-background);
+	--danger: #e5534b; --ok: #3fb27f; --warn: #fbbf24; --row-bg: var(--orca-background);
 	--hover: color-mix(in srgb, var(--orca-foreground) 6%, transparent); --press: color-mix(in srgb, var(--orca-foreground) 10%, transparent); }
 .gl-ico { flex: none; display: block; }
 /* Thin scrollbars in the theme's colours (the default ones are bright on dark themes). */
@@ -88,7 +88,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 55%, #00
 /* The divider runs under the label only, never across the lanes. */
 .gl-group-label { flex: 1; display: flex; align-items: center; box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--orca-border) 60%, transparent); }
 .gl-badge { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 650; line-height: 1;
-	color: var(--fg-strong); background: color-mix(in srgb, var(--orca-primary) 20%, transparent); }
+	color: var(--fg-strong); background: color-mix(in srgb, var(--orca-primary) 30%, transparent); }
 .gl-row { --row-bg: var(--orca-background); display: grid; grid-template-columns: auto minmax(0, 1fr) 110px 74px 62px; align-items: center;
 	height: 26px; padding-right: 8px; cursor: default; white-space: nowrap; background: var(--row-bg); transition: background-color .08s ease; }
 .gl-row:hover { --row-bg: color-mix(in srgb, var(--orca-foreground) 5%, var(--orca-background)); }
@@ -97,15 +97,15 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 55%, #00
 .gl-graph { display: block; overflow: visible; }
 .gl-cell-msg { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
 .gl-subject { overflow: hidden; text-overflow: ellipsis; color: var(--fg-strong); }
-.gl-row-merge .gl-subject { color: var(--orca-muted-foreground); }
+.gl-row-merge .gl-subject { color: color-mix(in srgb, var(--orca-muted-foreground) 60%, var(--orca-foreground)); }
 .gl-row-uncommitted { --row-bg: color-mix(in srgb, var(--warn) 9%, var(--orca-background)); box-shadow: inset 3px 0 0 var(--warn); }
 .gl-row-uncommitted .gl-subject { font-weight: 600; color: var(--fg-strong); }
 .gl-badge-wip { color: #1c1d26; background: var(--warn); }
 .gl-badge-stash { color: var(--orca-foreground); background: color-mix(in srgb, #8f9bb3 28%, transparent); }
-.gl-row-stash .gl-subject { color: var(--orca-muted-foreground); font-style: italic; }
+.gl-row-stash .gl-subject { color: var(--orca-muted-foreground); }
 .gl-btn-attn { border-color: color-mix(in srgb, var(--orca-primary) 55%, var(--orca-border)); color: var(--orca-foreground); }
 .gl-btn-attn .gl-ico { color: var(--orca-primary); opacity: 1; }
-.gl-cell-author, .gl-cell-date, .gl-cell-hash { overflow: hidden; text-overflow: ellipsis; color: var(--orca-muted-foreground); padding-left: 8px; }
+.gl-cell-author, .gl-cell-date, .gl-cell-hash { overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--orca-muted-foreground) 55%, var(--orca-foreground)); padding-left: 8px; }
 .gl-cell-date { font-variant-numeric: tabular-nums; }
 .gl-cell-hash { font-family: var(--orca-font-mono); font-size: 11.5px; opacity: .85; }
 
@@ -114,11 +114,13 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 55%, #00
 .gl-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Room for descenders (g, p, y) inside the clipped, cap-trimmed box, without moving the text. */
 .gl-pill-text.gl-t { padding-block: 4px; margin-block: -4px; }
-.gl-pill-head { background: color-mix(in srgb, var(--lane) 22%, transparent); color: var(--fg-strong); }
-.gl-pill-current { background: color-mix(in srgb, var(--lane) 30%, transparent); border: 1.5px solid var(--lane); color: var(--fg-strong); font-weight: 700; gap: 5px; }
+/* Local branches: a soft wash of the lane colour, a softened border and lane-tinted text (easy on the eyes). */
+.gl-pill-head { background: color-mix(in srgb, var(--lane) 16%, transparent); border-color: color-mix(in srgb, var(--lane) 55%, transparent); color: color-mix(in srgb, var(--lane) 45%, var(--fg-strong)); }
+.gl-pill-current { background: color-mix(in srgb, var(--lane) 24%, transparent); border: 1.5px solid color-mix(in srgb, var(--lane) 80%, transparent); color: color-mix(in srgb, var(--lane) 35%, var(--fg-strong)); font-weight: 650; gap: 5px; }
 .gl-pill-current::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--lane); }
-.gl-pill-remote { border-style: dashed; color: var(--orca-muted-foreground); }
-.gl-pill-tag { border-color: var(--orca-border); color: var(--orca-muted-foreground); border-radius: 3px; }
+/* Remote: dashed border, text in the lane colour (lifted towards white so it stays readable). */
+.gl-pill-remote { border-style: dashed; border-color: color-mix(in srgb, var(--lane) 50%, transparent); color: color-mix(in srgb, var(--lane) 50%, var(--orca-muted-foreground)); background: transparent; }
+.gl-pill-tag { border-color: color-mix(in srgb, var(--orca-foreground) 30%, transparent); color: color-mix(in srgb, var(--orca-muted-foreground) 40%, var(--orca-foreground)); border-radius: 3px; }
 
 .gl-more-row { display: flex; justify-content: center; padding: 10px; }
 .gl-empty { padding: 24px 16px; color: var(--orca-muted-foreground); text-align: center; }
@@ -127,7 +129,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 55%, #00
 	border-bottom: 1px solid var(--orca-border); box-shadow: inset 2px 0 0 var(--orca-primary), inset 0 6px 8px -8px rgba(0,0,0,.45); }
 .gl-expand .gl-cell-graph { height: auto; flex: none; position: relative; }
 .gl-x-graph svg { position: absolute; top: 0; left: 0; height: 100%; }
-.gl-expand-wip { box-shadow: inset 3px 0 0 #f0a33a; }
+.gl-expand-wip { box-shadow: inset 3px 0 0 #fbbf24; }
 .gl-x-body { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; padding: 12px 40px 14px 4px; }
 @container (max-width: 760px) { .gl-x-body { grid-template-columns: minmax(0, 1fr); } }
 .gl-x-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -163,7 +165,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 55%, #00
 .gl-file-link:hover { background: var(--hover); }
 .gl-file[aria-expanded="true"] { background: color-mix(in srgb, var(--orca-primary) 14%, transparent); }
 .gl-st { flex: none; width: 15px; text-align: center; font-family: var(--orca-font-mono); font-weight: 700; font-size: 11px; }
-.gl-st-A, .gl-st-U { color: #3fb27f; } .gl-st-M, .gl-st-T { color: #f0a33a; } .gl-st-D { color: #ef6f6c; } .gl-st-R, .gl-st-C { color: #4f8ff7; }
+.gl-st-A, .gl-st-U { color: #3fb27f; } .gl-st-M, .gl-st-T { color: #fbbf24; } .gl-st-D { color: #ef6f6c; } .gl-st-R, .gl-st-C { color: #4f8ff7; }
 .gl-file-name { flex: none; color: var(--fg-strong); }
 .gl-file-dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--orca-muted-foreground); }
 .gl-staged { flex: none; font-size: 10.5px; padding: 0 5px; border-radius: 4px; color: #3fb27f; border: 1px solid color-mix(in srgb, #3fb27f 50%, transparent); }

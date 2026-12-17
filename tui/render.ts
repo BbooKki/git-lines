@@ -6,7 +6,7 @@ import { SIDE, layoutGraph, type Row } from '../src/core/graph.ts'
 import type { RepoPage } from '../src/core/runner.ts'
 import {
 	BADGE_PR_HEX, BAR_BG_HEX, BOLD, DIFF_ADD_HEX, DIFF_DEL_HEX, DIFF_HUNK_HEX, DIM, HEADER_HEX,
-	LANE_HEX, MUTED_HEX, RESET, SEL_BG_HEX, STASH_HEX, TEXT_HEX, UNCOMMITTED_HEX,
+	LANE_HEX, MUTED_HEX, RESET, SEL_BG_HEX, STASH_HEX, TAG_HEX, TEXT_HEX, UNCOMMITTED_HEX,
 	bg, fg, fitLine, padLeft, padRight, style, truncateText, visibleWidth, type ColorMode
 } from './ansi.ts'
 import type { MenuEntry, QuickButton } from './actions_menu.ts'
@@ -169,7 +169,7 @@ function renderRefPills(
 		pills.push(style(label, mode, fg(laneColor, mode), strong ? BOLD : ''))
 	}
 	for (const t of tags) {
-		pills.push(style(`◆ ${truncateText(t, 18)}`, mode, fg(UNCOMMITTED_HEX, mode)))
+		pills.push(style(`◆ ${truncateText(t, 18)}`, mode, fg(TAG_HEX, mode)))
 	}
 	if (stash) {
 		pills.push(style(`■ ${stash.ref}`, mode, fg(STASH_HEX, mode)))
@@ -436,7 +436,7 @@ export function renderButtonBar(buttons: readonly QuickButton[], width: number, 
 		const labelHex = blocked ? MUTED_HEX : b.entry?.destructive ? DIFF_DEL_HEX : TEXT_HEX
 		const chip = mode === 'none'
 			? plain
-			: `${chipBg}${style(` ${b.key}`, mode, fg(LANE_HEX[4], mode), BOLD)}${chipBg}  ${style(b.label, mode, fg(labelHex, mode), blocked ? DIM : '')}${chipBg} ${RESET}`
+			: `${chipBg}${style(` ${b.key}`, mode, fg(LANE_HEX[3], mode), BOLD)}${chipBg}  ${style(b.label, mode, fg(labelHex, mode), blocked ? DIM : '')}${chipBg} ${RESET}`
 		line += `${line ? '  ' : ' '}${chip}`
 		hits.push({ line: lines.length, start, end: start + w - 1, index })
 		col = start + w
@@ -453,7 +453,7 @@ export function renderDiffView(
 	const shortHash = opts.hash === UNCOMMITTED ? 'Uncommitted' : opts.hash.slice(0, 7)
 	const counter = opts.totalFiles && opts.totalFiles > 1 && opts.fileIndex !== undefined ? ` [${opts.fileIndex + 1}/${opts.totalFiles}]` : ''
 	const lines: string[] = [
-		` ${style(`${opts.path} (${shortHash})${counter}`, mode, fg(LANE_HEX[5], mode), BOLD)}`,
+		` ${style(`${opts.path} (${shortHash})${counter}`, mode, fg(LANE_HEX[0], mode), BOLD)}`,
 		''
 	]
 
@@ -511,7 +511,7 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text'): 
 		''
 	]
 	for (const [k, desc] of keys) {
-		lines.push(`  ${style(padRight(k, 16), mode, fg(LANE_HEX[4], mode), BOLD)} ${style(desc, mode, fg(TEXT_HEX, mode))}`)
+		lines.push(`  ${style(padRight(k, 16), mode, fg(LANE_HEX[3], mode), BOLD)} ${style(desc, mode, fg(TEXT_HEX, mode))}`)
 	}
 	return lines
 }
@@ -538,7 +538,7 @@ export function renderHeaderBar(
 		style(opts.repoName, mode, fg(TEXT_HEX, mode), BOLD)
 	]
 	if (opts.branch) {
-		parts.push(style(`[${opts.branch}]`, mode, fg(LANE_HEX[4], mode), BOLD))
+		parts.push(style(`[${opts.branch}]`, mode, fg(LANE_HEX[3], mode), BOLD))
 	}
 	if (opts.upstream) {
 		const ab = `${opts.ahead > 0 ? `↑${opts.ahead}` : ''}${opts.behind > 0 ? `↓${opts.behind}` : ''}`
@@ -644,7 +644,7 @@ export function renderInputPromptView(
 		` ${style(opts.title, mode, fg(LANE_HEX[0], mode), BOLD)}`,
 		'',
 		` ${style(opts.label, mode, fg(MUTED_HEX, mode))}`,
-		`   ${style('> ', mode, fg(LANE_HEX[4], mode), BOLD)}${style(`${opts.value}_`, mode, fg(TEXT_HEX, mode))}`,
+		`   ${style('> ', mode, fg(LANE_HEX[3], mode), BOLD)}${style(`${opts.value}_`, mode, fg(TEXT_HEX, mode))}`,
 		''
 	]
 	if (opts.error) {
