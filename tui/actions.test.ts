@@ -100,7 +100,7 @@ test('renderActionMenuView and renderInputPromptView render cleanly', () => {
 })
 
 test('throwaway repo: creates branch, stages/discards file, and blocks protected branch delete', async () => {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-lanes-tui-'))
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-lines-tui-'))
 	const git = (...args: string[]) => execFileSync('git', args, { cwd: dir }).toString().trim()
 	try {
 		git('init', '-b', 'main')
@@ -198,7 +198,7 @@ test('parseInputKeys turns a left click into click:col;row and ignores the relea
 })
 
 test('throwaway repo: history filters by author, path and search text', async () => {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-lanes-filter-'))
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-lines-filter-'))
 	try {
 		const g = (args: string[], name = 'Kim') => execFileSync('git', ['-c', `user.name=${name}`, '-c', `user.email=${name.toLowerCase()}@x.com`, ...args], { cwd: dir })
 		g(['init', '-q', '-b', 'main'])

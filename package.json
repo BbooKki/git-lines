@@ -1,9 +1,9 @@
 {
-  "name": "git-lanes",
+  "name": "git-lines",
   "version": "0.7.4",
   "private": true,
   "type": "module",
   "bin": {
-    "git-lanes": "./tui/cli.ts"
+    "git-lines": "./tui/cli.ts"
   }
 }

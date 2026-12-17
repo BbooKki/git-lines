@@ -1,4 +1,4 @@
-// Git Lanes worker: bridges Orca's panel protocol to the shared git runner and watches the selected repo.
+// Git Lines worker: bridges Orca's panel protocol to the shared git runner and watches the selected repo.
 import type { OrcaWorkerApi } from 'orca/worker'
 import fs from 'node:fs'
 import path from 'node:path'

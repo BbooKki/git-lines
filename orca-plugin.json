@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
-  "id": "git-lanes",
-  "name": "Git Lanes",
+  "id": "git-lines",
+  "name": "Git Lines",
   "version": "0.7.4",
-  "description": "A commit graph for Orca: branches as colored lanes, commit details, uncommitted changes and quick actions.",
+  "description": "A commit graph for Orca: branches as colored lines, commit details, uncommitted changes and quick actions.",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.300"
@@ -14,8 +14,8 @@
   "contributes": {
     "panels": [
       {
-        "id": "git-lanes",
-        "title": "Git Lanes",
+        "id": "git-lines",
+        "title": "Git Lines",
         "icon": "branch",
         "entry": "src/panel.ts",
         "ui": "html",
@@ -26,7 +26,7 @@
       {
         "key": "protectedBranches",
         "title": "Protected branches",
-        "description": "Comma-separated branch names or globs (* matches anything). Git Lanes refuses to delete, rename or force-push these.",
+        "description": "Comma-separated branch names or globs (* matches anything). Git Lines refuses to delete, rename or force-push these.",
         "type": "string",
         "default": "main, master, dev, develop, release/*, hotfix/*, *-prod",
         "multiline": false

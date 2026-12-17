@@ -62,7 +62,7 @@ test('Canvas primitives: fillCircle, clearCircle, drawSegment, and dashed stroke
 test('detectGraphMode and parseCellSizeResponse handle flags, env, and CSI replies', () => {
 	assert.equal(detectGraphMode(['--graph=image'], { TERM_PROGRAM: 'Apple_Terminal' }), 'image')
 	assert.equal(detectGraphMode(['--graph=text'], { TERM_PROGRAM: 'Orca', ORCA_TERMINAL_HANDLE: 'term_1' }), 'text')
-	assert.equal(detectGraphMode([], { GIT_LANES_GRAPH: 'image' }), 'image')
+	assert.equal(detectGraphMode([], { GIT_LINES_GRAPH: 'image' }), 'image')
 	assert.equal(detectGraphMode([], { ORCA_TERMINAL_HANDLE: 'term_1' }), 'image')
 	assert.equal(detectGraphMode([], { TERM_PROGRAM: 'iTerm.app' }), 'image')
 	assert.equal(detectGraphMode([], { TERM_PROGRAM: 'Apple_Terminal', TERM: 'xterm-256color' }), 'text')

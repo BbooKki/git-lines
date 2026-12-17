@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Git Lanes TUI CLI entrypoint.
+// Git Lines TUI CLI entrypoint.
 import path from 'node:path'
 import { loadRepo, repoRoot } from '../src/core/runner.ts'
 import { detectColorMode, fitLine } from './ansi.ts'
@@ -11,7 +11,7 @@ async function main(): Promise<void> {
 	const args = process.argv.slice(2)
 	if (args.includes('--help') || args.includes('-h')) {
 		process.stdout.write(
-			'Usage: git-lanes [path] [--snapshot] [--no-remotes] [--graph=image|text]\n\n' +
+			'Usage: git-lines [path] [--snapshot] [--no-remotes] [--graph=image|text]\n\n' +
 			'Options:\n' +
 			'  --snapshot           Print one rendered graph frame and exit (non-interactive)\n' +
 			'  --no-remotes         Start with remote branches hidden (press o to toggle)\n' +
@@ -27,7 +27,7 @@ async function main(): Promise<void> {
 	const targetArg = args.find((a) => !a.startsWith('-')) ?? process.cwd()
 	const root = await repoRoot(path.resolve(targetArg))
 	if (!root) {
-		process.stdout.write(`git-lanes: "${targetArg}" is not inside a Git repository.\n`)
+		process.stdout.write(`git-lines: "${targetArg}" is not inside a Git repository.\n`)
 		process.exit(1)
 	}
 
@@ -36,7 +36,7 @@ async function main(): Promise<void> {
 		const mode = detectColorMode()
 		const page = await loadRepo({ repo: root, branches: [], remotes, max: 40, skip: 0 })
 		if ('error' in page) {
-			process.stdout.write(`git-lanes: ${page.error}\n`)
+			process.stdout.write(`git-lines: ${page.error}\n`)
 			process.exit(1)
 		}
 		const repoName = root.split('/').pop() || root

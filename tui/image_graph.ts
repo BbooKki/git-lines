@@ -29,7 +29,7 @@ export function detectGraphMode(
 		if (a === '--graph=image') return 'image'
 		if (a === '--graph=text') return 'text'
 	}
-	const envGraph = (env.GIT_LANES_GRAPH ?? '').toLowerCase()
+	const envGraph = (env.GIT_LINES_GRAPH ?? '').toLowerCase()
 	if (envGraph === 'image') return 'image'
 	if (envGraph === 'text') return 'text'
 

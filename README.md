@@ -1,4 +1,4 @@
-# Git Lanes for Orca
+# Git Lines for Orca
 
 A commit graph in Orca's right sidebar: every branch as a coloured lane, with commit
 details, uncommitted changes and quick branch actions.
@@ -20,11 +20,11 @@ details, uncommitted changes and quick branch actions.
   create a branch at any commit, copy hash / subject / branch name
 - Double-click a branch label to check it out; Fetch, Pull and Push with ahead/behind counts
 - Branch, tag and stash menus: rename, delete (also on the remote), push tags, apply / pop / drop stashes
-- Protected branches (Settings → Git Lanes): no delete, rename or force push from the panel
+- Protected branches (Settings → Git Lines): no delete, rename or force push from the panel
 
 ## Install
 
-    orca plugin install BbooKki/git-lanes
+    orca plugin install BbooKki/git-lines
 
 Orca shows what the plugin asks for (read your workspaces, keep its own settings) and
 the command to approve it.
@@ -34,7 +34,7 @@ the command to approve it.
 Requires **Node.js >= 22.18** (runs `.ts` files directly with zero dependencies).
 
     node tui/cli.ts [path]              # run directly from the repo
-    npm link && git-lanes [path]        # or install globally as `git-lanes`
+    npm link && git-lines [path]        # or install globally as `git-lines`
 
 Remote branches are shown by default; start with `--no-remotes` to hide them.
 

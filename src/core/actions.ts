@@ -19,7 +19,7 @@ export function isProtected(branch: string, patterns: readonly string[]): boolea
 
 /** Why this action would harm a protected branch, or null. */
 export function protectionProblem(a: Action, patterns: readonly string[]): string | null {
-	const guard = (b: string, what: string) => (isProtected(b, patterns) ? `${b} is a protected branch: ${what} is blocked. Change the list in Settings → Git Lanes.` : null)
+	const guard = (b: string, what: string) => (isProtected(b, patterns) ? `${b} is a protected branch: ${what} is blocked. Change the list in Settings → Git Lines.` : null)
 	switch (a.kind) {
 		case 'deleteBranch': return guard(a.name, 'deleting it')
 		case 'deleteRemoteBranch': return guard(a.name, 'deleting it on the remote')

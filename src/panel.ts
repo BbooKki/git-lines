@@ -1,4 +1,4 @@
-// Git Lanes panel: an HTML panel drawn with plain DOM and SVG.
+// Git Lines panel: an HTML panel drawn with plain DOM and SVG.
 import { SIDE, layoutGraph, type Row } from './core/graph'
 import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
@@ -839,7 +839,7 @@ function rowMenu(commit: DisplayCommit, x: number, y: number, clickedRef: { name
 /** Rename / push / delete items for a clicked branch label, with protected branches locked. */
 function branchManageItems(ref: { name: string; kind: string }): MenuItem[] {
 	const data = state.data as LoadOutput
-	const guard = (name: string) => (isProtected(name, data.protected) ? `${name} is protected (Settings → Git Lanes)` : undefined)
+	const guard = (name: string) => (isProtected(name, data.protected) ? `${name} is protected (Settings → Git Lines)` : undefined)
 	if (ref.kind === 'head') {
 		const isCurrent = ref.name === data.head.branch
 		return [

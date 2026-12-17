@@ -1,4 +1,4 @@
-// A small set of 24x24 line icons drawn for Git Lanes. Each is one or more SVG path strings,
+// A small set of 24x24 line icons drawn for Git Lines. Each is one or more SVG path strings,
 // stroked with the current text colour so they follow the theme.
 const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
 

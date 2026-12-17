@@ -224,11 +224,11 @@ test('color mode supports truecolor, 256-color fallback, and NO_COLOR', () => {
 	assert.equal(rgbTo256(201, 162, 39), 179)
 
 	const barTrue = renderHeaderBar({
-		repoName: 'git-lanes', branch: 'dev', upstream: 'origin/dev', ahead: 1, behind: 0,
+		repoName: 'git-lines', branch: 'dev', upstream: 'origin/dev', ahead: 1, behind: 0,
 		remotes: false, searchQuery: null, inProgress: null, width: 80, mode: 'truecolor'
 	})
 	const bar256 = renderHeaderBar({
-		repoName: 'git-lanes', branch: 'dev', upstream: 'origin/dev', ahead: 1, behind: 0,
+		repoName: 'git-lines', branch: 'dev', upstream: 'origin/dev', ahead: 1, behind: 0,
 		remotes: false, searchQuery: null, inProgress: null, width: 80, mode: '256'
 	})
 	assert.ok(barTrue.includes('\x1b[38;2;'))

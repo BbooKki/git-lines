@@ -1,4 +1,4 @@
-// Pure "lines out" renderers for the Git Lanes TUI (no TTY / stdout side effects).
+// Pure "lines out" renderers for the Git Lines TUI (no TTY / stdout side effects).
 import { DEFAULT_PROTECTED, isProtected } from '../src/core/actions.ts'
 import { buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from '../src/core/format.ts'
 import { UNCOMMITTED, type CommitInfo, type FileChange, type LogCommit, type RefInfo, type StashEntry } from '../src/core/git.ts'
@@ -506,7 +506,7 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text'): 
 		['q', 'Quit']
 	]
 	const lines = [
-		` ${style('Git Lanes TUI — Keybindings', mode, fg(LANE_HEX[0], mode), BOLD)}`,
+		` ${style('Git Lines TUI — Keybindings', mode, fg(LANE_HEX[0], mode), BOLD)}`,
 		` ${style(`Graph mode: ${graphMode === 'image' ? 'image (OSC 1337)' : 'text (box-drawing)'}`, mode, fg(MUTED_HEX, mode))}`,
 		''
 	]
@@ -534,7 +534,7 @@ export function renderHeaderBar(
 ): string {
 	const { mode, width } = opts
 	const parts: string[] = [
-		style('Git Lanes', mode, fg(LANE_HEX[0], mode), BOLD),
+		style('Git Lines', mode, fg(LANE_HEX[0], mode), BOLD),
 		style(opts.repoName, mode, fg(TEXT_HEX, mode), BOLD)
 	]
 	if (opts.branch) {

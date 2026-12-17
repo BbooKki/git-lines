@@ -1,4 +1,4 @@
-// Context-aware action menu items for the Git Lanes TUI.
+// Context-aware action menu items for the Git Lines TUI.
 import {
 	DEFAULT_PROTECTED, describe, isDestructive, protectionProblem,
 	type Action, type InProgress

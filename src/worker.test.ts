@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 function makeRepo(): string {
-	const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lanes-test-')))
+	const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lines-test-')))
 	const g = (...args: string[]) => execFileSync('git', args, { cwd: dir, env: { ...process.env, GIT_AUTHOR_DATE: '1700000000 +0000', GIT_COMMITTER_DATE: '1700000000 +0000' } })
 	g('init', '-q', '-b', 'main')
 	g('config', 'user.name', 'Tester')
@@ -110,7 +110,7 @@ test('creates and checks out branches, and refuses names that are options or inv
 
 test('checking out a remote branch creates a local tracking branch', async () => {
 	const { repo, worker } = await setup()
-	const remote = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lanes-remote-')))
+	const remote = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lines-remote-')))
 	execFileSync('git', ['init', '-q', '--bare'], { cwd: remote })
 	execFileSync('git', ['remote', 'add', 'origin', remote], { cwd: repo })
 	execFileSync('git', ['push', '-q', 'origin', 'feature:remote-only'], { cwd: repo })
@@ -224,7 +224,7 @@ test('actions are validated before git runs them', async () => {
 
 // ---------- step 2: branches, tags, stashes, push / pull, protection ----------
 function withRemote(repo: string): string {
-	const remote = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lanes-remote-')))
+	const remote = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lines-remote-')))
 	execFileSync('git', ['init', '-q', '--bare', '-b', 'main'], { cwd: remote })
 	sh(repo, 'remote', 'add', 'origin', remote)
 	sh(repo, 'push', '-q', '-u', 'origin', 'main')
@@ -254,7 +254,7 @@ test('push (with upstream), pull, rename and delete branches, remote delete', as
 	assert.deepEqual(await run({ kind: 'push', remote: 'origin', branch: 'feature', setUpstream: true, force: false }), { error: null })
 	assert.equal(sh(repo, 'rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/feature')
 	// Someone else pushes to main; pull brings it in.
-	const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lanes-other-')))
+	const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lines-other-')))
 	execFileSync('git', ['clone', '-q', remote, other])
 	sh(other, 'config', 'user.name', 'O'); sh(other, 'config', 'user.email', 'o@x')
 	fs.writeFileSync(path.join(other, 'c.txt'), 'c'); sh(other, 'add', '.'); sh(other, 'commit', '-qm', 'from other'); sh(other, 'push', '-q')

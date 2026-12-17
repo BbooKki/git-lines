@@ -1,4 +1,4 @@
-// Interactive terminal controller for Git Lanes (TUI v2: browser + actions).
+// Interactive terminal controller for Git Lines (TUI v2: browser + actions).
 import path from 'node:path'
 import { DEFAULT_PROTECTED, describe, isDestructive, protectionProblem, validate, type Action } from '../src/core/actions.ts'
 import type { CommitInfo, FileChange } from '../src/core/git.ts'
@@ -220,7 +220,7 @@ export async function runTui(
 	opts: { remotes?: boolean } = {}
 ): Promise<void> {
 	if (!process.stdin.isTTY || !process.stdout.isTTY) {
-		throw new Error('git-lanes TUI requires an interactive terminal (TTY).')
+		throw new Error('git-lines TUI requires an interactive terminal (TTY).')
 	}
 
 	const state = createInitialState(repo)
@@ -249,7 +249,7 @@ export async function runTui(
 	const failExit = (err: unknown) => {
 		cleanup()
 		const msg = err instanceof Error ? err.message : String(err)
-		process.stdout.write(`git-lanes: ${msg}\n`)
+		process.stdout.write(`git-lines: ${msg}\n`)
 		process.exit(1)
 	}
 
