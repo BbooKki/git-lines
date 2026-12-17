@@ -7,7 +7,7 @@ import {
 	type RepoPage
 } from '../src/core/runner.ts'
 import { buildActionMenu, buildQuickButtons, type MenuEntry, type QuickButton } from './actions_menu.ts'
-import { detectColorMode, fitLine, type ColorMode } from './ansi.ts'
+import { detectColorMode, fitLine, sliceCols, type ColorMode } from './ansi.ts'
 import {
 	detectGraphMode, formatIterm2Image, imageGraphCols, queryCellSize, renderGraphStripPng,
 	type CellSize, type GraphMode
@@ -315,6 +315,11 @@ export async function runTui(
 		return ''
 	}
 
+	// What is on screen now, so a key press rewrites only the rows that changed (and never flashes the graph picture).
+	let lastFrame: string[] | null = null
+	let lastOverlay = ''
+	let forceFullRedraw = true
+
 	const render = () => {
 		// Use the real window size: a floor here makes lines longer than the window, and the terminal wraps them.
 		const width = Math.max(1, process.stdout.columns ?? 100)
@@ -404,7 +409,12 @@ export async function runTui(
 				const visible = out.lines.slice(scroll, scroll + bodyHeight)
 				const relSel = selLine - scroll
 				if (relSel >= 0 && relSel < visible.length) {
-					visible[relSel] = highlightRow(visible[relSel], width, true, state.mode)
+					const line = visible[relSel]
+					// Picture mode: the highlight starts right of the graph, so moving it never repaints (erases) the image.
+					const keep = state.graphCache?.graphMode === 'image' ? 1 + out.graphCols : 0
+					visible[relSel] = keep
+						? sliceCols(line, 0, keep) + highlightRow(sliceCols(line, keep), width - keep, true, state.mode)
+						: highlightRow(line, width, true, state.mode)
 				}
 				bodyLines = visible
 			}
@@ -444,14 +454,19 @@ export async function runTui(
 		})
 
 		let imageOverlay = ''
+		let imageCols = 0
 		if (state.view === 'graph' && state.page && state.items.length > 0 && !state.error) {
 			const out = getGraphOutput(state.page, width)
 			imageOverlay = getImageOverlay(state.page, out, scroll, bodyHeight)
+			if (imageOverlay) imageCols = out.graphCols
 		}
 
-		const frameLines = [header, ...visibleBody.slice(0, bodyHeight), ...(bar?.lines ?? []), footer].slice(0, height)
-		const frame = frameLines.map((l) => `\x1b[2K${fitLine(l, width)}`).join('\n')
-		process.stdout.write(`\x1b[H${frame}${imageOverlay}`)
+		const frameLines = [header, ...visibleBody.slice(0, bodyHeight), ...(bar?.lines ?? []), footer].slice(0, height).map((l) => fitLine(l, width))
+		const full = forceFullRedraw || !lastFrame || imageOverlay !== lastOverlay
+		process.stdout.write(frameUpdate(lastFrame, frameLines, { full, imageCols, bodyRows: bodyHeight }) + (full ? imageOverlay : ''))
+		lastFrame = frameLines
+		lastOverlay = imageOverlay
+		forceFullRedraw = false
 	}
 
 	const reload = async () => {
@@ -769,6 +784,7 @@ export async function runTui(
 	// Clear first: a shrinking window can leave stale cells and image pixels behind the new frame.
 	const onResize = () => {
 		state.imageStripCache = null
+		forceFullRedraw = true
 		process.stdout.write('\x1b[2J')
 		render()
 	}
@@ -1066,4 +1082,27 @@ function keepInView(scroll: number, targetLine: number, viewHeight: number, tota
 /** The graph picture fits when it leaves room for at least a short subject beside it. */
 export function imageFits(graphCols: number, width: number): boolean {
 	return 1 + graphCols + 2 + 12 <= width
+}
+
+/**
+ * Terminal output that turns the previous frame into the next one. A full redraw rewrites every row; otherwise only
+ * changed rows are rewritten. In picture mode (imageCols > 0) body rows are rewritten from just right of the graph,
+ * because clearing the graph cells would erase the picture and force it to be sent (and flash) again.
+ */
+export function frameUpdate(prev: readonly string[] | null, next: readonly string[], opts: { full: boolean; imageCols: number; bodyRows: number }): string {
+	if (opts.full || !prev || prev.length !== next.length) {
+		return `\x1b[H${next.map((l) => `\x1b[2K${l}`).join('\n')}`
+	}
+	let out = ''
+	for (let i = 0; i < next.length; i++) {
+		if (next[i] === prev[i]) continue
+		const isBody = i >= 1 && i <= opts.bodyRows
+		if (opts.imageCols > 0 && isBody) {
+			const from = 1 + opts.imageCols
+			out += `\x1b[${i + 1};${from + 1}H\x1b[K${sliceCols(next[i], from)}`
+		} else {
+			out += `\x1b[${i + 1};1H\x1b[2K${next[i]}`
+		}
+	}
+	return out
 }

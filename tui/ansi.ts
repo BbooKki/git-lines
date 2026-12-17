@@ -162,6 +162,39 @@ export function fitLine(s: string, width: number): string {
 	return out.includes('\x1b[') ? `${out}${RESET}` : out
 }
 
+/**
+ * The part of a styled line between visible columns `from` (inclusive) and `to` (exclusive), keeping the colours
+ * in effect at `from`. A wide character that straddles a boundary is left out.
+ */
+export function sliceCols(s: string, from: number, to = Infinity): string {
+	let col = 0
+	let out = ''
+	let sgr = ''
+	let started = false
+	let i = 0
+	while (i < s.length && col < to) {
+		if (s[i] === '\x1b') {
+			const m = /^\x1b\[[0-9;?]*[A-Za-z]/.exec(s.slice(i))
+			if (m) {
+				if (m[0].endsWith('m')) sgr = m[0] === RESET || m[0] === '\x1b[m' ? '' : sgr + m[0]
+				if (started) out += m[0]
+				i += m[0].length
+				continue
+			}
+		}
+		const cp = s.codePointAt(i) ?? 0
+		const ch = String.fromCodePoint(cp)
+		const w = charWidth(cp)
+		if (col >= from && col + w <= to) {
+			if (!started) { out += sgr; started = true }
+			out += ch
+		}
+		col += w
+		i += ch.length
+	}
+	return out.includes('\x1b[') ? `${out}${RESET}` : out
+}
+
 export function padRight(s: string, width: number): string {
 	const w = visibleWidth(s)
 	return w >= width ? s : s + ' '.repeat(width - w)

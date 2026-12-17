@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
-import { LANE_HEX, detectColorMode, fg, fitLine, rgbTo256, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
-import { imageFits, parseInputKeys } from './app.ts'
+import { LANE_HEX, detectColorMode, fg, fitLine, rgbTo256, sliceCols, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
+import { frameUpdate, imageFits, parseInputKeys } from './app.ts'
 import { renderDetailsView, renderDiffView, renderFooterBar, renderGraphNode, renderGraphView, renderHeaderBar, renderHelpView } from './render.ts'
 
 const NOW_SEC = 1_765_872_000
@@ -426,4 +426,26 @@ test('remotes toggle is o, refresh is r: in the help and the footer', () => {
 	assert.ok(!help.includes('Toggle remote branches'), 'old r = remotes entry is gone')
 	const footer = stripAnsi(renderFooterBar({ view: 'graph', statusText: '', width: 200, mode: 'none' }))
 	assert.ok(footer.includes('o remotes') && footer.includes('r refresh'), footer)
+})
+
+test('sliceCols cuts by visible columns and keeps the colour in effect at the cut', () => {
+	assert.equal(sliceCols('hello world', 6), 'world')
+	assert.equal(sliceCols('hello world', 0, 5), 'hello')
+	const red = '\x1b[31mabc\x1b[0mdef'
+	assert.equal(sliceCols(red, 1, 4), '\x1b[31mbc\x1b[0md\x1b[0m')
+	assert.equal(stripAnsi(sliceCols('한글ab', 2)), '글ab')
+	assert.equal(stripAnsi(sliceCols('한글ab', 1)), '글ab', 'a wide char cut in half is left out')
+})
+
+test('frameUpdate rewrites only changed rows, and in picture mode starts right of the graph', () => {
+	const prev = ['header', ' ┆  row one', ' ┆  row two', ' ┆  row three', 'footer']
+	const next = ['header', ' ┆  row one', ' ┆  ROW TWO', ' ┆  row three', 'footer!']
+	const full = frameUpdate(prev, next, { full: true, imageCols: 2, bodyRows: 3 })
+	assert.ok(full.startsWith('\x1b[H') && full.includes('row one') && full.includes('header'), 'full redraw writes everything')
+	const text = frameUpdate(prev, next, { full: false, imageCols: 0, bodyRows: 3 })
+	assert.equal(text, '\x1b[3;1H\x1b[2K ┆  ROW TWO\x1b[5;1H\x1b[2Kfooter!', 'text mode: whole changed rows only')
+	const image = frameUpdate(prev, next, { full: false, imageCols: 2, bodyRows: 3 })
+	assert.equal(image, '\x1b[3;4H\x1b[K ROW TWO\x1b[5;1H\x1b[2Kfooter!', 'picture mode: body row rewritten from column 4, the graph cells (2-3) untouched')
+	assert.ok(!image.includes('row one') && !image.includes('header'), 'unchanged rows are not sent')
+	assert.equal(frameUpdate(prev, prev, { full: false, imageCols: 2, bodyRows: 3 }), '', 'nothing changed: nothing sent')
 })
