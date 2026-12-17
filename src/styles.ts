@@ -78,6 +78,16 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-filterbar[hidden] { display: none; }
 .gl-filter-label { font-size: 10.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--orca-muted-foreground); padding: 0 2px; }
 .gl-fwrap { flex: 0 1 170px; }
+.gl-suggest-anchor { position: relative; display: flex; }
+.gl-suggest-anchor > .gl-search-wrap { flex: 1; }
+/* Author suggestions: a small popover right under the box. */
+.gl-suggest { position: absolute; top: calc(100% + 4px); left: 0; min-width: 100%; max-width: 280px; z-index: 30; padding: 4px;
+	background: var(--orca-popover); color: var(--orca-popover-foreground); border: 1px solid var(--orca-border); border-radius: 7px;
+	box-shadow: 0 8px 24px color-mix(in srgb, #000 35%, transparent); }
+.gl-suggest[hidden] { display: none; }
+.gl-suggest-item { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
+.gl-suggest-item > .gl-ico { flex: none; opacity: .6; }
+.gl-suggest-item:hover, .gl-suggest-item[aria-selected="true"] { background: var(--hover); }
 .gl-fwrap-path { flex: 1 1 220px; }
 .gl-finput { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--orca-foreground); font: inherit; }
 .gl-check { display: inline-flex; align-items: center; gap: 6px; color: var(--orca-foreground); user-select: none; }

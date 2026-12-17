@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { buildFileTree, dateGroup, escapeRegex, looksLikeHash, mergeInfo, shortTime } from './core/format'
+import { authorSuggestions, buildFileTree, dateGroup, escapeRegex, looksLikeHash, mergeInfo, shortTime } from './core/format'
 
 test('merge subjects become a badge and the merged branch', () => {
 	assert.deepEqual(mergeInfo('Merge pull request #174 from acme/fix/APP-1360-offline-nonfatal'), { badge: 'PR #174', branch: 'fix/APP-1360-offline-nonfatal' })
@@ -57,4 +57,13 @@ test('file tree keeps a folder that has both files and sub-folders', () => {
 	const src = tree[0]
 	assert.ok(src.kind === 'dir' && src.name === 'src' && src.count === 2)
 	if (src.kind === 'dir') assert.deepEqual(src.children.map((n) => n.name), ['ui', 'a.ts'])
+})
+
+test('author suggestions merge case-only spellings, match anywhere, rank prefix then activity', () => {
+	const authors = ['dylan', 'Dylan', 'dylan', 'Kim Dyl', 'Lee', 'Lee', 'Lee', 'Lee']
+	assert.deepEqual(authorSuggestions(authors, 'dyl'), ['dylan', 'Kim Dyl'], 'one dylan (most used spelling), prefix match first')
+	assert.deepEqual(authorSuggestions(authors, 'E'), ['Lee'])
+	assert.deepEqual(authorSuggestions(authors, '  '), [], 'nothing typed: no list')
+	assert.deepEqual(authorSuggestions(authors, 'lee'), [], 'an exact match needs no suggestion')
+	assert.equal(authorSuggestions(Array.from({ length: 20 }, (_, i) => `a${i}`), 'a').length, 8)
 })

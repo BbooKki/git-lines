@@ -94,3 +94,30 @@ export function buildFileTree<F extends { path: string }>(files: readonly F[]): 
 	}
 	return toNodes(root, '')
 }
+
+/**
+ * Author suggestions for the filter box: spellings that differ only in case ("dylan" / "Dylan") become one entry
+ * (the most-used spelling), names containing the typed text match, prefix matches first, then the most active.
+ */
+export function authorSuggestions(authors: readonly string[], typed: string, limit = 8): string[] {
+	const q = typed.trim().toLowerCase()
+	if (!q) return []
+	const byKey = new Map<string, Map<string, number>>()
+	for (const a of authors) {
+		const key = a.trim().toLowerCase()
+		if (!key) continue
+		const spellings = byKey.get(key) ?? new Map<string, number>()
+		spellings.set(a, (spellings.get(a) ?? 0) + 1)
+		byKey.set(key, spellings)
+	}
+	const people = [...byKey.entries()].map(([key, spellings]) => {
+		const [name] = [...spellings.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0]
+		const count = [...spellings.values()].reduce((n, c) => n + c, 0)
+		return { key, name, count }
+	})
+	return people
+		.filter((p) => p.key.includes(q) && p.key !== q)
+		.sort((x, y) => Number(y.key.startsWith(q)) - Number(x.key.startsWith(q)) || y.count - x.count || x.name.localeCompare(y.name))
+		.slice(0, limit)
+		.map((p) => p.name)
+}

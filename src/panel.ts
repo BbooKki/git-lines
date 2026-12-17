@@ -3,7 +3,7 @@ import { SIDE, layoutGraph, type Row } from './core/graph'
 import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
-import { buildFileTree, dateGroup, mergeInfo, type FileTree } from './core/format'
+import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, type Action, type PullMode, type ResetMode } from './core/actions'
 import { icon, type IconName } from './icons'
 
@@ -135,15 +135,16 @@ const filterBtn = btn('Filter', { icon: 'filter', variant: 'ghost', title: 'Filt
 const filterCount = h('span', { class: 'gl-count' })
 filterBtn.append(filterCount)
 filterBtn.classList.add('gl-collapsible')
-const authorList = h('datalist', { id: 'gl-authors' })
-// The suggestion list is attached only while there is text, so the browser never pops it open on focus or click.
-const authorBox = h('input', { class: 'gl-finput', type: 'search', placeholder: 'Author', 'aria-label': 'Filter by author', autocomplete: 'off', spellcheck: false })
+// Our own suggestion list, drawn under the box (the browser's <datalist> popup lands in the wrong place in a panel).
+const authorBox = h('input', { class: 'gl-finput', type: 'search', placeholder: 'Author', 'aria-label': 'Filter by author', autocomplete: 'off', spellcheck: false,
+	role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': 'gl-author-suggest' })
+const authorSuggest = h('div', { class: 'gl-suggest', id: 'gl-author-suggest', role: 'listbox', hidden: true })
 const pathBox = h('input', { class: 'gl-finput gl-finput-path', type: 'search', placeholder: 'File or folder, e.g. lib/controller', 'aria-label': 'Filter by file or folder', spellcheck: false })
 const sinceSelect = h('select', { class: 'gl-select', 'aria-label': 'Filter by date' }, ...Object.entries(SINCE_CHOICES).map(([v, label]) => h('option', { value: v }, label)))
 const clearFiltersBtn = btn('Clear', { variant: 'ghost', size: 'sm', title: 'Clear all filters' })
 filterBar.append(
 	h('span', { class: 'gl-filter-label' }, 'Filter'),
-	h('label', { class: 'gl-search-wrap gl-fwrap' }, icon('user', 13), authorBox), authorList,
+	h('div', { class: 'gl-fwrap gl-suggest-anchor' }, h('label', { class: 'gl-search-wrap' }, icon('user', 13), authorBox), authorSuggest),
 	h('label', { class: 'gl-search-wrap gl-fwrap gl-fwrap-path' }, icon('folder', 13), pathBox),
 	h('label', { class: 'gl-picker' }, icon('clock', 13), sinceSelect, icon('chevron', 12)),
 	clearFiltersBtn
@@ -1143,7 +1144,7 @@ let filterTimer: ReturnType<typeof setTimeout> | undefined
 function setFilter(f: HistoryFilter, run = false): void {
 	state.filter = f
 	authorBox.value = f.author ?? ''
-	authorBox.removeAttribute('list')
+	closeSuggest()
 	pathBox.value = f.path ?? ''
 	sinceSelect.value = f.since ?? ''
 	updateFilterUi()
@@ -1155,23 +1156,59 @@ function readFilter(): void {
 	clearTimeout(filterTimer)
 	filterTimer = setTimeout(() => void runSearch(), 300)
 }
+let authorNames: string[] = []
+let suggestIndex = -1
 function updateAuthors(): void {
-	const names = [...new Set((state.data?.commits ?? []).map((c) => c.author))].sort((a, b) => a.localeCompare(b))
-	authorList.replaceChildren(...names.map((n) => h('option', { value: n })))
+	authorNames = (state.data?.commits ?? []).map((c) => c.author)
+}
+function closeSuggest(): void {
+	authorSuggest.hidden = true
+	authorSuggest.replaceChildren()
+	authorBox.setAttribute('aria-expanded', 'false')
+	suggestIndex = -1
+}
+function openSuggest(): void {
+	const names = authorSuggestions(authorNames, authorBox.value)
+	if (names.length === 0) { closeSuggest(); return }
+	suggestIndex = -1
+	authorSuggest.replaceChildren(...names.map((name, i) => {
+		const item = h('div', { class: 'gl-suggest-item', role: 'option', id: `gl-author-opt-${i}`, 'aria-selected': 'false' }, icon('user', 12), h('span', {}, name))
+		// mousedown, not click: the box must not lose focus (and close the list) before the pick lands.
+		item.addEventListener('mousedown', (e) => { e.preventDefault(); pickAuthor(name) })
+		return item
+	}))
+	authorSuggest.hidden = false
+	authorBox.setAttribute('aria-expanded', 'true')
+}
+function moveSuggest(step: number): void {
+	const items = [...authorSuggest.children] as HTMLElement[]
+	if (!items.length) return
+	suggestIndex = (suggestIndex + step + items.length) % items.length
+	items.forEach((el, i) => el.setAttribute('aria-selected', String(i === suggestIndex)))
+	authorBox.setAttribute('aria-activedescendant', items[suggestIndex].id)
+}
+function pickAuthor(name: string): void {
+	authorBox.value = name
+	closeSuggest()
+	readFilter()
 }
 filterBtn.addEventListener('click', () => {
 	filterBar.hidden = !filterBar.hidden
 	updateFilterUi()
 })
-authorBox.addEventListener('input', () => {
-	if (authorBox.value.trim()) authorBox.setAttribute('list', 'gl-authors')
-	else authorBox.removeAttribute('list')
-	readFilter()
+authorBox.addEventListener('input', () => { openSuggest(); readFilter() })
+authorBox.addEventListener('blur', () => closeSuggest())
+authorBox.addEventListener('keydown', (e) => {
+	const open = !authorSuggest.hidden
+	if (e.key === 'ArrowDown' && open) { e.preventDefault(); moveSuggest(1) }
+	else if (e.key === 'ArrowUp' && open) { e.preventDefault(); moveSuggest(-1) }
+	else if (e.key === 'Enter' && open && suggestIndex >= 0) { e.preventDefault(); pickAuthor(authorSuggest.children[suggestIndex].textContent ?? '') }
+	else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopImmediatePropagation(); closeSuggest() }
 })
 pathBox.addEventListener('input', readFilter)
 sinceSelect.addEventListener('change', readFilter)
 clearFiltersBtn.addEventListener('click', () => setFilter({}, true))
-for (const box of [authorBox, pathBox]) box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { box.value = ''; readFilter() } })
+for (const box of [authorBox, pathBox]) box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { box.value = ''; readFilter() } })
 updateFilterUi()
 branchSelect.addEventListener('change', () => { state.branch = branchSelect.value; void reload() })
 remotesBtn.addEventListener('click', () => {
