@@ -36,7 +36,10 @@ Requires **Node.js >= 22.18** (runs `.ts` files directly with zero dependencies)
     node tui/cli.ts [path]              # run directly from the repo
     npm link && git-lanes [path]        # or install globally as `git-lanes`
 
-Keys: `↑↓` / `j k` move, `Enter` commit details, `d` inline diff, `a` git actions (with exact-command confirmation and protected branches), `f` fetch, `/` search, `r` toggle remotes, `R` refresh, `M` load more, `Esc` back, `?` help, `q` quit.
+Remote branches are shown by default; start with `--no-remotes` to hide them.
+
+Keys: `↑↓` / `j k` move, `h` jump to your commit (HEAD), `b` this branch only, `Enter` commit details, `d` inline diff, `a` git actions (with exact-command confirmation and protected branches), `f` fetch, `/` search, `o` show / hide remote branches, `r` refresh, `M` load more, `Esc` back, `?` help, `q` quit.
+In commit details, the action buttons above the footer run with their key or a mouse click.
 
 ## Develop
 

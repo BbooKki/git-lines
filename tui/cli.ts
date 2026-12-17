@@ -14,7 +14,7 @@ async function main(): Promise<void> {
 			'Usage: git-lanes [path] [--snapshot] [--no-remotes] [--graph=image|text]\n\n' +
 			'Options:\n' +
 			'  --snapshot           Print one rendered graph frame and exit (non-interactive)\n' +
-			'  --no-remotes         Start with remote branches hidden (press r to toggle)\n' +
+			'  --no-remotes         Start with remote branches hidden (press o to toggle)\n' +
 			'  --graph=image|text   Force image (OSC 1337) or text (box-drawing) graph\n' +
 			'  -h, --help           Show this help\n'
 		)

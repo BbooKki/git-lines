@@ -419,3 +419,11 @@ test('terminal lane colours match the Orca panel palette', () => {
 	assert.ok(m, 'PALETTE found in src/panel.ts')
 	assert.deepEqual(m![1].split(',').map((c) => c.trim().replace(/'/g, '')), [...LANE_HEX])
 })
+
+test('remotes toggle is o, refresh is r: in the help and the footer', () => {
+	const help = renderHelpView('none').join('\n')
+	assert.ok(help.includes('Show / hide remote branches (origin)') && help.includes('Refresh repository'), help)
+	assert.ok(!help.includes('Toggle remote branches'), 'old r = remotes entry is gone')
+	const footer = stripAnsi(renderFooterBar({ view: 'graph', statusText: '', width: 200, mode: 'none' }))
+	assert.ok(footer.includes('o remotes') && footer.includes('r refresh'), footer)
+})

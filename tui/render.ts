@@ -498,8 +498,8 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text'): 
 		['f', 'Fetch all remotes (--prune)'],
 		['n / p', 'Next / previous file in diff view'],
 		['/', 'Search commits (message, author, hash)'],
-		['r', 'Toggle remote branches'],
-		['R', 'Refresh repository'],
+		['o', 'Show / hide remote branches (origin)'],
+		['r', 'Refresh repository'],
 		['M', 'Load more commits'],
 		['Esc', 'Back / clear search'],
 		['?', 'Toggle this help'],
@@ -684,7 +684,7 @@ export function renderFooterBar(
  * first) so the last two (`? help`, `q quit` on most screens) always stay: help is how people find everything else.
  */
 const FOOTER_HINTS: Record<Exclude<Parameters<typeof renderFooterBar>[0]['view'], 'search-input'>, string[]> = {
-	graph: ['↑↓/jk move', 'h HEAD', 'b branch', 'Enter details', 'a actions', '/ search', 'd diff', 'r remotes', '? help', 'q quit'],
+	graph: ['↑↓/jk move', 'h HEAD', 'b branch', 'Enter details', 'a actions', '/ search', 'd diff', 'o remotes', 'r refresh', '? help', 'q quit'],
 	details: ['↑↓/jk file', 'Enter/d diff', 'a actions', 'Esc back', '? help', 'q quit'],
 	diff: ['↑↓/jk scroll', 'n/p next/prev file', 'Esc back', '? help', 'q quit'],
 	help: ['Esc / ? back', 'q quit'],

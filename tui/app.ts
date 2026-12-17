@@ -992,14 +992,21 @@ export async function runTui(
 		} else if (key === '/') {
 			state.searchingInput = true
 			state.searchDraft = state.searchQuery ?? ''
-		} else if (key === 'r') {
+		} else if (key === 'o') {
+			// Remote branches on/off ("origin"). Stay on the same commit; if it was only on a remote, go to HEAD.
+			const keep = state.items[state.selected]?.hash
 			state.remotes = !state.remotes
-			state.selected = 0
-			state.graphScroll = 0
 			await reload()
+			const idx = keep ? state.items.findIndex((i) => i.hash === keep) : -1
+			const head = headIndex()
+			state.selected = idx >= 0 ? idx : head >= 0 ? head : 0
+			state.notice = state.remotes ? 'Remote branches shown · o to hide' : 'Remote branches hidden · o to show'
+			render()
 			return false
-		} else if (key === 'R') {
+		} else if (key === 'r' || key === 'R') {
 			await reload()
+			if (!state.error) state.notice = 'Refreshed'
+			render()
 			return false
 		} else if (key === 'M' && state.page?.more && state.searchQuery === null) {
 			state.pageSize += PAGE_STEP
