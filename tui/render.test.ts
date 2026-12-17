@@ -9,7 +9,7 @@ const NOW_SEC = 1_765_872_000
 const NOW_MS = NOW_SEC * 1000
 const DAY = 86_400
 
-test('graph view renders Dylan mock structure: date group, HEAD, connector, merge PR badge, and branches', () => {
+test('graph view renders sample repo structure: date group, HEAD, connector, merge PR badge, and branches', () => {
 	const page = {
 		commits: [
 			{
