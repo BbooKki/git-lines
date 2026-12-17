@@ -8,7 +8,7 @@ import {
 	LANE_HEX, MUTED_HEX, RESET, SEL_BG_HEX, STASH_HEX, TEXT_HEX, UNCOMMITTED_HEX,
 	bg, fg, fitLine, padLeft, padRight, style, truncateText, visibleWidth, type ColorMode
 } from './ansi.ts'
-import type { MenuEntry } from './actions_menu.ts'
+import type { MenuEntry, QuickButton } from './actions_menu.ts'
 import type { GraphMode, GraphRowDescriptor } from './image_graph.ts'
 
 export interface ListItem {
@@ -395,6 +395,45 @@ export function renderDetailsView(
 	return { lines, fileEntries }
 }
 
+export interface ButtonBarOutput {
+	lines: string[]
+	/** Click targets: bar line, first and last column (0-based, inclusive), and the button index. */
+	hits: { line: number; start: number; end: number; index: number }[]
+}
+
+/**
+ * The details-view button row: one chip per button (` s Stage `), wrapped onto more lines when the window is
+ * narrow so no button is ever cut off. Destructive actions are red; protected (blocked) ones are dimmed.
+ */
+export function renderButtonBar(buttons: readonly QuickButton[], width: number, mode: ColorMode): ButtonBarOutput {
+	const lines: string[] = []
+	const hits: ButtonBarOutput['hits'] = []
+	const chipBg = bg(SEL_BG_HEX, mode)
+	let line = ''
+	let col = 0 // columns used on the current line
+	buttons.forEach((b, index) => {
+		const plain = mode === 'none' ? `[${b.key}] ${b.label}` : ` ${b.key}  ${b.label} `
+		const w = visibleWidth(plain)
+		let start = col + (line ? 2 : 1)
+		if (line && start + w > width) {
+			lines.push(line)
+			line = ''
+			col = 0
+			start = 1
+		}
+		const blocked = b.entry?.blocked ?? null
+		const labelHex = blocked ? MUTED_HEX : b.entry?.destructive ? DIFF_DEL_HEX : TEXT_HEX
+		const chip = mode === 'none'
+			? plain
+			: `${chipBg}${style(` ${b.key}`, mode, fg(LANE_HEX[4], mode), BOLD)}${chipBg}  ${style(b.label, mode, fg(labelHex, mode), blocked ? DIM : '')}${chipBg} ${RESET}`
+		line += `${line ? '  ' : ' '}${chip}`
+		hits.push({ line: lines.length, start, end: start + w - 1, index })
+		col = start + w
+	})
+	if (line) lines.push(line)
+	return { lines, hits }
+}
+
 export function renderDiffView(
 	diff: string,
 	opts: { path: string; hash: string; fileIndex?: number; totalFiles?: number; truncated: boolean; width: number; mode: ColorMode }
@@ -442,6 +481,7 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text'): 
 		['Enter', 'Open commit details / file diff'],
 		['d', 'Open inline diff for selected commit or file'],
 		['a', 'Open git actions menu (with command preview)'],
+		['buttons', 'In details: press the key on a button, or click it'],
 		['f', 'Fetch all remotes (--prune)'],
 		['n / p', 'Next / previous file in diff view'],
 		['/', 'Search commits (message, author, hash)'],

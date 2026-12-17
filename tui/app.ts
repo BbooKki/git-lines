@@ -6,15 +6,16 @@ import {
 	RepoWatcher, checkAction, checkoutRef, commitDetails, createBranch, fetchAll, fileDiff, loadRepo, runAction, searchCommits,
 	type RepoPage
 } from '../src/core/runner.ts'
-import { buildActionMenu, type MenuEntry } from './actions_menu.ts'
+import { buildActionMenu, buildQuickButtons, type MenuEntry, type QuickButton } from './actions_menu.ts'
 import { detectColorMode, fitLine, type ColorMode } from './ansi.ts'
 import {
 	detectGraphMode, formatIterm2Image, imageGraphCols, queryCellSize, renderGraphStripPng,
 	type CellSize, type GraphMode
 } from './image_graph.ts'
 import {
-	buildItems, highlightRow, renderActionMenuView, renderConfirmView, renderDetailsView, renderDiffView, renderFooterBar,
-	renderGraphView, renderHeaderBar, renderHelpView, renderInputPromptView, type GraphViewOutput, type ListItem
+	buildItems, highlightRow, renderActionMenuView, renderButtonBar, renderConfirmView, renderDetailsView, renderDiffView,
+	renderFooterBar, renderGraphView, renderHeaderBar, renderHelpView, renderInputPromptView,
+	type ButtonBarOutput, type GraphViewOutput, type ListItem
 } from './render.ts'
 
 type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'actions' | 'confirm' | 'prompt'
@@ -146,11 +147,12 @@ export function parseInputKeys(chunk: string): string[] {
 			if (j < chunk.length) {
 				const seq = chunk.slice(i, j + 1)
 				if (seq.startsWith('\x1b[<')) {
-					const m = /^\x1b\[<(\d+);\d+;\d+[Mm]$/.exec(seq)
+					const m = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])$/.exec(seq)
 					if (m) {
 						const code = Number(m[1])
 						if (code === 64) keys.push('wheel-up')
 						else if (code === 65) keys.push('wheel-down')
+						else if (code === 0 && m[4] === 'M') keys.push(`click:${m[2]};${m[3]}`) // left press, 1-based col;row
 						// Ignore other mouse button/release events.
 					}
 				} else {
@@ -288,7 +290,20 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 		// Use the real window size: a floor here makes lines longer than the window, and the terminal wraps them.
 		const width = Math.max(1, process.stdout.columns ?? 100)
 		const height = Math.max(1, process.stdout.rows ?? 30)
-		const bodyHeight = Math.max(0, height - 2)
+
+		// Details view: a row of action buttons pinned above the footer, so it never scrolls away.
+		let bar: ButtonBarOutput | null = null
+		buttonBar = null
+		if (state.view === 'details' && state.details && state.page && !state.error && height >= 6) {
+			const buttons = buildQuickButtons(menuEntries('details'), state.items[state.selected] ?? null)
+			bar = renderButtonBar(buttons, width, state.mode)
+			buttonBar = { buttons, hits: [] }
+		}
+		const bodyHeight = Math.max(0, height - 2 - (bar?.lines.length ?? 0))
+		if (bar && buttonBar) {
+			// Screen rows and columns are 1-based: header is row 1, the bar starts right after the body.
+			buttonBar.hits = bar.hits.map((h) => ({ row: 2 + bodyHeight + h.line, start: h.start + 1, end: h.end + 1, index: h.index }))
+		}
 
 		const head = state.page?.head ?? { hash: null, branch: null, upstream: null, ahead: 0, behind: 0 }
 		const header = renderHeaderBar({
@@ -402,7 +417,7 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 			imageOverlay = getImageOverlay(state.page, out, scroll, bodyHeight)
 		}
 
-		const frameLines = [header, ...visibleBody.slice(0, bodyHeight), footer].slice(0, height)
+		const frameLines = [header, ...visibleBody.slice(0, bodyHeight), ...(bar?.lines ?? []), footer].slice(0, height)
 		const frame = frameLines.map((l) => `\x1b[2K${fitLine(l, width)}`).join('\n')
 		process.stdout.write(`\x1b[H${frame}${imageOverlay}`)
 	}
@@ -491,11 +506,11 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 		await openDiff(item.hash, res.files, 0, 'graph')
 	}
 
-	const openActionsMenu = (from: 'graph' | 'details') => {
-		if (!state.page) return
+	const menuEntries = (from: 'graph' | 'details'): MenuEntry[] => {
+		if (!state.page) return []
 		const item = state.items[state.selected] ?? null
 		const file = from === 'details' && state.details ? state.details.files[state.details.selectedFile] ?? null : null
-		const entries = buildActionMenu({
+		return buildActionMenu({
 			item,
 			file,
 			headBranch: state.page.head.branch,
@@ -505,9 +520,24 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 			inProgress: state.page.inProgress,
 			protectedPatterns: state.page.protected
 		})
-		state.actions = { entries, selected: 0, scroll: 0, returnTo: from }
+	}
+
+	const openActionsMenu = (from: 'graph' | 'details', preselectLabel?: string) => {
+		if (!state.page) return
+		const entries = menuEntries(from)
+		const selected = Math.max(0, preselectLabel ? entries.findIndex((e) => e.label === preselectLabel) : 0)
+		state.actions = { entries, selected, scroll: 0, returnTo: from }
 		state.view = 'actions'
 		render()
+	}
+
+	/** The details-view buttons for the current item and file, with their click targets from the last frame. */
+	let buttonBar: { buttons: QuickButton[]; hits: { row: number; start: number; end: number; index: number }[] } | null = null
+
+	const pressButton = async (b: QuickButton) => {
+		if (!b.entry) { openActionsMenu('details'); return }
+		if (b.openMenu) { openActionsMenu('details', b.entry.label); return }
+		await activateEntry(b.entry, 'details')
 	}
 
 	const openConfirmForAction = async (title: string, action: Action, returnTo: ViewMode) => {
@@ -612,6 +642,74 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 		}
 	}
 
+	/** Run a menu entry or button: prompts ask for a value, everything else goes to the confirm screen. */
+	const activateEntry = async (entry: MenuEntry, returnTo: ViewMode): Promise<void> => {
+		if (entry.kind === 'prompt') {
+			if (entry.blocked) {
+				state.confirm = {
+					title: entry.label,
+					command: entry.label,
+					destructive: false,
+					blockedReason: entry.blocked,
+					op: { kind: 'fetchAll' },
+					returnTo
+				}
+				state.view = 'confirm'
+				render()
+				return
+			}
+			const labels: Record<typeof entry.promptKind, [string, string]> = {
+				createBranch: ['Create branch', 'New branch name:'],
+				createTag: ['Create tag', 'New tag name:'],
+				renameBranch: [`Rename branch ${entry.ref ?? ''}`, 'New branch name:'],
+				stash: ['Stash changes', 'Optional stash message (leave empty for default):'],
+				stashBranch: [`Create branch from ${entry.ref ?? ''}`, 'New branch name:']
+			}
+			const [title, label] = labels[entry.promptKind]
+			state.prompt = {
+				entry,
+				title,
+				label,
+				value: entry.defaultValue ?? '',
+				error: null,
+				returnTo
+			}
+			state.view = 'prompt'
+			render()
+			return
+		}
+		if (entry.kind === 'action') {
+			await openConfirmForAction(entry.label, entry.action, returnTo)
+			return
+		}
+		if (entry.kind === 'checkoutRef') {
+			state.confirm = {
+				title: entry.label,
+				command: entry.command,
+				destructive: false,
+				blockedReason: null,
+				op: { kind: 'checkoutRef', ref: entry.ref, remote: entry.remote },
+				returnTo
+			}
+			state.view = 'confirm'
+			render()
+			return
+		}
+		if (entry.kind === 'fetchAll') {
+			state.confirm = {
+				title: entry.label,
+				command: entry.command,
+				destructive: false,
+				blockedReason: null,
+				op: { kind: 'fetchAll' },
+				returnTo
+			}
+			state.view = 'confirm'
+			render()
+			return
+		}
+	}
+
 	// Clear first: a shrinking window can leave stale cells and image pixels behind the new frame.
 	const onResize = () => {
 		state.imageStripCache = null
@@ -673,6 +771,14 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 			return false
 		}
 
+		if (key.startsWith('click:')) {
+			const [x, y] = key.slice(6).split(';').map(Number)
+			const hit = state.view === 'details' ? buttonBar?.hits.find((h) => h.row === y && x >= h.start && x <= h.end) : undefined
+			const b = hit && buttonBar ? buttonBar.buttons[hit.index] : undefined
+			if (b) await pressButton(b)
+			return false
+		}
+
 		if (key === 'q') { cleanup(); process.exit(0) }
 
 		if (key === '?') {
@@ -729,66 +835,8 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 			else if (key === '\r' || key === '\n') {
 				const entry = state.actions.entries[state.actions.selected]
 				if (!entry) return false
-				if (entry.kind === 'prompt') {
-					if (entry.blocked) {
-						state.confirm = {
-							title: entry.label,
-							command: entry.label,
-							destructive: false,
-							blockedReason: entry.blocked,
-							op: { kind: 'fetchAll' },
-							returnTo: 'actions'
-						}
-						state.view = 'confirm'
-						return true
-					}
-					const labels: Record<typeof entry.promptKind, [string, string]> = {
-						createBranch: ['Create branch', 'New branch name:'],
-						createTag: ['Create tag', 'New tag name:'],
-						renameBranch: [`Rename branch ${entry.ref ?? ''}`, 'New branch name:'],
-						stash: ['Stash changes', 'Optional stash message (leave empty for default):'],
-						stashBranch: [`Create branch from ${entry.ref ?? ''}`, 'New branch name:']
-					}
-					const [title, label] = labels[entry.promptKind]
-					state.prompt = {
-						entry,
-						title,
-						label,
-						value: entry.defaultValue ?? '',
-						error: null,
-						returnTo: 'actions'
-					}
-					state.view = 'prompt'
-					return true
-				}
-				if (entry.kind === 'action') {
-					await openConfirmForAction(entry.label, entry.action, 'actions')
-					return false
-				}
-				if (entry.kind === 'checkoutRef') {
-					state.confirm = {
-						title: entry.label,
-						command: entry.command,
-						destructive: false,
-						blockedReason: null,
-						op: { kind: 'checkoutRef', ref: entry.ref, remote: entry.remote },
-						returnTo: 'actions'
-					}
-					state.view = 'confirm'
-					return true
-				}
-				if (entry.kind === 'fetchAll') {
-					state.confirm = {
-						title: entry.label,
-						command: entry.command,
-						destructive: false,
-						blockedReason: null,
-						op: { kind: 'fetchAll' },
-						returnTo: 'actions'
-					}
-					state.view = 'confirm'
-					return true
-				}
+				await activateEntry(entry, 'actions')
+				return false
 			}
 			return true
 		}
@@ -819,6 +867,8 @@ export async function runTui(repo: string, requestedGraphMode: GraphMode = detec
 		}
 
 		if (state.view === 'details' && state.details) {
+			const btn = buttonBar?.buttons.find((b) => b.key === key)
+			if (btn) { await pressButton(btn); return false }
 			const maxFile = Math.max(0, state.details.files.length - 1)
 			if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') state.details.selectedFile = Math.min(maxFile, state.details.selectedFile + 1)
 			else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') state.details.selectedFile = Math.max(0, state.details.selectedFile - 1)

@@ -234,3 +234,56 @@ export function buildActionMenu(ctx: ActionMenuContext): MenuEntry[] {
 
 	return entries
 }
+
+/** A visible button in the details view: one key (or a click) instead of opening the full menu. */
+export interface QuickButton {
+	key: string
+	label: string
+	/** The menu entry it runs; null means "More…" (open the full actions menu). */
+	entry: MenuEntry | null
+	/** Open the full menu with this entry selected instead of running it (for choices like reset mode). */
+	openMenu?: boolean
+}
+
+function actionOf(e: MenuEntry): Action | null {
+	return e.kind === 'action' ? e.action : null
+}
+
+/**
+ * The few most-used actions for the selected item, picked from the full menu so they share its commands,
+ * protection checks and confirm screen. Order is the order shown.
+ */
+export function buildQuickButtons(entries: readonly MenuEntry[], item: ListItem | null): QuickButton[] {
+	const buttons: QuickButton[] = []
+	const add = (key: string, label: string, entry: MenuEntry | undefined, openMenu = false) => {
+		if (entry) buttons.push({ key, label, entry, ...(openMenu ? { openMenu } : {}) })
+	}
+	const byAction = (kind: Action['kind'], pred: (a: Action) => boolean = () => true) =>
+		entries.find((e) => { const a = actionOf(e); return a !== null && a.kind === kind && pred(a) })
+	const byPrompt = (kind: Extract<MenuEntry, { kind: 'prompt' }>['promptKind']) =>
+		entries.find((e) => e.kind === 'prompt' && e.promptKind === kind)
+
+	if (item?.kind === 'uncommitted') {
+		add('s', 'Stage', byAction('stage'))
+		add('u', 'Unstage', byAction('unstage'))
+		add('x', 'Discard file', byAction('discardFile'))
+		add('S', 'Stash all…', byPrompt('stash'))
+		add('X', 'Discard all', byAction('discardAll', (a) => a.kind === 'discardAll' && !a.clean))
+	} else if (item?.kind === 'commit' && item.stash) {
+		add('A', 'Apply', byAction('stashApply'))
+		add('P', 'Pop', byAction('stashPop'))
+		add('b', 'Branch…', byPrompt('stashBranch'))
+		add('D', 'Drop', byAction('stashDrop'))
+	} else if (item?.kind === 'commit') {
+		const branchCheckout = entries.find((e) => e.kind === 'checkoutRef' && !e.remote)
+		if (branchCheckout && branchCheckout.kind === 'checkoutRef') add('c', `Checkout ${branchCheckout.ref}`, branchCheckout)
+		else add('c', 'Checkout', byAction('checkoutCommit'))
+		add('b', 'Branch…', byPrompt('createBranch'))
+		add('t', 'Tag…', byPrompt('createTag'))
+		add('p', 'Cherry-pick', byAction('cherryPick'))
+		add('v', 'Revert', byAction('revert'))
+		add('x', 'Reset…', byAction('reset', (a) => a.kind === 'reset' && a.mode === 'soft'), true)
+	}
+	buttons.push({ key: 'a', label: 'More…', entry: null })
+	return buttons
+}

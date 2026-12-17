@@ -6,9 +6,10 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { UNCOMMITTED } from '../src/core/git.ts'
 import { createBranch, loadRepo, runAction } from '../src/core/runner.ts'
-import { buildActionMenu } from './actions_menu.ts'
-import { stripAnsi } from './ansi.ts'
-import { renderActionMenuView, renderConfirmView, renderInputPromptView } from './render.ts'
+import { buildActionMenu, buildQuickButtons } from './actions_menu.ts'
+import { stripAnsi, visibleWidth } from './ansi.ts'
+import { parseInputKeys } from './app.ts'
+import { renderActionMenuView, renderButtonBar, renderConfirmView, renderInputPromptView } from './render.ts'
 
 test('buildActionMenu includes commit, branch, and protected-branch flags', () => {
 	const hash = '171cdb9000000000000000000000000000000000'
@@ -133,4 +134,65 @@ test('throwaway repo: creates branch, stages/discards file, and blocks protected
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true })
 	}
+})
+
+// --- Details-view buttons ---
+
+const HASH = '171cdb9000000000000000000000000000000000'
+const commitItem = { kind: 'commit' as const, hash: HASH, commit: { hash: HASH, parents: ['966c4c9000000000000000000000000000000000'], author: 'D', email: 'd@e.com', date: 1, committed: 1, subject: 'init' } }
+const baseCtx = { headBranch: 'main', remotes: ['origin'], stashes: [], inProgress: null }
+
+test('uncommitted buttons: stage, discard file, stash all, discard all, more; all from the menu', () => {
+	const item = { kind: 'uncommitted' as const, hash: UNCOMMITTED }
+	const entries = buildActionMenu({ ...baseCtx, item, file: { path: 'README.md', status: 'M', additions: 3, deletions: 0, unstaged: true, staged: false }, refs: { heads: [], remotes: [], tags: [] } })
+	const buttons = buildQuickButtons(entries, item)
+	assert.deepEqual(buttons.map((b) => `${b.key}:${b.label}`), ['s:Stage', 'x:Discard file', 'S:Stash all…', 'X:Discard all', 'a:More…'])
+	for (const b of buttons) if (b.entry) assert.ok(entries.includes(b.entry), `${b.label} reuses the menu entry`)
+	assert.equal(buttons.find((b) => b.key === 'X')?.entry?.destructive, true)
+})
+
+test('commit buttons: checkout branch, branch, tag, cherry-pick, revert, reset opens the menu', () => {
+	const entries = buildActionMenu({ ...baseCtx, item: commitItem, file: null, refs: { heads: [{ name: 'main', hash: HASH }, { name: 'feat/x', hash: HASH }], remotes: [], tags: [] } })
+	const buttons = buildQuickButtons(entries, commitItem)
+	assert.deepEqual(buttons.map((b) => `${b.key}:${b.label}`), ['c:Checkout feat/x', 'b:Branch…', 't:Tag…', 'p:Cherry-pick', 'v:Revert', 'x:Reset…', 'a:More…'])
+	assert.equal(buttons.find((b) => b.key === 'x')?.openMenu, true, 'reset lets you pick soft / mixed / hard')
+})
+
+test('commit with no other local branch checks out the commit itself', () => {
+	const entries = buildActionMenu({ ...baseCtx, item: commitItem, file: null, refs: { heads: [], remotes: [], tags: [] } })
+	const c = buildQuickButtons(entries, commitItem).find((b) => b.key === 'c')
+	assert.equal(c?.entry?.kind === 'action' && c.entry.action.kind, 'checkoutCommit')
+})
+
+test('button keys never clash with details-view keys', () => {
+	const reserved = new Set(['j', 'k', 'g', 'G', 'd', 'q', '?', '\r'])
+	const uncommitted = { kind: 'uncommitted' as const, hash: UNCOMMITTED }
+	const all = [
+		...buildQuickButtons(buildActionMenu({ ...baseCtx, item: uncommitted, file: { path: 'f', status: 'M', additions: 1, deletions: 0, unstaged: true, staged: true }, refs: { heads: [], remotes: [], tags: [] } }), uncommitted),
+		...buildQuickButtons(buildActionMenu({ ...baseCtx, item: commitItem, file: null, refs: { heads: [{ name: 'x', hash: HASH }], remotes: [], tags: [] } }), commitItem)
+	]
+	for (const b of all) assert.ok(!reserved.has(b.key), `key ${b.key} is taken`)
+})
+
+test('button bar wraps instead of cutting a button off, and click targets match the drawn chips', () => {
+	const entries = buildActionMenu({ ...baseCtx, item: commitItem, file: null, refs: { heads: [], remotes: [], tags: [] } })
+	const buttons = buildQuickButtons(entries, commitItem)
+	for (const mode of ['none', 'truecolor'] as const) {
+		for (const width of [30, 60, 120]) {
+			const { lines, hits } = renderButtonBar(buttons, width, mode)
+			assert.equal(hits.length, buttons.length)
+			for (const l of lines) assert.ok(visibleWidth(l) <= width, `${mode} w${width}: ${visibleWidth(l)}`)
+			for (const h of hits) {
+				const text = stripAnsi(lines[h.line]).slice(h.start, h.end + 1)
+				assert.ok(text.includes(buttons[h.index].label), `${mode} w${width}: "${text}" should hold ${buttons[h.index].label}`)
+			}
+		}
+	}
+	assert.equal(renderButtonBar(buttons, 200, 'none').lines.length, 1)
+	assert.ok(renderButtonBar(buttons, 30, 'none').lines.length > 1)
+})
+
+test('parseInputKeys turns a left click into click:col;row and ignores the release', () => {
+	assert.deepEqual(parseInputKeys('\x1b[<0;12;30M\x1b[<0;12;30m'), ['click:12;30'])
+	assert.deepEqual(parseInputKeys('\x1b[<64;1;1M'), ['wheel-up'])
 })

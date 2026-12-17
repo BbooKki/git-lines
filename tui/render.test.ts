@@ -243,7 +243,8 @@ test('width helpers handle Korean/CJK double-width characters accurately', () =>
 test('parseInputKeys splits bundled arrow keys, SS3 keys, and SGR mouse wheel events', () => {
 	assert.deepEqual(parseInputKeys('\x1b[B\x1b[B\x1b[B'), ['\x1b[B', '\x1b[B', '\x1b[B'])
 	assert.deepEqual(parseInputKeys('\x1bOA\x1bOBq'), ['\x1b[A', '\x1b[B', 'q'])
-	assert.deepEqual(parseInputKeys('\x1b[<64;12;8M\x1b[<65;12;8M\x1b[<0;12;8M\x1b[<0;12;8m'), ['wheel-up', 'wheel-down'])
+	// A left press becomes a click (for the details buttons); its release is ignored.
+	assert.deepEqual(parseInputKeys('\x1b[<64;12;8M\x1b[<65;12;8M\x1b[<0;12;8M\x1b[<0;12;8m'), ['wheel-up', 'wheel-down', 'click:12;8'])
 	assert.deepEqual(parseInputKeys('\x1b'), ['\x1b'])
 })
 
