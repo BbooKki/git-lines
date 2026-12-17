@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { test } from 'node:test'
-import { detectColorMode, fg, fitLine, rgbTo256, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
+import { LANE_HEX, detectColorMode, fg, fitLine, rgbTo256, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
 import { imageFits, parseInputKeys } from './app.ts'
 import { renderDetailsView, renderDiffView, renderFooterBar, renderGraphNode, renderGraphView, renderHeaderBar, renderHelpView } from './render.ts'
 
@@ -410,4 +411,11 @@ test('remote labels use the lane colour, not grey; important branches are bold, 
 	const custom = renderGraphView(page, { width: 160, selectedIndex: -1, mode: 'truecolor', now: NOW_MS, important: ['fix/*'] }).lines
 	const fixLine = custom.find((l) => stripAnsi(l).includes('┆origin/fix/y┆'))!
 	assert.ok(fixLine.slice(0, fixLine.indexOf('┆origin/fix/y┆')).endsWith('\x1b[1m') || /\x1b\[1m[^┆]*$/.test(fixLine.slice(0, fixLine.indexOf('┆origin/fix/y┆'))), 'the protected-branch setting decides what is important')
+})
+
+test('terminal lane colours match the Orca panel palette', () => {
+	const panel = fs.readFileSync('src/panel.ts', 'utf8') // tests run from the repo root
+	const m = /const PALETTE = \[([^\]]+)\]/.exec(panel)
+	assert.ok(m, 'PALETTE found in src/panel.ts')
+	assert.deepEqual(m![1].split(',').map((c) => c.trim().replace(/'/g, '')), [...LANE_HEX])
 })

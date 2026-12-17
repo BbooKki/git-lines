@@ -12,7 +12,8 @@ const ROW_H = 26
 const LANE_W = 12
 const LINE_W = 1.6
 /** Warm, muted lane colours: gold, magenta, violet, brown, teal, sky, coral, olive. */
-const PALETTE = ['#c9a227', '#d9558c', '#a27be8', '#a86f32', '#3cb3a3', '#5b9be6', '#e07a5f', '#8aa53a']
+// Lane colours; keep in sync with LANE_HEX in tui/ansi.ts so the panel and the terminal app match.
+const PALETTE = ['#f5b544', '#f0648f', '#a78bfa', '#fb923c', '#2dd4bf', '#60a5fa', '#f87171', '#a3e635']
 const laneColor = (i: number) => (i < 0 ? '#8f9bb3' : PALETTE[i % PALETTE.length])
 /** Accent for work in progress (the uncommitted row). */
 const WIP = '#f0a33a'

@@ -2,15 +2,16 @@
 
 export type ColorMode = 'truecolor' | '256' | 'none'
 
+// Lane colours; keep in sync with PALETTE in src/panel.ts.
 export const LANE_HEX = [
-	'#c9a227',
-	'#d9558c',
-	'#a27be8',
-	'#a86f32',
-	'#3cb3a3',
-	'#5b9be6',
-	'#e07a5f',
-	'#8aa53a'
+	'#f5b544',
+	'#f0648f',
+	'#a78bfa',
+	'#fb923c',
+	'#2dd4bf',
+	'#60a5fa',
+	'#f87171',
+	'#a3e635'
 ] as const
 
 export const UNCOMMITTED_HEX = '#f0a33a'
@@ -20,10 +21,10 @@ export const MUTED_HEX = '#8b949e'
 export const HEADER_HEX = '#7d8590'
 export const SEL_BG_HEX = '#222732'
 export const BAR_BG_HEX = '#161b22'
-export const BADGE_PR_HEX = '#5b9be6'
+export const BADGE_PR_HEX = '#60a5fa'
 export const DIFF_ADD_HEX = '#3fb950'
 export const DIFF_DEL_HEX = '#f85149'
-export const DIFF_HUNK_HEX = '#5b9be6'
+export const DIFF_HUNK_HEX = '#60a5fa'
 
 export function detectColorMode(env: Record<string, string | undefined> = process.env): ColorMode {
 	if (env.NO_COLOR !== undefined && env.NO_COLOR !== '') return 'none'
