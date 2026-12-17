@@ -73,7 +73,8 @@ export class Canvas {
 		}
 	}
 
-	fillCircle(cx: number, cy: number, radius: number, hex: string): void {
+	/** `opacity` < 1 draws a see-through fill (used for the soft glow around HEAD). */
+	fillCircle(cx: number, cy: number, radius: number, hex: string, opacity = 1): void {
 		const [r, g, b] = parseHex(hex)
 		const minX = Math.max(0, Math.floor(cx - radius - 1))
 		const maxX = Math.min(this.width - 1, Math.ceil(cx + radius + 1))
@@ -83,7 +84,7 @@ export class Canvas {
 			for (let x = minX; x <= maxX; x++) {
 				const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy)
 				const cov = clamp01(radius + 0.5 - d)
-				if (cov > 0) this.blendPixel(x, y, r, g, b, cov)
+				if (cov > 0) this.blendPixel(x, y, r, g, b, cov * opacity)
 			}
 		}
 	}

@@ -4,6 +4,9 @@ import { STASH_HEX, UNCOMMITTED_HEX } from './ansi.ts'
 import { Canvas } from './raster.ts'
 import { laneHex } from './render.ts'
 
+/** Lane spacing in panel pixels (src/panel.ts LANE_W); the picture is drawn at the panel's proportions. */
+const LANE_W = 16
+
 export type GraphMode = 'image' | 'text'
 
 export interface CellSize {
@@ -83,7 +86,7 @@ export function queryCellSize(timeoutMs = 150): Promise<CellSize | null> {
 /** Number of terminal columns needed for `laneCount` lanes at panel proportions, plus a 1-cell margin. */
 export function imageGraphCols(laneCount: number, cell: CellSize): number {
 	const u = cell.height / 26
-	const px = Math.max(1, laneCount) * 12 * u + 4 * u
+	const px = Math.max(1, laneCount) * LANE_W * u + 8 * u
 	return Math.max(2, Math.ceil(px / cell.width) + 1)
 }
 
@@ -101,9 +104,11 @@ export function renderGraphStripPng(
 	const canvas = new Canvas(widthPx, heightPx)
 
 	const u = rowH / 26
-	const lineW = Math.max(1.5, 1.6 * u)
-	const padX = 2 * u
-	const laneW = Math.min(12 * u, (widthPx - padX * 2) / Math.max(graphWidth, 1))
+	// Panel proportions (src/panel.ts: 16px lanes, panel-sized dots), with lines a bit heavier than the panel's 2px:
+	// terminal rows are shorter, so the picture is scaled down and thin lines would look faint.
+	const lineW = Math.max(2.5, 2.5 * u)
+	const padX = 4 * u
+	const laneW = Math.min(LANE_W * u, (widthPx - padX * 2) / Math.max(graphWidth, 1))
 	const xAt = (col: number) => padX + col * laneW + laneW / 2
 	const wipDash: readonly [number, number] = [3 * u, 2.5 * u]
 	const stashDash: readonly [number, number] = [2 * u, 3 * u]
@@ -117,8 +122,8 @@ export function renderGraphStripPng(
 		if (d.kind === 'uncommitted') {
 			const cx = xAt(0)
 			canvas.drawLine(cx, mid, cx, bottom, lineW, UNCOMMITTED_HEX, wipDash)
-			canvas.clearCircle(cx, mid, 6 * u)
-			canvas.strokeCircle(cx, mid, 4.5 * u, Math.max(1.5, 1.8 * u), UNCOMMITTED_HEX, wipDash)
+			canvas.clearCircle(cx, mid, 7.5 * u)
+			canvas.strokeCircle(cx, mid, 5.5 * u, Math.max(2, 2 * u), UNCOMMITTED_HEX, wipDash)
 			continue
 		}
 
@@ -148,16 +153,17 @@ export function renderGraphStripPng(
 
 		const cx = xAt(row.col)
 		const color = laneHex(row.color)
-		canvas.clearCircle(cx, mid, (isHead ? 7 : 6) * u)
+		canvas.clearCircle(cx, mid, (isHead ? 8.5 : 7.5) * u)
 		if (isSide) {
-			canvas.strokeRoundedSquare(cx, mid, 4 * u, 1.8 * u, lineW, STASH_HEX)
+			canvas.strokeRoundedSquare(cx, mid, 5 * u, 2.5 * u, lineW, STASH_HEX)
 		} else if (isHead) {
-			canvas.strokeCircle(cx, mid, 5 * u, lineW, color)
-			canvas.fillCircle(cx, mid, 2.3 * u, color)
+			// Like the panel: a filled dot with a soft glow, not a ring.
+			canvas.fillCircle(cx, mid, 8.5 * u, color, 0.22)
+			canvas.fillCircle(cx, mid, 5.2 * u, color)
 		} else if (isMerge) {
-			canvas.strokeCircle(cx, mid, 4 * u, lineW, color)
+			canvas.strokeCircle(cx, mid, 4.8 * u, lineW, color)
 		} else {
-			canvas.fillCircle(cx, mid, 3.6 * u, color)
+			canvas.fillCircle(cx, mid, 4.6 * u, color)
 		}
 	}
 

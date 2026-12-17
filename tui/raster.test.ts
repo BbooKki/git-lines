@@ -120,8 +120,8 @@ test('renderGraphStripPng renders layout-to-pixels PNG and OSC 1337 sequence', (
 	assert.equal(layoutGraph(page.commits).width, out.graphWidth)
 	assert.ok(SIDE === -1)
 
-	assert.equal(imageGraphCols(3, { width: 9, height: 18 }), 5)
-	assert.equal(imageGraphCols(6, { width: 9, height: 18 }), 7)
+	assert.equal(imageGraphCols(3, { width: 9, height: 18 }), 6) // 16px lanes, as in the panel
+	assert.equal(imageGraphCols(6, { width: 9, height: 18 }), 9)
 
 	const png = renderGraphStripPng(out.rowDescriptors, out.graphWidth, out.graphCols, { width: 9, height: 18 }, 2)
 	assert.equal(png.readUInt32BE(16), out.graphCols * 9 * 2)
