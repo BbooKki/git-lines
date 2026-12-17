@@ -208,13 +208,18 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 	}
 }
 
-export async function runTui(repo: string, requestedGraphMode: GraphMode = detectGraphMode()): Promise<void> {
+export async function runTui(
+	repo: string,
+	requestedGraphMode: GraphMode = detectGraphMode(),
+	opts: { remotes?: boolean } = {}
+): Promise<void> {
 	if (!process.stdin.isTTY || !process.stdout.isTTY) {
 		throw new Error('git-lanes TUI requires an interactive terminal (TTY).')
 	}
 
 	const state = createInitialState(repo)
 	state.graphMode = requestedGraphMode
+	state.remotes = opts.remotes ?? false
 	let cleanedUp = false
 
 	const watcher = new RepoWatcher(() => {

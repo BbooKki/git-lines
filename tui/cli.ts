@@ -14,7 +14,7 @@ async function main(): Promise<void> {
 			'Usage: git-lanes [path] [--snapshot] [--remotes] [--graph=image|text]\n\n' +
 			'Options:\n' +
 			'  --snapshot           Print one rendered graph frame and exit (non-interactive)\n' +
-			'  --remotes            Include remote branches in snapshot mode\n' +
+			'  --remotes            Start with remote branches shown (press r to toggle)\n' +
 			'  --graph=image|text   Force image (OSC 1337) or text (box-drawing) graph\n' +
 			'  -h, --help           Show this help\n'
 		)
@@ -56,7 +56,7 @@ async function main(): Promise<void> {
 		return
 	}
 
-	await runTui(root, detectGraphMode(args))
+	await runTui(root, detectGraphMode(args), { remotes })
 }
 
 void main()
