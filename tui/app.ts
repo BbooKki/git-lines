@@ -110,6 +110,10 @@ export interface TuiState {
 	searchDraft: string
 	searchingInput: boolean
 	searchTruncated: boolean
+	/** Show only HEAD's history (plus its upstream when remotes are on) instead of every branch. */
+	branchOnly: boolean
+	/** Select the HEAD commit after the next load (start-up and filter changes). */
+	selectHeadOnLoad: boolean
 	details: DetailsState | null
 	diff: DiffState | null
 	actions: ActionsState | null
@@ -195,6 +199,8 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 		searchDraft: '',
 		searchingInput: false,
 		searchTruncated: false,
+		branchOnly: false,
+		selectHeadOnLoad: true,
 		details: null,
 		diff: null,
 		actions: null,
@@ -291,6 +297,24 @@ export async function runTui(
 		return `\x1b[2;2H${seq}`
 	}
 
+	/** Index of the HEAD commit in the list, or -1 when it is not loaded yet. */
+	const headIndex = (): number => {
+		const hash = state.page?.head.hash
+		return hash ? state.items.findIndex((i) => i.kind === 'commit' && i.hash === hash) : -1
+	}
+
+	/** "HEAD ↓ 23 · h" when your commit is off screen, so you always know where it is and how to get back. */
+	const headHint = (scroll: number, bodyHeight: number): string => {
+		if (state.searchQuery !== null || !state.page?.head.hash) return ''
+		const idx = headIndex()
+		if (idx < 0) return state.page.more ? 'HEAD further down · h' : ''
+		const line = state.graphCache?.output.itemLineMap[idx]
+		if (line === undefined) return ''
+		if (line < scroll) return `HEAD ↑ ${scroll - line} · h`
+		if (line >= scroll + bodyHeight) return `HEAD ↓ ${line - (scroll + bodyHeight) + 1} · h`
+		return ''
+	}
+
 	const render = () => {
 		// Use the real window size: a floor here makes lines longer than the window, and the terminal wraps them.
 		const width = Math.max(1, process.stdout.columns ?? 100)
@@ -318,6 +342,7 @@ export async function runTui(
 			ahead: head.ahead,
 			behind: head.behind,
 			remotes: state.remotes,
+			branchOnly: state.branchOnly ? head.branch ?? 'HEAD' : null,
 			searchQuery: state.searchQuery,
 			inProgress: state.page?.inProgress ?? null,
 			width,
@@ -402,6 +427,8 @@ export async function runTui(
 			} else {
 				statusText = `${count} commits`
 			}
+			const where = headHint(scroll, bodyHeight)
+			if (where) statusText = `${where} · ${statusText}`
 		} else if (!statusText && state.view === 'details' && state.details) {
 			statusText = `${state.details.files.length} files`
 		} else if (!statusText && state.view === 'diff' && state.diff) {
@@ -443,7 +470,9 @@ export async function runTui(
 			state.page = { ...base, commits: found.commits, uncommitted: 0, more: false }
 			state.searchTruncated = found.truncated
 		} else {
-			const res = await loadRepo({ repo: state.repo, branches: [], remotes: state.remotes, max: state.pageSize, skip: 0 })
+			const upstream = state.page?.head.upstream
+			const branches = state.branchOnly ? ['HEAD', ...(state.remotes && upstream ? [upstream] : [])] : []
+			const res = await loadRepo({ repo: state.repo, branches, remotes: state.remotes, max: state.pageSize, skip: 0 })
 			state.loading = false
 			if ('error' in res) { state.error = res.error; render(); return }
 			state.page = res
@@ -452,6 +481,28 @@ export async function runTui(
 		state.imageStripCache = null
 		state.items = buildItems(state.page)
 		state.selected = Math.min(state.selected, Math.max(0, state.items.length - 1))
+		if (state.selectHeadOnLoad) {
+			const idx = headIndex()
+			if (idx >= 0) state.selected = idx
+			state.selectHeadOnLoad = false
+		}
+		render()
+	}
+
+	/** Select HEAD, loading more pages when other people's newer commits push it past the loaded ones. */
+	const jumpToHead = async () => {
+		if (state.searchQuery !== null) {
+			state.searchQuery = null
+			state.searchDraft = ''
+			await reload()
+		}
+		while (headIndex() < 0 && state.page?.more && state.pageSize < 5000) {
+			state.pageSize += PAGE_STEP
+			await reload()
+		}
+		const idx = headIndex()
+		if (idx >= 0) state.selected = idx
+		else state.notice = 'HEAD is not in the loaded history'
 		render()
 	}
 
@@ -917,6 +968,16 @@ export async function runTui(
 		} else if (key === 'a') {
 			openActionsMenu('graph')
 			return false
+		} else if (key === 'h') {
+			await jumpToHead()
+			return false
+		} else if (key === 'b') {
+			state.branchOnly = !state.branchOnly
+			state.selectHeadOnLoad = true
+			state.graphScroll = 0
+			state.notice = state.branchOnly ? 'Showing this branch only · b for all' : 'Showing all branches'
+			await reload()
+			return false
 		} else if (key === 'f') {
 			state.confirm = {
 				title: 'Fetch all remotes (--prune)',
@@ -978,6 +1039,8 @@ export async function runTui(
 	process.on('SIGTERM', () => { cleanup(); process.exit(0) })
 
 	await reload()
+	// Start on your commit even when other people's newer commits pushed it past the first page.
+	if (headIndex() < 0 && state.page?.more && state.searchQuery === null) await jumpToHead()
 	void watcher.watch(repo)
 }
 

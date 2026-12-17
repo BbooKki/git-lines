@@ -266,7 +266,10 @@ export function renderGraphView(
 		const graphStr = blankGraph
 			? ' '.repeat(graphCols)
 			: padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide }, mode), graphCols)
-		const pills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode)
+		const refPills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode)
+		// A solid "HEAD" chip marks your current commit, so it stands out among other people's branches.
+		const headBadge = isHead ? (mode === 'none' ? 'HEAD' : style(' HEAD ', mode, bg(hex, mode), fg('#0d1117', mode), BOLD)) : ''
+		const pills = [headBadge, refPills].filter(Boolean).join(' ')
 
 		const timeStr = padLeft(shortTime(c.committed, nowMs), 12).trimStart()
 		const timeCol = padLeft(timeStr, 6)
@@ -480,6 +483,8 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text'): 
 		['g / G', 'Jump to top / bottom'],
 		['Enter', 'Open commit details / file diff'],
 		['d', 'Open inline diff for selected commit or file'],
+		['h', 'Jump to your current commit (HEAD)'],
+		['b', 'Show only this branch / all branches'],
 		['a', 'Open git actions menu (with command preview)'],
 		['buttons', 'In details: press the key on a button, or click it'],
 		['f', 'Fetch all remotes (--prune)'],
@@ -513,6 +518,8 @@ export function renderHeaderBar(
 		remotes: boolean
 		searchQuery: string | null
 		inProgress: string | null
+		/** Branch name when only the current branch is shown (the `b` filter), else null. */
+		branchOnly?: string | null
 		width: number
 		mode: ColorMode
 	}
@@ -531,6 +538,9 @@ export function renderHeaderBar(
 	}
 	if (opts.inProgress) {
 		parts.push(style(`(${opts.inProgress} in progress)`, mode, fg(UNCOMMITTED_HEX, mode), BOLD))
+	}
+	if (opts.branchOnly) {
+		parts.push(style(`only ${opts.branchOnly}`, mode, fg(LANE_HEX[2], mode), BOLD))
 	}
 	if (opts.searchQuery !== null) {
 		parts.push(style(`search: "${opts.searchQuery}"`, mode, fg(LANE_HEX[5], mode), BOLD))
@@ -656,17 +666,29 @@ export function renderFooterBar(
 	if (opts.view === 'search-input') {
 		left = ` ${style('/', mode, fg(LANE_HEX[0], mode), BOLD)} ${style(opts.searchDraft ?? '', mode, fg(TEXT_HEX, mode))}_  ${style('(Enter search · Esc cancel)', mode, fg(MUTED_HEX, mode))}`
 	} else {
-		left = ` ${style(truncateText(FOOTER_HINTS[opts.view], room), mode, fg(MUTED_HEX, mode))}`
+		left = ` ${style(fitHints(FOOTER_HINTS[opts.view], room), mode, fg(MUTED_HEX, mode))}`
 	}
 	return renderBar(left, right, width, mode)
 }
 
-const FOOTER_HINTS: Record<Exclude<Parameters<typeof renderFooterBar>[0]['view'], 'search-input'>, string> = {
-	graph: '↑↓/jk move · Enter details · d diff · a actions · / search · ? help · q quit',
-	details: '↑↓/jk file · Enter/d diff · a actions · Esc back · ? help · q quit',
-	diff: '↑↓/jk scroll · n/p next/prev file · Esc back · ? help · q quit',
-	help: 'Esc / ? back · q quit',
-	actions: '↑↓/jk choose · Enter select · Esc back · q quit',
-	confirm: 'y / Enter confirm · n / Esc cancel',
-	prompt: 'Type value · Enter preview · Esc cancel'
+/**
+ * Key hints in priority order. When the bar is narrow, whole hints are dropped from the middle (lowest priority
+ * first) so the last two (`? help`, `q quit` on most screens) always stay: help is how people find everything else.
+ */
+const FOOTER_HINTS: Record<Exclude<Parameters<typeof renderFooterBar>[0]['view'], 'search-input'>, string[]> = {
+	graph: ['↑↓/jk move', 'h HEAD', 'b branch', 'Enter details', 'a actions', '/ search', 'd diff', 'r remotes', '? help', 'q quit'],
+	details: ['↑↓/jk file', 'Enter/d diff', 'a actions', 'Esc back', '? help', 'q quit'],
+	diff: ['↑↓/jk scroll', 'n/p next/prev file', 'Esc back', '? help', 'q quit'],
+	help: ['Esc / ? back', 'q quit'],
+	actions: ['↑↓/jk choose', 'Enter select', 'Esc back', 'q quit'],
+	confirm: ['y / Enter confirm', 'n / Esc cancel'],
+	prompt: ['Type value', 'Enter preview', 'Esc cancel']
+}
+
+function fitHints(hints: readonly string[], room: number): string {
+	const head = hints.slice(0, -2)
+	const tail = hints.slice(-2)
+	const join = () => [...head, ...tail].join(' · ')
+	while (head.length > 0 && visibleWidth(join()) > room) head.pop()
+	return truncateText(join(), room)
 }

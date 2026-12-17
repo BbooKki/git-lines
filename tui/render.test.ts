@@ -334,8 +334,36 @@ test('commit rows drop author, then time, then hash as the window narrows; the s
 test('footer keeps the status visible and shortens the key hints instead', () => {
 	const footer = stripAnsi(renderFooterBar({ view: 'graph', statusText: '120 commits', width: 50, mode: 'truecolor' }))
 	assert.ok(footer.includes('120 commits'), footer)
-	assert.ok(footer.includes('…'), footer)
+	assert.ok(footer.includes('↑↓/jk move') && footer.includes('? help') && footer.includes('q quit'), footer)
+	assert.ok(!footer.includes('…'), 'whole hints are dropped, never cut mid-word: ' + footer)
 	assert.equal(visibleWidth(footer), 50)
+})
+
+test('graph footer advertises h HEAD and b branch when there is room', () => {
+	const footer = stripAnsi(renderFooterBar({ view: 'graph', statusText: 'HEAD ↓ 23 · h · 200+ commits', width: 140, mode: 'none' }))
+	assert.ok(footer.includes('h HEAD') && footer.includes('b branch'), footer)
+	assert.ok(footer.includes('HEAD ↓ 23 · h'), footer)
+})
+
+test('the HEAD commit carries a HEAD label; other commits do not', () => {
+	const lines = renderGraphView(narrowPage(), { width: 120, selectedIndex: -1, mode: 'none', now: NOW_MS }).lines.map(stripAnsi)
+	const headRow = lines.find((l) => l.includes('Merge') || l.includes('PR #12'))
+	assert.ok(headRow?.includes('HEAD'), String(headRow))
+	assert.equal(lines.filter((l) => /\bHEAD\b/.test(l)).length, 1)
+	const colored = renderGraphView(narrowPage(), { width: 120, selectedIndex: -1, mode: 'truecolor', now: NOW_MS }).lines
+	assert.ok(colored.some((l) => stripAnsi(l).includes(' HEAD ')), 'coloured mode draws a solid chip')
+})
+
+test('header shows "only <branch>" while the branch filter is on', () => {
+	const on = stripAnsi(renderHeaderBar({ repoName: 'r', branch: 'dev', upstream: null, ahead: 0, behind: 0, remotes: true, branchOnly: 'dev', searchQuery: null, inProgress: null, width: 100, mode: 'none' }))
+	assert.ok(on.includes('only dev'), on)
+	const off = stripAnsi(renderHeaderBar({ repoName: 'r', branch: 'dev', upstream: null, ahead: 0, behind: 0, remotes: true, branchOnly: null, searchQuery: null, inProgress: null, width: 100, mode: 'none' }))
+	assert.ok(!off.includes('only'), off)
+})
+
+test('help lists the h and b keys', () => {
+	const help = renderHelpView('none').join('\n')
+	assert.ok(help.includes('Jump to your current commit (HEAD)') && help.includes('Show only this branch'), help)
 })
 
 test('fitLine clips by terminal columns, keeps colour codes, and resets after a cut', () => {
