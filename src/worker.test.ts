@@ -220,6 +220,25 @@ test('uncommitted: stage, unstage, discard one file, stash and discard all', asy
 	await worker.deactivate()
 })
 
+// Repro of the "discard did nothing" report: only untracked files were left, and reset --hard keeps them.
+test('discard all: load counts untracked files, and only clean removes them', async () => {
+	const { repo, worker } = await setup()
+	const load = async () => {
+		const r = await worker.request('lanes.load', { repo, branches: [], remotes: false, max: 10, skip: 0 })
+		if ('error' in r) throw new Error(r.error)
+		return [r.uncommitted, r.untracked]
+	}
+	fs.appendFileSync(path.join(repo, 'a.txt'), 'edit\n')
+	fs.writeFileSync(path.join(repo, 'new.txt'), 'n')
+	execFileSync('mkdir', ['dir'], { cwd: repo }); fs.writeFileSync(path.join(repo, 'dir', 'f.txt'), 'f')
+	assert.deepEqual(await load(), [3, 2])
+	assert.deepEqual(await worker.request('lanes.run', { repo, action: { kind: 'discardAll', clean: false } }), { error: null })
+	assert.deepEqual(await load(), [2, 2], 'reset --hard keeps untracked files: the panel must say so')
+	assert.deepEqual(await worker.request('lanes.run', { repo, action: { kind: 'discardAll', clean: true } }), { error: null })
+	assert.deepEqual(await load(), [0, 0])
+	await worker.deactivate()
+})
+
 test('file diffs: a commit file, a merge against its first parent, and an untracked file', async () => {
 	const { repo, worker } = await setup()
 	const feature = sh(repo, 'rev-parse', 'feature')

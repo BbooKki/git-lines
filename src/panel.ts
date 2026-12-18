@@ -121,7 +121,8 @@ const list = h('div', { class: 'gl-list', tabindex: 0 })
 const banner = h('div', { class: 'gl-banner', hidden: true })
 const status = h('div', { class: 'gl-status' })
 const filterBar = h('div', { class: 'gl-filterbar', hidden: true, role: 'group', 'aria-label': 'History filters' })
-root.append(toolbar, filterBar, banner, list, status)
+const loadBar = h('div', { class: 'gl-loadbar', hidden: true, role: 'progressbar', 'aria-label': 'Refreshing' })
+root.append(toolbar, filterBar, loadBar, banner, list, status)
 
 const repoSelect = h('select', { class: 'gl-select', title: 'Repository', 'aria-label': 'Repository' })
 const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 'aria-label': 'Branches shown' })
@@ -189,29 +190,60 @@ async function selectRepo(repo: string): Promise<void> {
 	await reload()
 }
 
-async function reload(more = false): Promise<void> {
-	if (!state.repo || state.loading) return
+// A reload asked for while one is running (after an action, a watcher event or a click) runs right after it,
+// instead of being dropped and leaving the panel on data from before the change.
+let reloadAgain = false
+
+let updatedAt: Date | null = null
+
+/** `visible`: a refresh the person asked for keeps the bar and spinner up long enough to be seen
+ *  (loads often take under 100 ms), then flashes the "updated" time. */
+async function reload(more = false, visible = false): Promise<void> {
+	if (!state.repo) return
+	if (state.loading) { if (!more) reloadAgain = true; return }
 	state.loading = true
-	status.textContent = 'Loading…'
+	refreshBtn.classList.add('gl-busy')
+	loadBar.hidden = false
+	const started = Date.now()
+	let ok = false
+	try { ok = await load(more) } finally {
+		if (visible) await new Promise((r) => setTimeout(r, Math.max(0, 600 - (Date.now() - started))))
+		state.loading = false
+		refreshBtn.classList.remove('gl-busy')
+		loadBar.hidden = true
+	}
+	if (ok) { updatedAt = new Date(); renderStatus(visible) }
+	if (reloadAgain) { reloadAgain = false; await reload() }
+}
+
+async function load(more: boolean): Promise<boolean> {
+	if (!state.repo) return false
+	// Keep the old status line while refreshing: only a first load says Loading…
+	if (!state.data) status.textContent = 'Loading…'
 	const skip = more && state.data ? state.data.commits.length : 0
 	const max = more ? PAGE : Math.max(PAGE, state.data && !more ? state.data.commits.length : 0)
 	const r = await call(orca.plugin.request('lanes.load', {
 		repo: state.repo, branches: state.branch ? [state.branch] : [], remotes: state.remotes, max, skip
 	}, { timeoutMs: 60000 }))
-	state.loading = false
-	if (!r) return
-	if ('error' in r) { list.replaceChildren(h('div', { class: 'gl-empty' }, r.error)); status.textContent = ''; return }
+	if (!r) return false
+	if ('error' in r) { list.replaceChildren(h('div', { class: 'gl-empty' }, r.error)); status.textContent = ''; return false }
 	state.data = more && state.data ? { ...r, commits: [...state.data.commits, ...r.commits] } : r
 	buildRows()
 	renderBranches()
 	updateAuthors()
-	if (state.query || hasFilter(state.filter)) { await runSearch(); return }
+	if (state.query || hasFilter(state.filter)) { await runSearch(); return true }
 	renderList()
 	renderBanner()
 	if (state.selected && !state.commits.some((c) => c.hash === state.selected)) {
 		// The selected row is gone (e.g. uncommitted changes were committed or discarded).
 		closeDetails()
-	} else if (state.selected) void showDetails(state.selected, true)
+	} else if (state.selected) {
+		// Put the open details (and open diffs) back at once from what we already have, then update them in
+		// place; waiting for the worker first collapses and re-opens them, which is the refresh flicker.
+		if (state.details) renderDetails(state.selected, state.details)
+		void showDetails(state.selected, true)
+	}
+	return true
 }
 
 /** A merge, rebase, cherry-pick or revert stopped on conflicts: say so and offer the way out. */
@@ -417,11 +449,27 @@ function renderList(): void {
 		rows.push(h('div', { class: 'gl-more-row' }, btn(`Load ${PAGE} more`, { size: 'sm', onClick: () => void reload(true) })))
 	}
 	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, 'No commits yet.'))
+	const top = list.scrollTop
 	list.replaceChildren(...rows)
+	list.scrollTop = top
 	const n = data.commits.length
 	const sync = data.head.upstream ? ` · ${data.head.ahead || data.head.behind ? `↑${data.head.ahead} ↓${data.head.behind}` : 'in sync with'} ${data.head.upstream}` : data.head.branch ? ' · not pushed yet' : ''
-	status.textContent = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}${sync}`
+	statusText = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}${sync}`
+	renderStatus(false)
 	updateSyncButtons()
+}
+
+let statusText = ''
+let flashTimer: ReturnType<typeof setTimeout> | null = null
+/** The status line, ending in when the panel last loaded; `flash` lights that time up after a refresh. */
+function renderStatus(flash: boolean): void {
+	if (state.results) return
+	const time = updatedAt ? h('span', { class: `gl-status-updated${flash ? ' gl-flash' : ''}` }, ` · updated ${updatedAt.toLocaleTimeString()}`) : null
+	status.replaceChildren(statusText, ...(time ? [time] : []))
+	if (flash && time) {
+		if (flashTimer) clearTimeout(flashTimer)
+		flashTimer = setTimeout(() => time.classList.remove('gl-flash'), 900)
+	}
 }
 
 /** Search results: no lanes (their parents are not shown), one dot per commit, grouped by date. */
@@ -483,6 +531,8 @@ async function runSearch(): Promise<void> {
 // ---------- details: an expansion right under the clicked row ----------
 let expansion: HTMLElement | null = null
 const openDiffs = new Set<string>()
+/** The last diff shown per open file, so a refresh redraws it at once instead of after a fetch. */
+const diffCache = new Map<string, { diff: string; truncated: boolean } | { error: string }>()
 
 function closeDetails(): void {
 	expansion?.remove()
@@ -490,13 +540,14 @@ function closeDetails(): void {
 	state.selected = null
 	state.details = null
 	openDiffs.clear()
+	diffCache.clear()
 	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
 }
 
 async function showDetails(hash: string, refresh = false): Promise<void> {
 	if (!state.repo) return
 	if (!refresh && state.selected === hash && expansion) { closeDetails(); return }
-	if (!refresh) openDiffs.clear()
+	if (!refresh) { openDiffs.clear(); diffCache.clear() }
 	state.selected = hash
 	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
 	list.querySelector(`.gl-row[data-hash="${CSS.escape(hash)}"]`)?.classList.add('gl-row-selected')
@@ -717,17 +768,32 @@ function fileRow(hash: string, f: FileChange, showDir = true, depth = 0): HTMLEl
 			f.additions !== null ? h('span', { class: 'gl-add' }, `+${f.additions}`) : null,
 			f.deletions !== null ? h('span', { class: 'gl-del' }, `−${f.deletions}`) : null))
 	const wrap = h('div', {}, el)
-	const toggle = async () => {
-		const existing = wrap.querySelector('.gl-diff')
-		if (existing) { existing.remove(); openDiffs.delete(key); el.setAttribute('aria-expanded', 'false'); return }
-		openDiffs.add(key)
-		el.setAttribute('aria-expanded', 'true')
+	const view = (r: { diff: string; truncated: boolean } | { error: string }) =>
+		'error' in r ? h('div', { class: 'gl-diff gl-diff-error' }, r.error) : diffView(r.diff, r.truncated)
+	const fetchDiff = async () => {
 		const r = await call(orca.plugin.request('lanes.fileDiff', { repo: state.repo as string, hash, path: f.path, ...(f.oldPath ? { oldPath: f.oldPath } : {}), untracked: f.status === 'U' }))
 		if (!r || !openDiffs.has(key)) return
-		wrap.append('error' in r ? h('div', { class: 'gl-diff gl-diff-error' }, r.error) : diffView(r.diff, r.truncated))
+		const old = diffCache.get(key)
+		diffCache.set(key, r)
+		const shown = wrap.querySelector('.gl-diff')
+		if (shown && old && JSON.stringify(old) === JSON.stringify(r)) return
+		if (shown) shown.replaceWith(view(r))
+		else wrap.append(view(r))
 	}
-	el.addEventListener('click', (e) => { e.stopPropagation(); void toggle() })
-	if (openDiffs.has(key)) { openDiffs.delete(key); void toggle() }
+	const toggle = () => {
+		const existing = wrap.querySelector('.gl-diff')
+		if (existing) { existing.remove(); openDiffs.delete(key); diffCache.delete(key); el.setAttribute('aria-expanded', 'false'); return }
+		openDiffs.add(key)
+		el.setAttribute('aria-expanded', 'true')
+		void fetchDiff()
+	}
+	el.addEventListener('click', (e) => { e.stopPropagation(); toggle() })
+	if (openDiffs.has(key)) {
+		// Redrawn by a refresh: show the diff we had right away, then update it if it changed.
+		const cached = diffCache.get(key)
+		if (cached) wrap.append(view(cached))
+		void fetchDiff()
+	}
 	return wrap
 }
 
@@ -897,7 +963,7 @@ async function checkout(ref: string, remote: boolean): Promise<void> {
 interface Field { kind: 'select' | 'checkbox' | 'text'; label: string; options?: [string, string][]; value?: string; checked?: boolean; placeholder?: string }
 
 /** One dialog for every action: explains it, lets options change it and shows the exact git command. */
-function confirmAction(o: { title: string; text: string; fields?: Field[]; build: (values: (string | boolean)[]) => Action; after?: (values: (string | boolean)[]) => Action | null; ok?: string }): void {
+function confirmAction(o: { title: string; text: string; fields?: Field[]; build: (values: (string | boolean)[]) => Action; after?: (values: (string | boolean)[]) => Action | null; ok?: string; done?: (values: (string | boolean)[]) => string }): void {
 	const inputs: (HTMLInputElement | HTMLSelectElement)[] = []
 	const rows = (o.fields ?? []).map((f) => {
 		if (f.kind === 'select') {
@@ -937,9 +1003,10 @@ function confirmAction(o: { title: string; text: string; fields?: Field[]; build
 	backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') done() })
 	ok.addEventListener('click', async () => {
 		ok.setAttribute('disabled', '')
-		let result = await runAndReload(o.build(values()), `${o.title}: done`)
+		const doneText = o.done?.(values()) ?? `${o.title}: done`
+		let result = await runAndReload(o.build(values()), doneText)
 		const next = result === true ? o.after?.(values()) ?? null : null
-		if (next) result = await runAndReload(next, `${o.title}: done`)
+		if (next) result = await runAndReload(next, doneText)
 		ok.removeAttribute('disabled')
 		// Close unless the input was refused: a conflict or other git error is reported in a toast
 		// (and, for merges, in the banner), and the dialog has nothing more to offer.
@@ -1080,11 +1147,22 @@ function stashDialog(): void {
 }
 
 function discardAllDialog(): void {
+	const total = state.data?.uncommitted ?? 0
+	const untracked = state.data?.untracked ?? 0
+	const tracked = total - untracked
+	const files = (n: number) => `${n} file${n === 1 ? '' : 's'}`
+	// reset --hard leaves untracked (new) files alone. When they are all there is, discarding without
+	// cleaning does nothing, so the box starts ticked; otherwise new work is kept unless asked.
+	const text = untracked === 0
+		? `Throws away the changes to ${files(tracked)}. This cannot be undone.`
+		: tracked === 0
+			? `All ${files(untracked)} ${untracked === 1 ? 'is a new, untracked file' : 'are new, untracked files'}: discarding means deleting ${untracked === 1 ? 'it' : 'them'}. This cannot be undone.`
+			: `Throws away the changes to ${files(tracked)}. ${files(untracked)} ${untracked === 1 ? 'is' : 'are'} new and untracked, and stay${untracked === 1 ? 's' : ''} unless you tick the box. This cannot be undone.`
 	confirmAction({
-		title: 'Discard all changes', ok: 'Discard',
-		text: 'Throws away every uncommitted change to tracked files. This cannot be undone.',
-		fields: [{ kind: 'checkbox', label: 'Also delete untracked files (git clean)', checked: false }],
-		build: ([clean]) => ({ kind: 'discardAll', clean: !!clean })
+		title: 'Discard all changes', ok: 'Discard', text,
+		fields: untracked ? [{ kind: 'checkbox', label: `Also delete the ${files(untracked)} untracked (git clean -fd)`, checked: tracked === 0 }] : [],
+		build: ([clean]) => ({ kind: 'discardAll', clean: !!clean }),
+		done: ([clean]) => untracked && !clean ? `Discarded. ${files(untracked)} untracked kept.` : 'Discard all changes: done'
 	})
 }
 
@@ -1235,7 +1313,7 @@ remotesBtn.addEventListener('click', () => {
 	if (!state.remotes && state.branch.includes('/')) state.branch = ''
 	void reload()
 })
-refreshBtn.addEventListener('click', () => void reload())
+refreshBtn.addEventListener('click', () => void reload(false, true))
 fetchBtn.addEventListener('click', async () => {
 	fetchBtn.setAttribute('disabled', '')
 	fetchBtn.lastElementChild!.textContent = 'Fetching…'
@@ -1244,7 +1322,7 @@ fetchBtn.addEventListener('click', async () => {
 	fetchBtn.removeAttribute('disabled')
 	fetchBtn.lastElementChild!.textContent = 'Fetch'
 	fetchBtn.classList.remove('gl-busy')
-	if (ok) void reload()
+	if (ok) void reload(false, true)
 })
 
 orca.plugin.on('lanes.changed', ({ repo }) => { if (repo === state.repo) void reload() })

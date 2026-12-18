@@ -116,6 +116,8 @@ export interface RepoPage {
 	stashes: StashEntry[]
 	protected: string[]
 	uncommitted: number
+	/** How many of the uncommitted files are untracked (new files git does not know yet). */
+	untracked: number
 	more: boolean
 	inProgress: InProgress | null
 }
@@ -139,6 +141,7 @@ export async function loadRepo(
 	if (!log.ok && head.ok) return { error: log.err }
 	const commits = log.ok ? parseLog(log.out) : []
 	const more = commits.length > input.max
+	const changed = status.ok ? parseStatus(status.out) : []
 	return {
 		commits: commits.slice(0, input.max),
 		refs: parseRefs(refs.out),
@@ -152,7 +155,8 @@ export async function loadRepo(
 		remotes: remotes.ok ? remotes.out.split('\n').map((r) => r.trim()).filter(Boolean) : [],
 		stashes: stashes.ok ? parseStashes(stashes.out) : [],
 		protected: [...protectedPatterns],
-		uncommitted: status.ok ? parseStatus(status.out).length : 0,
+		uncommitted: changed.length,
+		untracked: changed.filter((f) => f.status === 'U').length,
 		more,
 		inProgress: await inProgress(input.repo)
 	}

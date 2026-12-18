@@ -111,7 +111,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-row { --row-bg: var(--orca-background); display: grid; grid-template-columns: auto minmax(0, 1fr) 110px 74px 62px; align-items: center;
 	height: 26px; padding-right: 8px; cursor: default; white-space: nowrap; background: var(--row-bg); transition: background-color .08s ease; }
 .gl-row:hover { --row-bg: color-mix(in srgb, var(--orca-foreground) 5%, var(--orca-background)); }
-.gl-row-selected, .gl-row-selected:hover { --row-bg: color-mix(in srgb, var(--orca-primary) 16%, var(--orca-background)); box-shadow: inset 2px 0 0 var(--orca-primary); }
+.gl-row-selected, .gl-row-selected:hover { --row-bg: color-mix(in srgb, var(--orca-primary) 16%, var(--orca-background)); }
 .gl-cell-graph { display: flex; height: 26px; }
 .gl-graph { display: block; overflow: visible; }
 .gl-cell-msg { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
@@ -152,7 +152,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-empty { padding: 24px 16px; color: var(--orca-muted-foreground); text-align: center; }
 
 .gl-expand { position: relative; display: flex; align-items: stretch; background: color-mix(in srgb, var(--orca-card) 75%, var(--orca-background)); color: var(--orca-card-foreground);
-	border-bottom: 1px solid var(--orca-border); box-shadow: inset 2px 0 0 var(--orca-primary), inset 0 6px 8px -8px rgba(0,0,0,.45); }
+	border-bottom: 1px solid var(--orca-border); box-shadow: inset 0 6px 8px -8px rgba(0,0,0,.45); }
 .gl-expand .gl-cell-graph { height: auto; flex: none; position: relative; }
 .gl-x-graph svg { position: absolute; top: 0; left: 0; height: 100%; }
 .gl-expand-wip { box-shadow: inset 3px 0 0 #fbbf24; }
@@ -230,6 +230,15 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-link:hover { text-decoration: underline; }
 
 .gl-status { flex: none; padding: 3px 8px; color: var(--orca-muted-foreground); font-size: 11.5px; border-top: 1px solid var(--orca-border); }
+.gl-status-updated { transition: color .6s ease; }
+.gl-status-updated.gl-flash { color: var(--orca-primary); transition: none; }
+/* A thin bar under the toolbar while a refresh runs. */
+.gl-loadbar { position: relative; flex: none; height: 2px; margin-top: -2px; overflow: hidden; pointer-events: none; }
+.gl-loadbar[hidden] { display: none; }
+.gl-loadbar::after { content: ''; position: absolute; top: 0; bottom: 0; width: 35%; background: var(--orca-primary); border-radius: 2px;
+	animation: gl-load 0.9s ease-in-out infinite; }
+@keyframes gl-load { from { left: -35%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .gl-loadbar::after { animation: none; left: 0; width: 100%; opacity: .6; } }
 
 .gl-menu { position: fixed; z-index: 20; min-width: 180px; padding: 4px; background: var(--orca-popover); color: var(--orca-popover-foreground);
 	border: 1px solid var(--orca-border); border-radius: var(--orca-radius); box-shadow: 0 8px 24px rgba(0,0,0,.35); }

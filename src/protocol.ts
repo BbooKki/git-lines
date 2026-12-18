@@ -27,6 +27,8 @@ export interface LoadOutput {
 	protected: string[]
 	/** Number of changed files in the working tree; 0 when clean. */
 	uncommitted: number
+	/** How many of the uncommitted files are untracked (new files git does not know yet). */
+	untracked: number
 	/** True when more commits exist past this page. */
 	more: boolean
 	/** A merge, rebase, cherry-pick or revert waiting to be finished or aborted. */
