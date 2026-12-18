@@ -82,6 +82,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 		return { error: null }
 	})
 
+	orca.panels.handle('lanes.watch', async ({ repo }) => ({ started: await watcher.watch(repo) }))
+
 	orca.panels.handle('lanes.load', async (input) => {
 		quiet()
 		const result = await loadRepo(input, await protectedPatterns(orca))

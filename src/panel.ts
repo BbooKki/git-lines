@@ -1326,6 +1326,18 @@ fetchBtn.addEventListener('click', async () => {
 })
 
 orca.plugin.on('lanes.changed', ({ repo }) => { if (repo === state.repo) void reload() })
+// Orca reaps idle plugin workers, and the repo watcher dies with its worker: re-arm it and catch up on what it missed.
+async function ensureWatching(): Promise<void> {
+	const repo = state.repo
+	if (!repo || state.loading) return
+	try {
+		const { started } = await orca.plugin.request('lanes.watch', { repo })
+		if (started && repo === state.repo) void reload()
+	} catch { /* worker restarting: the next tick retries */ }
+}
+setInterval(() => void ensureWatching(), 60_000)
+window.addEventListener('focus', () => void ensureWatching())
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void ensureWatching() })
 // Follow the focused Orca workspace, but only when focus really moves (not on terminal changes).
 let lastWorkspace: string | undefined | null = null
 orca.on('workspace.changed', ({ context }) => {

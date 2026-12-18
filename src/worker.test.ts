@@ -1,6 +1,7 @@
 // Runs the worker against a real, temporary Git repository.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
+import { RepoWatcher } from './core/runner'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -348,4 +349,22 @@ test('tags push and delete (local and remote); stash apply, pop, branch and drop
 	assert.equal(sh(repo, 'stash', 'list'), '')
 	assert.ok((await run({ kind: 'stashDrop', ref: 'stash@{5}' })).error?.includes('no longer exists'))
 	await worker.deactivate()
+})
+
+test('watcher reports worktree edits made during the quiet window, and says when it (re)starts', async () => {
+	const repo = makeRepo()
+	let changes = 0
+	const watcher = new RepoWatcher(() => { changes++ })
+	try {
+		assert.equal(await watcher.watch(repo), true)
+		assert.equal(await watcher.watch(repo), false)
+		await new Promise((r) => setTimeout(r, 300))
+		watcher.quietUntil = Date.now() + 5000
+		fs.writeFileSync(path.join(repo, 'a.txt'), 'edited\n')
+		const until = Date.now() + 4000
+		while (changes === 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 100))
+		assert.ok(changes > 0, 'an edit during the quiet window was dropped')
+	} finally {
+		watcher.stop()
+	}
 })

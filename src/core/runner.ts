@@ -286,12 +286,13 @@ export class RepoWatcher {
 		this.onChange = onChange
 	}
 
-	async watch(repo: string): Promise<void> {
-		if (repo === this.repo) return
+	/** Returns true when this call started watching `repo` (it was not watched before). */
+	async watch(repo: string): Promise<boolean> {
+		if (repo === this.repo) return false
 		this.stop()
 		this.repo = repo
 		const dirs = await git(['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'], repo)
-		if (!dirs.ok || this.repo !== repo) return
+		if (!dirs.ok || this.repo !== repo) return true
 		for (const dir of new Set(dirs.out.split('\n').filter(Boolean))) {
 			this.add(dir, (rel) => { if (GIT_FILES.test(rel)) { this.gitChanged = true; this.schedule() } })
 		}
@@ -300,6 +301,7 @@ export class RepoWatcher {
 			this.pending.add(rel)
 			this.schedule()
 		})
+		return true
 	}
 
 	stop(): void {
@@ -326,8 +328,9 @@ export class RepoWatcher {
 		const gitChanged = this.gitChanged
 		this.pending.clear()
 		this.gitChanged = false
-		if (!repo || Date.now() < this.quietUntil) return
-		let changed = gitChanged
+		if (!repo) return
+		// The quiet window hides .git writes from our own git commands; edits to worktree files always count.
+		let changed = gitChanged && Date.now() >= this.quietUntil
 		if (!changed && files.length > 0) {
 			// Only files git does not ignore count.
 			const ignored = await git(['check-ignore', '--stdin', '-z'], repo, files.join('\0') + '\0')

@@ -47,6 +47,8 @@ declare module 'orca' {
 	interface PluginRequests {
 		'lanes.repos': { output: { repos: RepoEntry[]; selected: string | null } }
 		'lanes.select': { input: { repo: string }; output: ActionResult }
+		/** Keeps the watcher on; `started` means it had stopped (Orca reaps idle workers), so changes may be missed. */
+		'lanes.watch': { input: { repo: string }; output: { started: boolean } }
 		'lanes.load': { input: LoadInput; output: LoadOutput | { error: string } }
 		'lanes.search': { input: { repo: string; query: string; remotes: boolean; max: number; filter?: HistoryFilter }; output: { commits: LogCommit[]; truncated: boolean } | { error: string } }
 		'lanes.details': { input: { repo: string; hash: string }; output: DetailsOutput | { error: string } }
