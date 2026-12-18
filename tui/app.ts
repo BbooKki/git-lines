@@ -228,12 +228,18 @@ export async function runTui(
 	state.remotes = opts.remotes ?? true
 	let cleanedUp = false
 
+	// A change that arrives mid-reload, mid-search or outside the graph is kept and replayed by render().
+	let missedChange = false
+	const canReload = () => !cleanedUp && !state.loading && !state.searchingInput && state.view === 'graph'
 	const watcher = new RepoWatcher(() => {
-		if (cleanedUp || state.loading || state.searchingInput) return
-		if (state.view === 'graph') {
-			void reload()
-		}
+		if (canReload()) void reload()
+		else missedChange = true
 	})
+	const replayMissedChange = () => {
+		if (!missedChange || !canReload()) return
+		missedChange = false
+		setTimeout(() => { if (canReload()) void reload(); else missedChange = true }, 0)
+	}
 
 	const cleanup = () => {
 		if (cleanedUp) return
@@ -321,6 +327,7 @@ export async function runTui(
 	let forceFullRedraw = true
 
 	const render = () => {
+		replayMissedChange()
 		// Use the real window size: a floor here makes lines longer than the window, and the terminal wraps them.
 		const width = Math.max(1, process.stdout.columns ?? 100)
 		const height = Math.max(1, process.stdout.rows ?? 30)
