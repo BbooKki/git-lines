@@ -10,6 +10,8 @@ export const ICONS = {
 	clock: [circle(12, 12, 8), 'M12 7.5V12l3 2'],
 	// Pull request: a branch line from a commit, and an arrow bringing it back into the target branch.
 	pr: [circle(6.5, 6, 2.2), circle(6.5, 18, 2.2), 'M6.5 8.2v7.6', circle(17.5, 18, 2.2), 'M17.5 15.8V10a3 3 0 0 0-3-3h-3.5', 'M13 4.5L10.5 7l2.5 2.5'],
+	// The "you are here" arrow: an arrowhead and three dashes, <---
+	pointer: ['M8 7.5L3.5 12 8 16.5', 'M3.5 12h3', 'M10 12h3', 'M16.5 12h3.5'],
 	pencil: ['M4.5 19.5l1-4.2L15.8 5a1.7 1.7 0 0 1 2.4 0l.8.8a1.7 1.7 0 0 1 0 2.4L8.7 18.5z', 'M13.5 7.3l3.2 3.2'],
 	filter: ['M4 5.5h16l-6.2 7.4V18l-3.6 1.6v-6.7z'],
 	eye: ['M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z', circle(12, 12, 2.8)],

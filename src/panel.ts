@@ -11,6 +11,12 @@ const PAGE = 200
 const ROW_H = 26
 const LANE_W = 16
 const LINE_W = 2
+/** Room right of the lanes for the "you are here" arrow (setting showHeadArrow) that points at the checked-out commit. */
+const ARROW_GAP = 26
+/** Width of the graph column in the lane view. */
+const graphPx = () => state.width * LANE_W + 8 + (headArrow ? ARROW_GAP : 0)
+/** The "you are here" arrow, on unless the person turned it off in Settings → Git Lines. */
+let headArrow = true
 /** Warm, muted lane colours: gold, magenta, violet, brown, teal, sky, coral, olive. */
 // Lane colours; keep in sync with LANE_HEX in tui/ansi.ts so the panel and the terminal app match.
 const PALETTE = ['#60a5fa', '#f0648f', '#a78bfa', '#2dd4bf', '#fb923c', '#e879f9', '#a3e635', '#f87171']
@@ -120,6 +126,8 @@ root.append(toolbar, filterBar, banner, list, status)
 const repoSelect = h('select', { class: 'gl-select', title: 'Repository', 'aria-label': 'Repository' })
 const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 'aria-label': 'Branches shown' })
 const remotesBtn = btn('Remotes', { icon: 'eye', variant: 'ghost', title: 'Show or hide remote branches' })
+const arrowBtn = btn('', { icon: 'pointer', variant: 'ghost', title: 'Show or hide the "you are here" arrow next to your commit' })
+arrowBtn.setAttribute('aria-pressed', 'true')
 remotesBtn.setAttribute('aria-pressed', 'true')
 const fetchBtn = btn('Fetch', { icon: 'fetch', title: 'Fetch: download new commits and branches from the remote. Never changes your files. (git fetch --all --prune)' })
 const refreshBtn = btn('', { icon: 'refresh', variant: 'ghost', title: 'Refresh' })
@@ -155,7 +163,7 @@ fetchBtn.classList.add('gl-collapsible-late'); pullBtn.classList.add('gl-collaps
 toolbar.append(
 	pickerOf(repoSelect, 'folder'), pickerOf(branchSelect, 'branch'),
 	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
-	filterBtn, remotesBtn, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn
+	filterBtn, arrowBtn, remotesBtn, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn
 )
 
 // ---------- data loading ----------
@@ -276,7 +284,7 @@ function segmentPath(x1: number, y1: number, x2: number, y2: number): string {
 }
 
 function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = false): SVGElement {
-	const width = state.width * LANE_W + 8
+	const width = graphPx()
 	const x = (col: number) => 4 + col * LANE_W + LANE_W / 2
 	const y = { top: 0, mid: ROW_H / 2, bottom: ROW_H }
 	const svg = s('svg', { width, height: ROW_H, class: 'gl-graph' })
@@ -300,6 +308,16 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 		// so it still stands out from ordinary commits.
 		svg.append(s('circle', { cx, cy, r: 8.5, fill: color, 'fill-opacity': 0.22 }))
 		svg.append(s('circle', { cx, cy, r: 5.2, fill: color }))
+		// "You are here": a short dashed arrow in its own space at the right edge of the graph column, pointing left at
+		// this row, in the lane colour. It sits right of every lane (ARROW_GAP), so it never touches a line.
+		const tail = width - 6
+		const tip = tail - 20 // three dashes: <---
+		if (headArrow) {
+			const arrow = s('g', { class: 'gl-head-arrow', stroke: color, fill: 'none', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
+			arrow.append(s('path', { d: `M${tail} ${cy}H${tip + 2}`, 'stroke-dasharray': '3 3' }))
+			arrow.append(s('path', { d: `M${tip + 5} ${cy - 4}L${tip} ${cy}L${tip + 5} ${cy + 4}` }))
+			svg.append(arrow)
+		}
 	} else if (commit.parents.length > 1) {
 		// Merge commits: hollow rings.
 		svg.append(s('circle', { cx, cy, r: 4.8, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
@@ -309,7 +327,7 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 	return svg
 }
 
-function groupHeader(label: string, passing: Row['segments'], width = state.width * LANE_W + 8, wip = false): HTMLElement {
+function groupHeader(label: string, passing: Row['segments'], width = graphPx(), wip = false): HTMLElement {
 	// Lanes that continue past the header are drawn straight through it.
 	// Full-height lines (y2 = 100%), so they meet the rows above and below with no gap at any zoom level.
 	const svg = s('svg', { width, height: '100%', class: 'gl-graph', preserveAspectRatio: 'none' })
@@ -381,7 +399,7 @@ function renderList(): void {
 	if (state.results) { renderResults(); return }
 	const data = state.data as LoadOutput
 	const now = Date.now()
-	const rows: HTMLElement[] = [columnHeader(state.width * LANE_W + 8)]
+	const rows: HTMLElement[] = [columnHeader(graphPx())]
 	let group = ''
 	state.commits.forEach((commit, i) => {
 		const row = state.rows[i]
@@ -493,7 +511,7 @@ async function showDetails(hash: string, refresh = false): Promise<void> {
 function passThrough(hash: string): SVGElement {
 	const i = state.commits.findIndex((c) => c.hash === hash)
 	const row = state.results ? null : state.rows[i]
-	const width = state.results ? LANE_W + 8 : state.width * LANE_W + 8
+	const width = state.results ? LANE_W + 8 : graphPx()
 	const svg = s('svg', { width, height: '100%', class: 'gl-graph', preserveAspectRatio: 'none' })
 	if (row) for (const seg of row.segments.filter((x) => x.toY === 'bottom')) {
 		const x = 4 + seg.toCol * LANE_W + LANE_W / 2
@@ -580,7 +598,7 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 	const files = filesPanel(hash, d.files)
 
 	const box = h('div', { class: `gl-expand${uncommitted ? ' gl-expand-wip' : ''}`, 'data-for': hash },
-		h('div', { class: 'gl-cell-graph gl-x-graph', style: `width:${state.results ? LANE_W + 8 : state.width * LANE_W + 8}px` }, passThrough(hash) as unknown as Node),
+		h('div', { class: 'gl-cell-graph gl-x-graph', style: `width:${state.results ? LANE_W + 8 : graphPx()}px` }, passThrough(hash) as unknown as Node),
 		h('div', { class: 'gl-x-body' }, info, files),
 		close)
 	expansion?.remove()
@@ -1239,6 +1257,22 @@ orca.on('workspace.changed', ({ context }) => {
 	void loadRepos()
 })
 
+function setHeadArrow(on: boolean): void {
+	arrowBtn.setAttribute('aria-pressed', String(on))
+	if (on === headArrow) return
+	headArrow = on
+	if (state.data && !state.results) renderList()
+}
+async function readArrowSetting(): Promise<void> {
+	try { setHeadArrow((await orca.settings.get('showHeadArrow')) !== false) } catch { /* no settings access: keep the default */ }
+}
+// The toolbar button and Settings → Git Lines share one value, so either place changes both.
+arrowBtn.addEventListener('click', () => {
+	setHeadArrow(!headArrow)
+	void orca.settings.set('showHeadArrow', headArrow).catch(() => undefined)
+})
+orca.settings.onDidChange(() => void readArrowSetting())
+
 // ---------- start ----------
 const style = document.createElement('style')
 style.textContent = STYLES
@@ -1246,3 +1280,4 @@ document.head.append(style)
 list.append(h('div', { class: 'gl-empty' }, 'Loading repositories…'))
 document.body.append(root)
 if (lastWorkspace === null) void loadRepos()
+void readArrowSetting()

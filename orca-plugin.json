@@ -30,6 +30,13 @@
         "type": "string",
         "default": "main, master, dev, develop, release/*, hotfix/*, *-prod",
         "multiline": false
+      },
+      {
+        "key": "showHeadArrow",
+        "title": "Show the “you are here” arrow",
+        "description": "Draw a short arrow pointing at your checked-out commit in the graph.",
+        "type": "boolean",
+        "default": true
       }
     ]
   },
