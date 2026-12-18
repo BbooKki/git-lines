@@ -319,7 +319,7 @@ export class RepoWatcher {
 
 	private schedule(): void {
 		if (this.timer) clearTimeout(this.timer)
-		this.timer = setTimeout(() => void this.flush(), 600)
+		this.timer = setTimeout(() => void this.flush(), 300)
 	}
 
 	private async flush(): Promise<void> {
