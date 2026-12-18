@@ -648,7 +648,7 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 
 	const files = filesPanel(hash, d.files)
 
-	const box = h('div', { class: `gl-expand${uncommitted ? ' gl-expand-wip' : ''}`, 'data-for': hash },
+	const box = h('div', { class: 'gl-expand', 'data-for': hash },
 		h('div', { class: 'gl-cell-graph gl-x-graph', style: `width:${state.results ? LANE_W + 8 : graphPx()}px` }, passThrough(hash) as unknown as Node),
 		h('div', { class: 'gl-x-body' }, info, files),
 		close)

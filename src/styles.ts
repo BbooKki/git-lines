@@ -117,7 +117,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-cell-msg { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
 .gl-subject { overflow: hidden; text-overflow: ellipsis; color: var(--fg-strong); }
 .gl-row-merge .gl-subject { color: color-mix(in srgb, var(--orca-muted-foreground) 60%, var(--orca-foreground)); }
-.gl-row-uncommitted { --row-bg: color-mix(in srgb, var(--warn) 9%, var(--orca-background)); box-shadow: inset 3px 0 0 var(--warn); }
+.gl-row-uncommitted { --row-bg: color-mix(in srgb, var(--warn) 9%, var(--orca-background)); }
 .gl-row-uncommitted .gl-subject { font-weight: 600; color: var(--fg-strong); }
 .gl-badge-wip { color: #1c1d26; background: var(--warn); }
 .gl-badge-stash { color: var(--orca-foreground); background: color-mix(in srgb, #8f9bb3 28%, transparent); }
@@ -155,7 +155,6 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 	border-bottom: 1px solid var(--orca-border); box-shadow: inset 0 6px 8px -8px rgba(0,0,0,.45); }
 .gl-expand .gl-cell-graph { height: auto; flex: none; position: relative; }
 .gl-x-graph svg { position: absolute; top: 0; left: 0; height: 100%; }
-.gl-expand-wip { box-shadow: inset 3px 0 0 #fbbf24; }
 .gl-x-body { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; padding: 12px 40px 14px 4px; }
 @container (max-width: 760px) { .gl-x-body { grid-template-columns: minmax(0, 1fr); } }
 .gl-x-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
