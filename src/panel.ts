@@ -4,7 +4,7 @@ import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilte
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from './core/format'
-import { describe, isDestructive, isProtected, type Action, type PullMode, type ResetMode } from './core/actions'
+import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { icon, type IconName } from './icons'
 
 const PAGE = 200
@@ -18,6 +18,7 @@ const graphPx = () => state.width * LANE_W + 8 + (headArrow ? ARROW_GAP : 0)
 /** The "you are here" arrow, on unless the person turned it off in Settings → Git Lines. */
 let headArrow = true
 let dateHeaders = true
+let confirmSync = false
 /** Warm, muted lane colours: gold, magenta, violet, brown, teal, sky, coral, olive. */
 // Lane colours; keep in sync with LANE_HEX in tui/ansi.ts so the panel and the terminal app match.
 const PALETTE = ['#60a5fa', '#f0648f', '#a78bfa', '#2dd4bf', '#fb923c', '#e879f9', '#a3e635', '#f87171']
@@ -139,11 +140,11 @@ arrowBtn.setAttribute('aria-pressed', 'true')
 remotesBtn.setAttribute('aria-pressed', 'true')
 const fetchBtn = btn('Fetch', { icon: 'fetch', title: 'Fetch: download new commits and branches from the remote. Never changes your files. (git fetch --all --prune)' })
 const refreshBtn = btn('', { icon: 'refresh', variant: 'ghost', title: 'Refresh' })
-const pullBtn = btn('Pull', { icon: 'pull', title: 'Pull: bring new remote commits into your current branch (asks first)', onClick: () => pullDialog() })
+const pullBtn = btn('Pull', { icon: 'pull', title: 'Pull: bring new remote commits into your current branch (fast-forward at once; asks when histories differ)', onClick: () => void quickSync('pull') })
 // Counts live in their own badge so they stay visible when the label collapses on narrow panels.
 const pullCount = h('span', { class: 'gl-count' })
 pullBtn.append(pullCount)
-const pushBtn = btn('Push', { icon: 'push', title: 'Push: upload your new commits to the remote (asks first)', onClick: () => pushDialog(state.data?.head.branch ?? '') })
+const pushBtn = btn('Push', { icon: 'push', title: 'Push: upload your new commits to the remote (at once to its own branch; asks for protected branches and first pushes)', onClick: () => void quickSync('push') })
 const pushCount = h('span', { class: 'gl-count' })
 pushBtn.append(pushCount)
 const searchBox = h('input', { class: 'gl-search', type: 'search', placeholder: 'Search message, author or hash', 'aria-label': 'Search commits', spellcheck: false })
@@ -1132,6 +1133,22 @@ function stashDropDialog(st: StashEntry): void {
 	confirmAction({ title: 'Drop stash', ok: 'Drop', text: `Deletes ${st.ref} (${st.message}). This cannot be undone.`, build: () => ({ kind: 'stashDrop', ref: st.ref }) })
 }
 
+/** Pull / Push in one click when nothing can go wrong (see quickPull / quickPush), else the dialog. */
+async function quickSync(which: 'pull' | 'push'): Promise<void> {
+	const data = state.data
+	const action = !data || confirmSync ? null : which === 'pull' ? quickPull(data.head) : quickPush(data.head, data.protected)
+	if (!action || !data) { if (which === 'pull') pullDialog(); else pushDialog(data?.head.branch ?? ''); return }
+	const b = which === 'pull' ? pullBtn : pushBtn
+	b.setAttribute('disabled', '')
+	b.classList.add('gl-busy')
+	const n = which === 'pull' ? data.head.behind : data.head.ahead
+	const done = which === 'pull' ? (n ? `Pulled ${n} commit${n === 1 ? '' : 's'}` : 'Already up to date') : `Pushed ${n} commit${n === 1 ? '' : 's'} to ${data.head.upstream}`
+	try { await runAndReload(action, done) } finally {
+		b.classList.remove('gl-busy')
+		updateSyncButtons()
+	}
+}
+
 function updateSyncButtons(): void {
 	const head = state.data?.head
 	const onBranch = !!head?.branch
@@ -1394,6 +1411,7 @@ function setHeadArrow(on: boolean): void {
 async function readSettings(): Promise<void> {
 	try {
 		setHeadArrow((await orca.settings.get('showHeadArrow')) !== false)
+		confirmSync = (await orca.settings.get('confirmPullPush')) === true
 		const headers = (await orca.settings.get('showDateHeaders')) !== false
 		if (headers !== dateHeaders) {
 			dateHeaders = headers

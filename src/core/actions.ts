@@ -17,6 +17,22 @@ export function isProtected(branch: string, patterns: readonly string[]): boolea
 	})
 }
 
+type Head = { branch: string | null; upstream: string | null; ahead: number; behind: number }
+
+/** The pull a single click may run without asking: fast-forward only, and only when there is nothing to push. */
+export function quickPull(head: Head): Action | null {
+	return head.branch && head.upstream && head.ahead === 0 ? { kind: 'pull', mode: 'ff-only' } : null
+}
+
+/** The push a single click may run without asking: new commits to a same-named upstream, never a protected branch. */
+export function quickPush(head: Head, patterns: readonly string[]): Action | null {
+	const { branch, upstream } = head
+	if (!branch || !upstream || head.ahead === 0 || head.behind > 0 || isProtected(branch, patterns)) return null
+	const slash = upstream.indexOf('/')
+	if (slash < 1 || upstream.slice(slash + 1) !== branch) return null
+	return { kind: 'push', remote: upstream.slice(0, slash), branch, setUpstream: false, force: false }
+}
+
 /** Why this action would harm a protected branch, or null. */
 export function protectionProblem(a: Action, patterns: readonly string[]): string | null {
 	const guard = (b: string, what: string) => (isProtected(b, patterns) ? `${b} is a protected branch: ${what} is blocked. Change the list in Settings → Git Lines.` : null)

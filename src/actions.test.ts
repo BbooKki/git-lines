@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { DEFAULT_PROTECTED, commands, describe, isDestructive, isProtected, protectionProblem, validate, type Action } from './core/actions'
+import { DEFAULT_PROTECTED, commands, describe, isDestructive, isProtected, protectionProblem, quickPull, quickPush, validate, type Action } from './core/actions'
 
 const H = '5e18545968aa00112233445566778899aabbccdd'
 
@@ -68,4 +68,18 @@ test('new actions validate names, remotes and stash refs', () => {
 	assert.ok(isDestructive({ kind: 'stashDrop', ref: 'stash@{0}' }))
 	assert.ok(isDestructive({ kind: 'push', remote: 'origin', branch: 'x', setUpstream: false, force: true }))
 	assert.ok(!isDestructive({ kind: 'push', remote: 'origin', branch: 'x', setUpstream: false, force: false }))
+})
+
+test('one-click pull and push only in the safe, plain cases', () => {
+	const head = (o: Partial<{ branch: string | null; upstream: string | null; ahead: number; behind: number }>) => ({ branch: 'feature/x', upstream: 'origin/feature/x', ahead: 0, behind: 0, ...o })
+	assert.deepEqual(quickPull(head({ behind: 2 })), { kind: 'pull', mode: 'ff-only' })
+	assert.equal(quickPull(head({ behind: 2, ahead: 1 })), null, 'diverged: ask how to pull')
+	assert.equal(quickPull(head({ upstream: null })), null)
+	assert.equal(quickPull(head({ branch: null })), null, 'detached HEAD')
+	assert.deepEqual(quickPush(head({ ahead: 3 }), DEFAULT_PROTECTED), { kind: 'push', remote: 'origin', branch: 'feature/x', setUpstream: false, force: false })
+	assert.equal(quickPush(head({ ahead: 3, behind: 1 }), DEFAULT_PROTECTED), null, 'behind: would be rejected')
+	assert.equal(quickPush(head({ ahead: 0 }), DEFAULT_PROTECTED), null, 'nothing to push')
+	assert.equal(quickPush(head({ ahead: 1, upstream: null }), DEFAULT_PROTECTED), null, 'first push sets the upstream: ask')
+	assert.equal(quickPush(head({ ahead: 1, branch: 'dev', upstream: 'origin/dev' }), DEFAULT_PROTECTED), null, 'protected branch: ask')
+	assert.equal(quickPush(head({ ahead: 1, upstream: 'origin/other-name' }), DEFAULT_PROTECTED), null, 'upstream with another name: ask')
 })

@@ -62,6 +62,13 @@
         "default": true
       },
       {
+        "key": "confirmPullPush",
+        "title": "Confirm before pull and push",
+        "description": "Always show the Pull and Push dialogs. Off: Pull fast-forwards in one click, and Push sends new commits to the branch's own remote branch in one click; protected branches, first pushes and diverged histories still ask.",
+        "type": "boolean",
+        "default": false
+      },
+      {
         "key": "autoFetchMinutes",
         "title": "Auto fetch (minutes)",
         "description": "While the panel is open, download new commits from your remotes this often, and right away when you switch to the panel. 0 turns automatic fetching off; the Fetch button always works.",

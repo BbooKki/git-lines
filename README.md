@@ -20,7 +20,7 @@ shows the exact command before it runs.
 - **Uncommitted changes:** stage, unstage, discard per file; stash, discard all, clean
 - **Actions with a command preview:** check out, branch, tag, cherry-pick, revert, reset (soft / mixed / hard),
   merge, rebase, push, pull, fetch; a banner to abort a merge or rebase stopped on conflicts
-- **Fetch / Pull / Push** with ahead / behind counts on the buttons
+- **Fetch / Pull / Push** with ahead / behind counts on the buttons; Pull and Push are one click when it is safe
 - **Auto fetch:** new remote commits appear when you switch to the panel and every 20 minutes while it is open
 - **Protected branches:** no delete, rename or force push from the panel
 - Follows the focused Orca workspace, refreshes when the repo changes, uses Orca's theme colours
@@ -40,6 +40,7 @@ The panel has no settings button: open Orca's **Settings (⌘,) → Plugins → 
 | Auto fetch (minutes) | 20 | While the panel is open, run `git fetch --all --prune` this often, and right away when you switch to the panel (at most once every 20 seconds). 0 turns automatic fetching off; the Fetch button always works. |
 | Protected branches | `main, master, dev, develop, release/*, hotfix/*, *-prod` | Branch names or globs the panel refuses to delete, rename or force-push. |
 | Show the "you are here" arrow | on | Draws an arrow at your checked-out commit. The arrow button in the toolbar changes it too. |
+| Confirm before pull and push | off | Off: Pull fast-forwards in one click and Push sends new commits in one click. Protected branches, first pushes and diverged histories still open the dialog. On: always ask. |
 | Show date headers | on | Groups commits under Today, Yesterday, This month and month names. Off gives a plain list; the Date column stays. |
 
 ## Terminal app
