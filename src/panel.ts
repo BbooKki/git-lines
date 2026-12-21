@@ -238,9 +238,7 @@ async function load(more: boolean): Promise<boolean> {
 		// The selected row is gone (e.g. uncommitted changes were committed or discarded).
 		closeDetails()
 	} else if (state.selected) {
-		// Put the open details (and open diffs) back at once from what we already have, then update them in
-		// place; waiting for the worker first collapses and re-opens them, which is the refresh flicker.
-		if (state.details) renderDetails(state.selected, state.details)
+		// renderList already put the open details back from what we had; now update them in place.
 		void showDetails(state.selected, true)
 	}
 	return true
@@ -449,9 +447,12 @@ function renderList(): void {
 		rows.push(h('div', { class: 'gl-more-row' }, btn(`Load ${PAGE} more`, { size: 'sm', onClick: () => void reload(true) })))
 	}
 	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, 'No commits yet.'))
-	const top = list.scrollTop
+	const anchor = scrollAnchor()
 	list.replaceChildren(...rows)
-	list.scrollTop = top
+	// Put the open details back before restoring the scroll: without them the list is shorter for a moment
+	// and the browser clamps scrollTop, which made the view jump on every refresh.
+	if (state.selected && state.details && state.commits.some((c) => c.hash === state.selected)) renderDetails(state.selected, state.details)
+	restoreScroll(anchor)
 	const n = data.commits.length
 	const sync = data.head.upstream ? ` · ${data.head.ahead || data.head.behind ? `↑${data.head.ahead} ↓${data.head.behind}` : 'in sync with'} ${data.head.upstream}` : data.head.branch ? ' · not pushed yet' : ''
 	statusText = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}${sync}`
@@ -652,9 +653,35 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 		h('div', { class: 'gl-cell-graph gl-x-graph', style: `width:${state.results ? LANE_W + 8 : graphPx()}px` }, passThrough(hash) as unknown as Node),
 		h('div', { class: 'gl-x-body' }, info, files),
 		close)
+	const anchor = scrollAnchor()
 	expansion?.remove()
 	expansion = box
 	rowEl.after(box)
+	restoreScroll(anchor)
+}
+
+type ScrollAnchor = { el: string; offset: number } | null
+
+/** The first commit row or details box at least partly in view, and how far its top is from the list's top. */
+function scrollAnchor(): ScrollAnchor {
+	// At the very top, stay there: a new Uncommitted row should come into view, not push it away.
+	if (list.scrollTop === 0) return null
+	const top = list.getBoundingClientRect().top
+	for (const el of list.querySelectorAll<HTMLElement>(':scope > .gl-row, :scope > .gl-expand')) {
+		const r = el.getBoundingClientRect()
+		if (r.bottom > top) return { el: el.dataset.hash ? `row:${el.dataset.hash}` : 'details', offset: r.top - top }
+	}
+	return null
+}
+
+/** Scrolls so the anchor sits where it was, whatever was added or removed above it. */
+function restoreScroll(anchor: ScrollAnchor): void {
+	if (!anchor) return
+	const el = anchor.el === 'details'
+		? list.querySelector<HTMLElement>(':scope > .gl-expand')
+		: list.querySelector<HTMLElement>(`:scope > .gl-row[data-hash="${CSS.escape(anchor.el.slice(4))}"]`)
+	if (!el) return
+	list.scrollTop += el.getBoundingClientRect().top - list.getBoundingClientRect().top - anchor.offset
 }
 
 /** Label / value rows, like a property sheet. */
