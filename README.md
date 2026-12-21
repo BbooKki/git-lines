@@ -21,7 +21,8 @@ shows the exact command before it runs.
 - **Actions with a command preview:** check out, branch, tag, cherry-pick, revert, reset (soft / mixed / hard),
   merge, rebase, push, pull, fetch; a banner to abort a merge or rebase stopped on conflicts
 - **Fetch / Pull / Push** with ahead / behind counts on the buttons
-- **Protected branches** (Settings → Git Lines): no delete, rename or force push from the panel
+- **Auto fetch:** new remote commits appear when you switch to the panel and every 20 minutes while it is open
+- **Protected branches:** no delete, rename or force push from the panel
 - Follows the focused Orca workspace, refreshes when the repo changes, uses Orca's theme colours
 
 ### Install
@@ -29,6 +30,16 @@ shows the exact command before it runs.
     orca plugin install BbooKki/git-lines
 
 Orca shows what the plugin asks for (read your workspaces, keep its own settings) and the command to approve it.
+
+### Settings
+
+The panel has no settings button: open Orca's **Settings (⌘,) → Plugins → Git Lines** and scroll to **Settings**.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Auto fetch (minutes) | 20 | While the panel is open, run `git fetch --all --prune` this often, and right away when you switch to the panel (at most once every 20 seconds). 0 turns automatic fetching off; the Fetch button always works. |
+| Protected branches | `main, master, dev, develop, release/*, hotfix/*, *-prod` | Branch names or globs the panel refuses to delete, rename or force-push. |
+| Show the "you are here" arrow | on | Draws an arrow at your checked-out commit. The arrow button in the toolbar changes it too. |
 
 ## Terminal app
 

@@ -56,6 +56,8 @@ declare module 'orca' {
 		'lanes.checkout': { input: { repo: string; ref: string; remote: boolean }; output: ActionResult }
 		'lanes.createBranch': { input: { repo: string; name: string; at: string; checkout: boolean }; output: ActionResult }
 		'lanes.fetch': { input: { repo: string }; output: ActionResult }
+		/** The person switched to the panel: fetch now if auto fetch is on and the last fetch is not too recent. */
+		'lanes.focused': { input: { repo: string }; output: ActionResult }
 		'lanes.run': { input: { repo: string; action: Action }; output: ActionResult & { invalid?: boolean } }
 		'lanes.fileDiff': { input: { repo: string; hash: string; path: string; oldPath?: string; untracked?: boolean }; output: { diff: string; truncated: boolean } | { error: string } }
 		'lanes.copy': { input: { text: string }; output: ActionResult }

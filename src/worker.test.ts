@@ -24,9 +24,10 @@ function makeRepo(): string {
 	return dir
 }
 
-async function setup() {
+async function setup(settings: Record<string, number> = {}) {
 	const repo = makeRepo()
 	const host = mockHost({
+		settings,
 		results: {
 			'workspace.readContext': { workspaceId: 'w1', branch: 'main', displayName: 'demo', terminals: [] },
 			'workspace.list': { workspaces: [{ id: 'w1', kind: 'worktree', name: 'main', project: 'demo', path: repo, branch: 'main', hostId: 'local' }], truncated: false }
@@ -142,6 +143,72 @@ test('checking out a remote branch creates a local tracking branch', async () =>
 	assert.equal(execFileSync('git', ['branch', '--show-current'], { cwd: repo }).toString().trim(), 'remote-only')
 	const upstream = execFileSync('git', ['rev-parse', '--abbrev-ref', '@{upstream}'], { cwd: repo }).toString().trim()
 	assert.equal(upstream, 'origin/remote-only')
+	await worker.deactivate()
+})
+
+test('background fetch reports a change only when the remote moved', async () => {
+	const { repo, worker } = await setup()
+	const remote = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lines-remote-')))
+	execFileSync('git', ['init', '-q', '--bare'], { cwd: remote })
+	execFileSync('git', ['remote', 'add', 'origin', remote], { cwd: repo })
+	execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: repo })
+	const watcher = new RepoWatcher(() => {})
+	assert.equal(await main.fetchIfChanged(repo, watcher), true, 'first fetch adds origin/main')
+	assert.equal(await main.fetchIfChanged(repo, watcher), false, 'nothing new on the remote')
+	const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lines-clone-')))
+	execFileSync('git', ['clone', '-q', remote, other])
+	execFileSync('git', ['-c', 'user.name=Other', '-c', 'user.email=o@example.com', 'commit', '-q', '--allow-empty', '-m', 'pushed elsewhere'], { cwd: other })
+	execFileSync('git', ['push', '-q', 'origin', 'HEAD:main'], { cwd: other })
+	assert.equal(await main.fetchIfChanged(repo, watcher), true, 'a push from another clone is picked up')
+	assert.equal(sh(repo, 'log', '-1', '--format=%s', 'origin/main'), 'pushed elsewhere')
+	watcher.stop()
+	await worker.deactivate()
+})
+
+test('auto fetch setting: 0 is off, timer waits the interval, focus waits only a short gap', () => {
+	assert.equal(main.autoFetchMinutes(undefined), main.DEFAULT_AUTO_FETCH_MINUTES)
+	assert.equal(main.autoFetchMinutes(0), 0)
+	assert.equal(main.autoFetchMinutes(-5), 0)
+	assert.equal(main.autoFetchMinutes(0.2), 1)
+	assert.equal(main.autoFetchMinutes(10), 10)
+	const t0 = 1_000_000_000
+	assert.equal(main.autoFetchDue(0, 0, t0, 'focus'), false, 'off means no fetch even on focus')
+	assert.equal(main.autoFetchDue(3, t0, t0 + 179_000, 'timer'), false)
+	assert.equal(main.autoFetchDue(3, t0, t0 + 180_000, 'timer'), true)
+	assert.equal(main.autoFetchDue(3, t0, t0 + 10_000, 'focus'), false, 'no repeat fetch right after one')
+	assert.equal(main.autoFetchDue(3, t0, t0 + 20_000, 'focus'), true, 'focus does not wait the whole interval')
+})
+
+async function remoteWithNewPush(repo: string): Promise<void> {
+	const remote = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lines-remote-')))
+	execFileSync('git', ['init', '-q', '--bare'], { cwd: remote })
+	execFileSync('git', ['remote', 'add', 'origin', remote], { cwd: repo })
+	execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: repo })
+	execFileSync('git', ['fetch', '-q'], { cwd: repo })
+	const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-lines-clone-')))
+	execFileSync('git', ['clone', '-q', remote, other])
+	execFileSync('git', ['-c', 'user.name=Other', '-c', 'user.email=o@example.com', 'commit', '-q', '--allow-empty', '-m', 'pushed elsewhere'], { cwd: other })
+	execFileSync('git', ['push', '-q', 'origin', 'HEAD:main'], { cwd: other })
+}
+
+const waitFor = async (check: () => boolean, ms = 5000) => {
+	for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) if (check()) return true
+	return false
+}
+
+test('switching to the panel fetches remote commits without clicking Fetch', async () => {
+	const { repo, worker } = await setup()
+	await remoteWithNewPush(repo)
+	await worker.request('lanes.focused', { repo })
+	assert.ok(await waitFor(() => sh(repo, 'log', '-1', '--format=%s', 'origin/main') === 'pushed elsewhere'))
+	await worker.deactivate()
+})
+
+test('auto fetch set to 0 never fetches on its own', async () => {
+	const { repo, worker } = await setup({ autoFetchMinutes: 0 })
+	await remoteWithNewPush(repo)
+	await worker.request('lanes.focused', { repo })
+	assert.equal(await waitFor(() => sh(repo, 'log', '-1', '--format=%s', 'origin/main') === 'pushed elsewhere', 1500), false)
 	await worker.deactivate()
 })
 

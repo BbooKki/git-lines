@@ -5,6 +5,22 @@
   "version": "0.7.4",
   "description": "A commit graph for Orca: branches as colored lines, commit details, uncommitted changes and quick actions.",
   "license": "MIT",
+  "cover": {
+    "path": "docs/images/panel.png",
+    "alt": "Git Lines panel: a commit graph with coloured branch lines, labels and Fetch / Pull / Push"
+  },
+  "screenshots": [
+    {
+      "path": "docs/images/panel.png",
+      "alt": "The Git Lines panel in Orca",
+      "caption": "Orca panel: graph, branch labels, uncommitted changes and Fetch / Pull / Push"
+    },
+    {
+      "path": "docs/images/terminal.png",
+      "alt": "The gitlines terminal app",
+      "caption": "Terminal app (gitlines): the same graph in your terminal"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.300"
   },
@@ -37,6 +53,13 @@
         "description": "Draw a short arrow pointing at your checked-out commit in the graph.",
         "type": "boolean",
         "default": true
+      },
+      {
+        "key": "autoFetchMinutes",
+        "title": "Auto fetch (minutes)",
+        "description": "While the panel is open, download new commits from your remotes this often, and right away when you switch to the panel. 0 turns automatic fetching off; the Fetch button always works.",
+        "type": "integer",
+        "default": 20
       }
     ]
   },

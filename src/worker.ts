@@ -62,12 +62,70 @@ function orcaCli(args: string[]): Promise<ActionResult> {
 }
 
 let activeWatcher: RepoWatcher | null = null
+let autoFetchTimer: ReturnType<typeof setInterval> | null = null
+
+export const DEFAULT_AUTO_FETCH_MINUTES = 20
+const AUTO_FETCH_TICK_MS = 15_000
+// Switching to the panel fetches at once, but not again within this long.
+const FOCUS_FETCH_GAP_MS = 20_000
+// The panel re-arms the watcher every 60 s while it is open; no ping for this long means nobody is looking.
+const PANEL_GONE_MS = 150_000
+
+/** Minutes between background fetches from the setting; 0 (or less) means never. */
+export function autoFetchMinutes(value: unknown): number {
+	if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_AUTO_FETCH_MINUTES
+	return value <= 0 ? 0 : Math.max(1, value)
+}
+
+/** Whether an automatic fetch should run now: on the timer, or because the person switched to the panel. */
+export function autoFetchDue(minutes: number, lastFetch: number, now: number, reason: 'timer' | 'focus'): boolean {
+	if (minutes === 0) return false
+	return now - lastFetch >= (reason === 'focus' ? FOCUS_FETCH_GAP_MS : minutes * 60_000)
+}
+
+const refsSnapshot = async (repo: string) => (await git(['for-each-ref', '--format=%(refname) %(objectname)'], repo)).out
+
+/** Fetches all remotes; true when any ref moved, so the graph needs a reload. */
+export async function fetchIfChanged(repo: string, watcher: RepoWatcher): Promise<boolean> {
+	const before = await refsSnapshot(repo)
+	// FETCH_HEAD is rewritten on every fetch: keep that from reloading the panel when nothing moved.
+	watcher.quietUntil = Date.now() + 120_000
+	try {
+		const { error } = await fetchAll(repo)
+		return error === null && (await refsSnapshot(repo)) !== before
+	} finally {
+		watcher.quietUntil = Date.now() + 1200
+	}
+}
 
 export default function activate(orca: OrcaWorkerApi): void {
 	const watcher = new RepoWatcher((repo) => orca.panels.post('lanes.changed', { repo }))
 	activeWatcher = watcher
 	// Our own git commands touch .git; do not echo them back as outside changes.
 	const quiet = () => { watcher.quietUntil = Date.now() + 1200 }
+	let watchedRepo: string | null = null
+	let panelSeen = 0
+	let lastFetch = 0
+	let fetching = false
+	const seen = (repo: string) => { watchedRepo = repo; panelSeen = Date.now() }
+
+	const autoFetch = async (reason: 'timer' | 'focus') => {
+		const repo = watchedRepo
+		if (!repo || fetching || Date.now() - panelSeen > PANEL_GONE_MS) return
+		let minutes = DEFAULT_AUTO_FETCH_MINUTES
+		try { minutes = autoFetchMinutes(await orca.settings.get('autoFetchMinutes')) } catch { /* no settings access: default */ }
+		if (!autoFetchDue(minutes, lastFetch, Date.now(), reason)) return
+		fetching = true
+		lastFetch = Date.now()
+		try {
+			if (await fetchIfChanged(repo, watcher) && repo === watchedRepo) orca.panels.post('lanes.changed', { repo })
+		} catch { /* offline or no access: the next turn tries again */ } finally {
+			fetching = false
+		}
+	}
+
+	if (autoFetchTimer) clearInterval(autoFetchTimer)
+	autoFetchTimer = setInterval(() => void autoFetch('timer'), AUTO_FETCH_TICK_MS)
 
 	orca.panels.handle('lanes.repos', async () => {
 		const { repos, focused } = await listRepos(orca)
@@ -78,16 +136,26 @@ export default function activate(orca: OrcaWorkerApi): void {
 
 	orca.panels.handle('lanes.select', async ({ repo }) => {
 		await orca.storage.set('lastRepo', repo)
+		seen(repo)
 		void watcher.watch(repo)
 		return { error: null }
 	})
 
-	orca.panels.handle('lanes.watch', async ({ repo }) => ({ started: await watcher.watch(repo) }))
+	orca.panels.handle('lanes.watch', async ({ repo }) => {
+		seen(repo)
+		return { started: await watcher.watch(repo) }
+	})
 
 	orca.panels.handle('lanes.load', async (input) => {
 		quiet()
 		const result = await loadRepo(input, await protectedPatterns(orca))
-		if (!('error' in result)) void watcher.watch(input.repo)
+		if (!('error' in result)) {
+			// A first load (panel just opened, or another repo) counts as switching to the panel.
+			const fresh = input.repo !== watchedRepo || Date.now() - panelSeen > PANEL_GONE_MS
+			seen(input.repo)
+			void watcher.watch(input.repo)
+			if (fresh) void autoFetch('focus')
+		}
 		return result
 	})
 
@@ -124,7 +192,16 @@ export default function activate(orca: OrcaWorkerApi): void {
 		fileDiff(repo, { hash, path: file, oldPath, untracked })
 	)
 
-	orca.panels.handle('lanes.fetch', ({ repo }) => fetchAll(repo))
+	orca.panels.handle('lanes.fetch', ({ repo }) => {
+		lastFetch = Date.now()
+		return fetchAll(repo)
+	})
+
+	orca.panels.handle('lanes.focused', ({ repo }) => {
+		seen(repo)
+		void autoFetch('focus')
+		return { error: null }
+	})
 
 	orca.panels.handle('lanes.copy', async ({ text }) => {
 		if (process.platform !== 'darwin') return { error: 'Copy is only supported on macOS for now.' }
@@ -135,4 +212,6 @@ export default function activate(orca: OrcaWorkerApi): void {
 export function deactivate(): void {
 	activeWatcher?.stop()
 	activeWatcher = null
+	if (autoFetchTimer) clearInterval(autoFetchTimer)
+	autoFetchTimer = null
 }

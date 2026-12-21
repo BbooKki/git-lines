@@ -1336,8 +1336,12 @@ async function ensureWatching(): Promise<void> {
 	} catch { /* worker restarting: the next tick retries */ }
 }
 setInterval(() => void ensureWatching(), 60_000)
-window.addEventListener('focus', () => void ensureWatching())
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void ensureWatching() })
+function panelFocused(): void {
+	void ensureWatching()
+	if (state.repo) orca.plugin.request('lanes.focused', { repo: state.repo }).catch(() => undefined)
+}
+window.addEventListener('focus', panelFocused)
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') panelFocused() })
 // Follow the focused Orca workspace, but only when focus really moves (not on terminal changes).
 let lastWorkspace: string | undefined | null = null
 orca.on('workspace.changed', ({ context }) => {
