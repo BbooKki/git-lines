@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { authorSuggestions, buildFileTree, dateGroup, escapeRegex, looksLikeHash, mergeInfo, shortTime } from './core/format'
+import { authorSuggestions, buildFileTree, dateGroup, escapeRegex, hidePullRequestMerges, looksLikeHash, mergeInfo, shortTime } from './core/format'
 
 test('merge subjects become a badge and the merged branch', () => {
 	assert.deepEqual(mergeInfo('Merge pull request #174 from acme/fix/APP-1360-offline-nonfatal'), { badge: 'PR #174', branch: 'fix/APP-1360-offline-nonfatal' })
@@ -68,4 +68,27 @@ test('author suggestions merge case-only spellings, match anywhere, rank prefix 
 	assert.deepEqual(authorSuggestions(authors, '  '), [], 'nothing typed: no list')
 	assert.deepEqual(authorSuggestions(authors, 'lee'), [], 'an exact match needs no suggestion')
 	assert.equal(authorSuggestions(Array.from({ length: 20 }, (_, i) => `a${i}`), 'a').length, 8)
+})
+
+test('hiding PR merges keeps the graph connected and keeps labelled ones', () => {
+	const c = (hash: string, parents: string[], subject = 'work') => ({ hash, parents, subject })
+	// m2 -> PR#2(p2) -> m1 ; PR#2 merges f2. PR#1(p1) is a branch tip and stays.
+	const log = [
+		c('p1', ['m2', 'f1'], 'Merge pull request #1 from acme/feature/one'),
+		c('m2', ['p2']),
+		c('p2', ['m1', 'f2'], 'Merge pull request #2 from acme/feature/two'),
+		c('f2', ['m1']),
+		c('m1', []),
+		c('f1', ['m1']),
+		c('x', ['m1', 'f1'], "Merge branch 'feature/one'")
+	]
+	const r = hidePullRequestMerges(log, new Set(['p1']))
+	assert.equal(r.hidden, 1)
+	assert.deepEqual(r.commits.map((x) => x.hash), ['p1', 'm2', 'f2', 'm1', 'f1', 'x'])
+	assert.deepEqual(r.commits.find((x) => x.hash === 'm2')?.parents, ['m1', 'f2'], 'child takes the hidden merge\'s parents')
+	assert.equal(r.commits.find((x) => x.hash === 'p1')?.subject.startsWith('Merge pull request'), true, 'a labelled PR merge stays')
+	assert.equal(hidePullRequestMerges(log, new Set()).hidden, 2)
+	// Two PR merges in a row: the child skips both.
+	const chain = [c('top', ['a']), c('a', ['b', 'x1'], 'Merge pull request #3 from o/x'), c('b', ['base', 'x2'], 'Merge pull request #4 from o/y'), c('x1', ['base']), c('x2', ['base']), c('base', [])]
+	assert.deepEqual(hidePullRequestMerges(chain, new Set()).commits[0].parents, ['base', 'x2', 'x1'])
 })

@@ -55,6 +55,13 @@
         "default": true
       },
       {
+        "key": "showPullRequests",
+        "title": "Show pull-request merges",
+        "description": "Show \"Merge pull request #123\" commits as rows. Off hides them and joins each branch line straight into the commit below; merges with a branch or tag label stay, and search still finds them. The toolbar button changes it too.",
+        "type": "boolean",
+        "default": true
+      },
+      {
         "key": "showDateHeaders",
         "title": "Show date headers",
         "description": "Group commits under Today, Yesterday, This month and month names. Turn off for a plain list; the Date column stays.",

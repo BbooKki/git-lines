@@ -3,7 +3,7 @@ import { SIDE, layoutGraph, type Row } from './core/graph'
 import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
-import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from './core/format'
+import { authorSuggestions, buildFileTree, dateGroup, hidePullRequestMerges, mergeInfo, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { icon, type IconName } from './icons'
 
@@ -19,6 +19,8 @@ const graphPx = () => state.width * LANE_W + 8 + (headArrow ? ARROW_GAP : 0)
 let headArrow = true
 let dateHeaders = true
 let confirmSync = false
+let showPrs = true
+let hiddenPrs = 0
 /** Warm, muted lane colours: gold, magenta, violet, brown, teal, sky, coral, olive. */
 // Lane colours; keep in sync with LANE_HEX in tui/ansi.ts so the panel and the terminal app match.
 const PALETTE = ['#60a5fa', '#f0648f', '#a78bfa', '#2dd4bf', '#fb923c', '#e879f9', '#a3e635', '#f87171']
@@ -137,6 +139,8 @@ const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 
 const remotesBtn = btn('Remotes', { icon: 'eye', variant: 'ghost', title: 'Show or hide remote branches' })
 const arrowBtn = btn('', { icon: 'pointer', variant: 'ghost', title: 'Show or hide the "you are here" arrow next to your commit' })
 arrowBtn.setAttribute('aria-pressed', 'true')
+const prBtn = btn('', { icon: 'pr', variant: 'ghost', title: 'Show or hide pull-request merge commits (#123 rows); the branches stay connected' })
+prBtn.setAttribute('aria-pressed', 'true')
 remotesBtn.setAttribute('aria-pressed', 'true')
 const fetchBtn = btn('Fetch', { icon: 'fetch', title: 'Fetch: download new commits and branches from the remote. Never changes your files. (git fetch --all --prune)' })
 const refreshBtn = btn('', { icon: 'refresh', variant: 'ghost', title: 'Refresh' })
@@ -172,7 +176,7 @@ fetchBtn.classList.add('gl-collapsible-late'); pullBtn.classList.add('gl-collaps
 toolbar.append(
 	pickerOf(repoSelect, 'folder'), pickerOf(branchSelect, 'branch'),
 	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
-	filterBtn, arrowBtn, remotesBtn, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn
+	filterBtn, arrowBtn, prBtn, remotesBtn, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn
 )
 
 // ---------- data loading ----------
@@ -264,13 +268,17 @@ function renderBanner(): void {
 
 function buildRows(): void {
 	const data = state.data as LoadOutput
-	const commits: DisplayCommit[] = [...data.commits]
+	// Labelled commits, HEAD and stash bases stay even when they are PR merges.
+	const keep = new Set([...refsByCommit(data.refs).keys(), ...data.stashes.map((st) => st.base), ...(data.head.hash ? [data.head.hash] : [])])
+	const shown = showPrs ? { commits: data.commits, hidden: 0 } : hidePullRequestMerges(data.commits, keep)
+	hiddenPrs = shown.hidden
+	const commits: DisplayCommit[] = [...shown.commits]
 	const showsHead = !state.branch || state.branch === data.head.branch
 	if (data.uncommitted > 0 && showsHead && data.head.hash) {
 		commits.unshift({ hash: UNCOMMITTED, parents: [data.head.hash], author: '', email: '', date: Date.now() / 1000, committed: Date.now() / 1000, subject: `${data.uncommitted} changed file${data.uncommitted === 1 ? '' : 's'}`, uncommitted: true })
 	}
 	// Stashes go in by date, above the commit they were made on (children before parents).
-	const loaded = new Set(data.commits.map((c) => c.hash))
+	const loaded = new Set(commits.map((c) => c.hash))
 	for (const st of state.branch ? [] : data.stashes) {
 		if (!loaded.has(st.base)) continue
 		const row: DisplayCommit = { hash: st.hash, parents: [st.base], author: '', email: '', date: st.created, committed: st.created, subject: st.message.replace(/^(WIP on|On) [^:]+: /, ''), stash: st, side: true }
@@ -280,7 +288,9 @@ function buildRows(): void {
 		commits.splice(at, 0, row)
 	}
 	const layout = layoutGraph(commits)
-	state.commits = commits
+	// Rewired parents (hidden PR merges) are only for drawing: actions and styling use each commit's real parents.
+	const real = new Map(data.commits.map((c) => [c.hash, c]))
+	state.commits = commits.map((c) => real.get(c.hash) ?? c)
 	state.rows = layout.rows
 	state.width = Math.max(1, layout.width)
 }
@@ -463,7 +473,8 @@ function renderList(): void {
 	restoreScroll(anchor)
 	const n = data.commits.length
 	const sync = data.head.upstream ? ` · ${data.head.ahead || data.head.behind ? `↑${data.head.ahead} ↓${data.head.behind}` : 'in sync with'} ${data.head.upstream}` : data.head.branch ? ' · not pushed yet' : ''
-	statusText = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}${sync}`
+	const prs = hiddenPrs ? ` · ${hiddenPrs} PR merge${hiddenPrs === 1 ? '' : 's'} hidden` : ''
+	statusText = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}${sync}${prs}`
 	renderStatus(false)
 	updateSyncButtons()
 }
@@ -1412,6 +1423,7 @@ async function readSettings(): Promise<void> {
 	try {
 		setHeadArrow((await orca.settings.get('showHeadArrow')) !== false)
 		confirmSync = (await orca.settings.get('confirmPullPush')) === true
+		setShowPrs((await orca.settings.get('showPullRequests')) !== false)
 		const headers = (await orca.settings.get('showDateHeaders')) !== false
 		if (headers !== dateHeaders) {
 			dateHeaders = headers
@@ -1419,6 +1431,16 @@ async function readSettings(): Promise<void> {
 		}
 	} catch { /* no settings access: keep the defaults */ }
 }
+function setShowPrs(on: boolean): void {
+	prBtn.setAttribute('aria-pressed', String(on))
+	if (on === showPrs) return
+	showPrs = on
+	if (state.data) { buildRows(); if (!state.results) renderList() }
+}
+prBtn.addEventListener('click', () => {
+	setShowPrs(!showPrs)
+	void orca.settings.set('showPullRequests', showPrs).catch(() => undefined)
+})
 // The toolbar button and Settings → Git Lines share one value, so either place changes both.
 arrowBtn.addEventListener('click', () => {
 	setHeadArrow(!headArrow)

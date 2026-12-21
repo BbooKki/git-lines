@@ -116,3 +116,30 @@ export function authorSuggestions(authors: readonly string[], typed: string, lim
 		.slice(0, limit)
 		.map((p) => p.name)
 }
+
+/**
+ * Drops pull-request merge commits ("Merge pull request #12 ...") from a log, except those in `keep`
+ * (branch tips, HEAD...). Each child takes the dropped commit's parents instead, so the graph stays connected.
+ */
+export function hidePullRequestMerges<T extends { hash: string; parents: string[]; subject: string }>(
+	commits: readonly T[], keep: ReadonlySet<string>
+): { commits: T[]; hidden: number } {
+	const hidden = new Map<string, string[]>()
+	for (const c of commits) {
+		if (c.parents.length > 1 && !keep.has(c.hash) && mergeInfo(c.subject)?.badge.startsWith('PR ')) hidden.set(c.hash, c.parents)
+	}
+	if (hidden.size === 0) return { commits: [...commits], hidden: 0 }
+	const resolve = (hash: string, seen: Set<string>): string[] => {
+		const ps = hidden.get(hash)
+		if (!ps || seen.has(hash)) return [hash]
+		seen.add(hash)
+		return ps.flatMap((p) => resolve(p, seen))
+	}
+	const out: T[] = []
+	for (const c of commits) {
+		if (hidden.has(c.hash)) continue
+		const parents = [...new Set(c.parents.flatMap((p) => resolve(p, new Set())))]
+		out.push(parents.length === c.parents.length && parents.every((p, i) => p === c.parents[i]) ? c : { ...c, parents })
+	}
+	return { commits: out, hidden: hidden.size }
+}
