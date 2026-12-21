@@ -41,7 +41,7 @@ The panel has no settings button: open Orca's **Settings (⌘,) → Plugins → 
 | Protected branches | `main, master, dev, develop, release/*, hotfix/*, *-prod` | Branch names or globs the panel refuses to delete, rename or force-push. |
 | Show the "you are here" arrow | on | Draws an arrow at your checked-out commit. The arrow button in the toolbar changes it too. |
 | Confirm before pull and push | off | Off: Pull fast-forwards in one click and Push sends new commits in one click. Protected branches, first pushes and diverged histories still open the dialog. On: always ask. |
-| Show pull-request merges | on | Off hides "Merge pull request #123" rows and joins each branch line into the commit below; labelled merges stay and search still finds them. The PR button in the toolbar changes it too. |
+| Show pull-request numbers | on | Shows the #123 badge on pull-request merge rows; off leaves just the branch name. The PR button in the toolbar changes it too. |
 | Show date headers | on | Groups commits under Today, Yesterday, This month and month names. Off gives a plain list; the Date column stays. |
 
 ## Terminal app

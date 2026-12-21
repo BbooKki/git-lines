@@ -3,7 +3,7 @@ import { SIDE, layoutGraph, type Row } from './core/graph'
 import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
-import { authorSuggestions, buildFileTree, dateGroup, hidePullRequestMerges, mergeInfo, shortTime, type FileTree } from './core/format'
+import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { icon, type IconName } from './icons'
 
@@ -20,7 +20,6 @@ let headArrow = true
 let dateHeaders = true
 let confirmSync = false
 let showPrs = true
-let hiddenPrs = 0
 /** Warm, muted lane colours: gold, magenta, violet, brown, teal, sky, coral, olive. */
 // Lane colours; keep in sync with LANE_HEX in tui/ansi.ts so the panel and the terminal app match.
 const PALETTE = ['#60a5fa', '#f0648f', '#a78bfa', '#2dd4bf', '#fb923c', '#e879f9', '#a3e635', '#f87171']
@@ -139,7 +138,7 @@ const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 
 const remotesBtn = btn('Remotes', { icon: 'eye', variant: 'ghost', title: 'Show or hide remote branches' })
 const arrowBtn = btn('', { icon: 'pointer', variant: 'ghost', title: 'Show or hide the "you are here" arrow next to your commit' })
 arrowBtn.setAttribute('aria-pressed', 'true')
-const prBtn = btn('', { icon: 'pr', variant: 'ghost', title: 'Show or hide pull-request merge commits (#123 rows); the branches stay connected' })
+const prBtn = btn('', { icon: 'pr', variant: 'ghost', title: 'Show or hide the pull-request number badges (#123)' })
 prBtn.setAttribute('aria-pressed', 'true')
 remotesBtn.setAttribute('aria-pressed', 'true')
 const fetchBtn = btn('Fetch', { icon: 'fetch', title: 'Fetch: download new commits and branches from the remote. Never changes your files. (git fetch --all --prune)' })
@@ -268,17 +267,13 @@ function renderBanner(): void {
 
 function buildRows(): void {
 	const data = state.data as LoadOutput
-	// Labelled commits, HEAD and stash bases stay even when they are PR merges.
-	const keep = new Set([...refsByCommit(data.refs).keys(), ...data.stashes.map((st) => st.base), ...(data.head.hash ? [data.head.hash] : [])])
-	const shown = showPrs ? { commits: data.commits, hidden: 0 } : hidePullRequestMerges(data.commits, keep)
-	hiddenPrs = shown.hidden
-	const commits: DisplayCommit[] = [...shown.commits]
+	const commits: DisplayCommit[] = [...data.commits]
 	const showsHead = !state.branch || state.branch === data.head.branch
 	if (data.uncommitted > 0 && showsHead && data.head.hash) {
 		commits.unshift({ hash: UNCOMMITTED, parents: [data.head.hash], author: '', email: '', date: Date.now() / 1000, committed: Date.now() / 1000, subject: `${data.uncommitted} changed file${data.uncommitted === 1 ? '' : 's'}`, uncommitted: true })
 	}
 	// Stashes go in by date, above the commit they were made on (children before parents).
-	const loaded = new Set(commits.map((c) => c.hash))
+	const loaded = new Set(data.commits.map((c) => c.hash))
 	for (const st of state.branch ? [] : data.stashes) {
 		if (!loaded.has(st.base)) continue
 		const row: DisplayCommit = { hash: st.hash, parents: [st.base], author: '', email: '', date: st.created, committed: st.created, subject: st.message.replace(/^(WIP on|On) [^:]+: /, ''), stash: st, side: true }
@@ -288,9 +283,7 @@ function buildRows(): void {
 		commits.splice(at, 0, row)
 	}
 	const layout = layoutGraph(commits)
-	// Rewired parents (hidden PR merges) are only for drawing: actions and styling use each commit's real parents.
-	const real = new Map(data.commits.map((c) => [c.hash, c]))
-	state.commits = commits.map((c) => real.get(c.hash) ?? c)
+	state.commits = commits
 	state.rows = layout.rows
 	state.width = Math.max(1, layout.width)
 }
@@ -394,7 +387,7 @@ function messageCell(commit: DisplayCommit, pills: HTMLElement[]): HTMLElement {
 		// A merge icon says "pull request", so the badge only needs the number: "#174".
 		const pr = /^PR (#\d+)$/.exec(merge.badge)
 		return h('div', { class: 'gl-cell-msg', title: commit.subject }, ...pills,
-			h('span', { class: 'gl-badge', title: pr ? `Pull request ${pr[1]}` : merge.badge }, icon(pr ? 'pr' : 'merge', 12), h('span', { class: 'gl-t' }, pr ? pr[1] : merge.badge)),
+			pr && !showPrs ? null : h('span', { class: 'gl-badge', title: pr ? `Pull request ${pr[1]}` : merge.badge }, icon(pr ? 'pr' : 'merge', 12), h('span', { class: 'gl-t' }, pr ? pr[1] : merge.badge)),
 			h('span', { class: 'gl-subject' }, merge.branch))
 	}
 	if (commit.uncommitted) {
@@ -473,8 +466,7 @@ function renderList(): void {
 	restoreScroll(anchor)
 	const n = data.commits.length
 	const sync = data.head.upstream ? ` · ${data.head.ahead || data.head.behind ? `↑${data.head.ahead} ↓${data.head.behind}` : 'in sync with'} ${data.head.upstream}` : data.head.branch ? ' · not pushed yet' : ''
-	const prs = hiddenPrs ? ` · ${hiddenPrs} PR merge${hiddenPrs === 1 ? '' : 's'} hidden` : ''
-	statusText = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}${sync}${prs}`
+	statusText = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}${sync}`
 	renderStatus(false)
 	updateSyncButtons()
 }
@@ -1435,7 +1427,7 @@ function setShowPrs(on: boolean): void {
 	prBtn.setAttribute('aria-pressed', String(on))
 	if (on === showPrs) return
 	showPrs = on
-	if (state.data) { buildRows(); if (!state.results) renderList() }
+	if (state.results) renderResults(); else if (state.data) renderList()
 }
 prBtn.addEventListener('click', () => {
 	setShowPrs(!showPrs)
