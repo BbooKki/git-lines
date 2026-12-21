@@ -40,6 +40,7 @@ The panel has no settings button: open Orca's **Settings (⌘,) → Plugins → 
 | Auto fetch (minutes) | 20 | While the panel is open, run `git fetch --all --prune` this often, and right away when you switch to the panel (at most once every 20 seconds). 0 turns automatic fetching off; the Fetch button always works. |
 | Protected branches | `main, master, dev, develop, release/*, hotfix/*, *-prod` | Branch names or globs the panel refuses to delete, rename or force-push. |
 | Show the "you are here" arrow | on | Draws an arrow at your checked-out commit. The arrow button in the toolbar changes it too. |
+| Show date headers | on | Groups commits under Today, Yesterday, This month and month names. Off gives a plain list; the Date column stays. |
 
 ## Terminal app
 

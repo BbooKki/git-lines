@@ -55,6 +55,13 @@
         "default": true
       },
       {
+        "key": "showDateHeaders",
+        "title": "Show date headers",
+        "description": "Group commits under Today, Yesterday, This month and month names. Turn off for a plain list; the Date column stays.",
+        "type": "boolean",
+        "default": true
+      },
+      {
         "key": "autoFetchMinutes",
         "title": "Auto fetch (minutes)",
         "description": "While the panel is open, download new commits from your remotes this often, and right away when you switch to the panel. 0 turns automatic fetching off; the Fetch button always works.",

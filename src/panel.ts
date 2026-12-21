@@ -17,6 +17,7 @@ const ARROW_GAP = 26
 const graphPx = () => state.width * LANE_W + 8 + (headArrow ? ARROW_GAP : 0)
 /** The "you are here" arrow, on unless the person turned it off in Settings → Git Lines. */
 let headArrow = true
+let dateHeaders = true
 /** Warm, muted lane colours: gold, magenta, violet, brown, teal, sky, coral, olive. */
 // Lane colours; keep in sync with LANE_HEX in tui/ansi.ts so the panel and the terminal app match.
 const PALETTE = ['#60a5fa', '#f0648f', '#a78bfa', '#2dd4bf', '#fb923c', '#e879f9', '#a3e635', '#f87171']
@@ -441,7 +442,7 @@ function renderList(): void {
 		const row = state.rows[i]
 		if (!commit.uncommitted) {
 			const g = dateGroup(commit.committed, now)
-			if (g !== group) {
+			if (dateHeaders && g !== group) {
 				const passing = i > 0 ? state.rows[i - 1].segments.filter((seg) => seg.toY === 'bottom') : []
 				rows.push(groupHeader(g, passing, undefined, i > 0 && !!state.commits[i - 1].uncommitted))
 				group = g
@@ -487,7 +488,7 @@ function renderResults(): void {
 	let group = ''
 	for (const commit of results) {
 		const g = dateGroup(commit.committed, now)
-		if (g !== group) { rows.push(groupHeader(g, [], LANE_W + 8)); group = g }
+		if (dateHeaders && g !== group) { rows.push(groupHeader(g, [], LANE_W + 8)); group = g }
 		const svg = s('svg', { width: LANE_W + 8, height: ROW_H, class: 'gl-graph' })
 		svg.append(s('circle', { cx: 4 + LANE_W / 2, cy: ROW_H / 2, r: commit.parents.length > 1 ? 3 : 4, fill: 'var(--orca-muted-foreground)' }))
 		rows.push(commitRow(commit, svg as unknown as Node, 0))
@@ -1390,15 +1391,22 @@ function setHeadArrow(on: boolean): void {
 	headArrow = on
 	if (state.data && !state.results) renderList()
 }
-async function readArrowSetting(): Promise<void> {
-	try { setHeadArrow((await orca.settings.get('showHeadArrow')) !== false) } catch { /* no settings access: keep the default */ }
+async function readSettings(): Promise<void> {
+	try {
+		setHeadArrow((await orca.settings.get('showHeadArrow')) !== false)
+		const headers = (await orca.settings.get('showDateHeaders')) !== false
+		if (headers !== dateHeaders) {
+			dateHeaders = headers
+			if (state.results) renderResults(); else if (state.data) renderList()
+		}
+	} catch { /* no settings access: keep the defaults */ }
 }
 // The toolbar button and Settings → Git Lines share one value, so either place changes both.
 arrowBtn.addEventListener('click', () => {
 	setHeadArrow(!headArrow)
 	void orca.settings.set('showHeadArrow', headArrow).catch(() => undefined)
 })
-orca.settings.onDidChange(() => void readArrowSetting())
+orca.settings.onDidChange(() => void readSettings())
 
 // ---------- start ----------
 const style = document.createElement('style')
@@ -1407,4 +1415,4 @@ document.head.append(style)
 list.append(h('div', { class: 'gl-empty' }, 'Loading repositories…'))
 document.body.append(root)
 if (lastWorkspace === null) void loadRepos()
-void readArrowSetting()
+void readSettings()
