@@ -3,7 +3,7 @@ import { SIDE, layoutGraph, type Row } from './core/graph'
 import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
-import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, type FileTree } from './core/format'
+import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, type Action, type PullMode, type ResetMode } from './core/actions'
 import { icon, type IconName } from './icons'
 
@@ -100,6 +100,12 @@ function relativeTime(seconds: number): string {
 	return 'just now'
 }
 const fullDate = (seconds: number) => new Date(seconds * 1000).toLocaleString()
+
+/** "4h ago" within this month; under a month header, the date itself, so the row matches its header. */
+function rowTime(seconds: number): string {
+	const now = Date.now()
+	return /^(Today|Yesterday|This month)$/.test(dateGroup(seconds, now)) ? relativeTime(seconds) : shortTime(seconds, now)
+}
 
 // ---------- worker calls ----------
 async function call<T>(p: Promise<T>): Promise<T | null> {
@@ -410,7 +416,7 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 		h('div', { class: 'gl-cell-graph' }, graph),
 		messageCell(commit, pills),
 		h('div', { class: 'gl-cell-author', title: commit.email }, commit.uncommitted ? '' : commit.author),
-		h('div', { class: 'gl-cell-date', title: commit.uncommitted ? '' : fullDate(commit.date) }, commit.uncommitted ? '' : relativeTime(commit.date)),
+		h('div', { class: 'gl-cell-date', title: commit.uncommitted ? '' : fullDate(commit.committed) }, commit.uncommitted ? '' : rowTime(commit.committed)),
 		h('div', { class: 'gl-cell-hash' }, commit.uncommitted ? '' : commit.hash.slice(0, 7))
 	)
 }

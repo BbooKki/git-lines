@@ -13,20 +13,22 @@ test('merge subjects become a badge and the merged branch', () => {
 const NOW = new Date(2026, 11, 16, 14, 0).getTime()
 const at = (y: number, mo: number, d: number, h = 12) => new Date(y, mo, d, h).getTime() / 1000
 
-test('date groups: today, yesterday, this week, last week, month, older year', () => {
+test('date groups: today, yesterday, this month, then month names', () => {
 	assert.equal(dateGroup(at(2026, 11, 16, 9), NOW), 'Today')
 	assert.equal(dateGroup(at(2026, 11, 15), NOW), 'Yesterday')
-	assert.equal(dateGroup(at(2026, 11, 14), NOW), 'This week') // Monday
-	assert.equal(dateGroup(at(2026, 11, 13), NOW), 'Last week') // Sunday before
-	assert.equal(dateGroup(at(2026, 11, 7), NOW), 'Last week') // Monday of last week
-	assert.equal(dateGroup(at(2026, 11, 6), NOW), 'December')
-	assert.equal(dateGroup(at(2026, 10, 20), NOW), 'November')
+	assert.equal(dateGroup(at(2026, 11, 14), NOW), 'This month')
+	assert.equal(dateGroup(at(2026, 11, 1, 0), NOW), 'This month')
+	assert.equal(dateGroup(at(2026, 10, 30, 23), NOW), 'November')
 	assert.equal(dateGroup(at(2025, 10, 20), NOW), 'November 2025')
+	// On the 1st, yesterday is last month but still "Yesterday".
+	const DEC1 = new Date(2026, 11, 1, 10).getTime()
+	assert.equal(dateGroup(at(2026, 10, 30), DEC1), 'Yesterday')
+	assert.equal(dateGroup(at(2026, 10, 29), DEC1), 'November')
 })
 
 test('short times get coarser with age', () => {
 	assert.equal(shortTime(new Date(2026, 11, 16, 9, 5).getTime() / 1000, NOW), '09:05')
-	assert.equal(shortTime(at(2026, 11, 14), NOW), 'Mon')
+	assert.equal(shortTime(at(2026, 11, 14), NOW), 'Dec 14')
 	assert.equal(shortTime(at(2026, 11, 8), NOW), 'Dec 8')
 	assert.equal(shortTime(at(2025, 10, 20), NOW), 'Nov 20, 2025')
 })
