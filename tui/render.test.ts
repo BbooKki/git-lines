@@ -1,9 +1,11 @@
+import { GRAPH_THEMES } from '../src/core/themes.ts'
+import { detectGraphTheme } from './image_graph.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
-import { LANE_HEX, detectColorMode, fg, fitLine, rgbTo256, sliceCols, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
+import { detectColorMode, fg, fitLine, rgbTo256, sliceCols, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
 import { frameUpdate, imageFits, parseInputKeys } from './app.ts'
-import { renderDetailsView, renderDiffView, renderFooterBar, renderGraphNode, renderGraphView, renderHeaderBar, renderHelpView } from './render.ts'
+import { renderDetailsView, renderDiffView, renderFooterBar, renderGraphNode, renderGraphView, renderHeaderBar, renderHelpView, laneHex, setGraphTheme } from './render.ts'
 
 const NOW_SEC = 1_765_872_000
 const NOW_MS = NOW_SEC * 1000
@@ -413,11 +415,27 @@ test('remote labels use the lane colour, not grey; important branches are bold, 
 	assert.ok(fixLine.slice(0, fixLine.indexOf('┆origin/fix/y┆')).endsWith('\x1b[1m') || /\x1b\[1m[^┆]*$/.test(fixLine.slice(0, fixLine.indexOf('┆origin/fix/y┆'))), 'the protected-branch setting decides what is important')
 })
 
-test('terminal lane colours match the Orca panel palette', () => {
-	const panel = fs.readFileSync('src/panel.ts', 'utf8') // tests run from the repo root
-	const m = /const PALETTE = \[([^\]]+)\]/.exec(panel)
-	assert.ok(m, 'PALETTE found in src/panel.ts')
-	assert.deepEqual(m![1].split(',').map((c) => c.trim().replace(/'/g, '')), [...LANE_HEX])
+test('the graphTheme setting offers exactly the shared themes, vivid first', () => {
+	const manifest = JSON.parse(fs.readFileSync('orca-plugin.json', 'utf8')) // tests run from the repo root
+	const setting = manifest.contributes.settings.find((s: { key: string }) => s.key === 'graphTheme')
+	assert.deepEqual(setting.enum, Object.keys(GRAPH_THEMES))
+	assert.equal(setting.default, 'vivid')
+})
+
+test('setGraphTheme recolours lanes; flag beats env, unknown names fall back to vivid', () => {
+	assert.equal(detectGraphTheme([], {}), 'vivid')
+	assert.equal(detectGraphTheme(['--theme=earth'], { GIT_LINES_THEME: 'pastel' }), 'earth')
+	assert.equal(detectGraphTheme([], { GIT_LINES_THEME: 'Pastel' }), 'pastel')
+	assert.equal(detectGraphTheme(['--theme=toString'], {}), 'vivid')
+	try {
+		setGraphTheme('earth')
+		assert.equal(laneHex(1), GRAPH_THEMES.earth[1])
+		assert.equal(laneHex(5), GRAPH_THEMES.earth[5])
+		for (let i = 1; i < 40; i++) {
+			assert.ok(laneHex(i) !== GRAPH_THEMES.earth[0], `branch ${i} must not take the main line's colour`)
+			assert.ok(laneHex(i) !== laneHex(i + 1), `neighbours ${i} and ${i + 1} differ`)
+		}
+	} finally { setGraphTheme('vivid') }
 })
 
 test('remotes toggle is o, refresh is r: in the help and the footer', () => {

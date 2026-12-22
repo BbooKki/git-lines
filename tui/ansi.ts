@@ -1,18 +1,11 @@
 // Terminal ANSI colour, styling, and display-width helpers.
 
+import { GRAPH_THEMES } from '../src/core/themes.ts'
+
 export type ColorMode = 'truecolor' | '256' | 'none'
 
-// Lane colours; keep in sync with PALETTE in src/panel.ts.
-export const LANE_HEX = [
-	'#60a5fa',
-	'#f0648f',
-	'#a78bfa',
-	'#2dd4bf',
-	'#fb923c',
-	'#e879f9',
-	'#a3e635',
-	'#f87171'
-] as const
+/** Accent colours of the app's own text; lanes follow the chosen graph theme (laneHex in render.ts). */
+export const LANE_HEX = GRAPH_THEMES.vivid
 
 export const UNCOMMITTED_HEX = '#fbbf24'
 export const TAG_HEX = '#b6c2d1'

@@ -55,6 +55,14 @@
         "default": true
       },
       {
+        "key": "graphTheme",
+        "title": "Graph colors",
+        "description": "Colors of the branch lines, dots and branch labels. vivid: bright. pastel: soft. earth: natural and muted. colorblind: easy to tell apart with red-green color blindness. The rest of the panel follows Orca's theme.",
+        "type": "string",
+        "enum": ["vivid", "pastel", "earth", "colorblind"],
+        "default": "vivid"
+      },
+      {
         "key": "headDotStyle",
         "title": "Current commit dot",
         "description": "How your checked-out commit is drawn in the graph. bullseye: a ring with a dot inside. glow: a filled dot with a soft glow. rim: a dot with a bright outline. diamond: a diamond. Merge commits get a hollow centre, except with glow.",

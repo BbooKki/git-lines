@@ -6,6 +6,7 @@ import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { parseHeadDot, type HeadDot } from './core/head_dot'
+import { parseGraphTheme, themeColor, type GraphTheme } from './core/themes'
 import { icon, type IconName } from './icons'
 
 const PAGE = 200
@@ -22,10 +23,8 @@ let headDot: HeadDot = 'bullseye'
 let dateHeaders = true
 let confirmSync = false
 let showPrs = true
-/** Warm, muted lane colours: gold, magenta, violet, brown, teal, sky, coral, olive. */
-// Lane colours; keep in sync with LANE_HEX in tui/ansi.ts so the panel and the terminal app match.
-const PALETTE = ['#60a5fa', '#f0648f', '#a78bfa', '#2dd4bf', '#fb923c', '#e879f9', '#a3e635', '#f87171']
-const laneColor = (i: number) => (i < 0 ? '#8f9bb3' : PALETTE[i % PALETTE.length])
+let graphTheme: GraphTheme = 'vivid'
+const laneColor = (i: number) => (i < 0 ? '#8f9bb3' : themeColor(graphTheme, i))
 /** Accent for work in progress (the uncommitted row). */
 const WIP = '#fbbf24'
 
@@ -1435,9 +1434,15 @@ function setHeadDot(style: HeadDot): void {
 	headDot = style
 	if (state.data && !state.results) renderList()
 }
+function setGraphTheme(theme: GraphTheme): void {
+	if (theme === graphTheme) return
+	graphTheme = theme
+	if (state.results) renderResults(); else if (state.data) renderList()
+}
 async function readSettings(): Promise<void> {
 	try {
 		setHeadArrow((await orca.settings.get('showHeadArrow')) !== false)
+		setGraphTheme(parseGraphTheme(await orca.settings.get('graphTheme')))
 		setHeadDot(parseHeadDot(await orca.settings.get('headDotStyle')))
 		confirmSync = (await orca.settings.get('confirmPullPush')) === true
 		setShowPrs((await orca.settings.get('showPullRequests')) !== false)

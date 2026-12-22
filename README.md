@@ -40,6 +40,7 @@ The panel has no settings button: open Orca's **Settings (⌘,) → Plugins → 
 | Auto fetch (minutes) | 20 | While the panel is open, run `git fetch --all --prune` this often, and right away when you switch to the panel (at most once every 20 seconds). 0 turns automatic fetching off; the Fetch button always works. |
 | Protected branches | `main, master, dev, develop, release/*, hotfix/*, *-prod` | Branch names or globs the panel refuses to delete, rename or force-push. |
 | Show the "you are here" arrow | on | Draws an arrow at your checked-out commit. The arrow button in the toolbar changes it too. |
+| Graph colors | vivid | Colours of the lines, dots and branch labels: `vivid`, `pastel`, `earth` (muted) or `colorblind` (easy to tell apart with red-green colour blindness). The rest of the panel follows Orca's theme. |
 | Current commit dot | bullseye | How your checked-out commit is drawn: `bullseye` (a ring with a dot inside), `glow`, `rim` (bright outline) or `diamond`. A merge gets a hollow centre, except with `glow`. |
 | Confirm before pull and push | off | Off: Pull fast-forwards in one click and Push sends new commits in one click. Protected branches, first pushes and diverged histories still open the dialog. On: always ask. |
 | Show pull-request numbers | on | Shows the #123 badge on pull-request merge rows; off leaves just the branch name. The PR button in the toolbar changes it too. |
@@ -57,7 +58,8 @@ Requires **Node.js 22.18 or newer** (it runs the `.ts` files directly; no depend
     node tui/cli.ts [path]          # run from a clone of this repo
     npm link && git-lines [path]    # or install it as the `git-lines` command
 
-To change how your current commit is drawn, pass `--head-dot=bullseye|glow|rim|diamond` or set `GIT_LINES_HEAD_DOT`
+To change the graph colours, pass `--theme=vivid|pastel|earth|colorblind` or set `GIT_LINES_THEME`. To change how your
+current commit is drawn, pass `--head-dot=bullseye|glow|rim|diamond` or set `GIT_LINES_HEAD_DOT`
 (for example in `~/.zshrc`). Box-drawing mode shows `◉`, or `◆` / `◇` for `diamond`.
 
 | Key | What it does |

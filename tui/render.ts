@@ -1,5 +1,6 @@
 // Pure "lines out" renderers for the Git Lines TUI (no TTY / stdout side effects).
 import type { HeadDot } from '../src/core/head_dot.ts'
+import { themeColor, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_PROTECTED, isProtected } from '../src/core/actions.ts'
 import { buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from '../src/core/format.ts'
 import { UNCOMMITTED, type CommitInfo, type FileChange, type LogCommit, type RefInfo, type StashEntry } from '../src/core/git.ts'
@@ -35,9 +36,15 @@ export function buildItems(page: Pick<RepoPage, 'commits' | 'stashes' | 'uncommi
 	return items
 }
 
+let graphTheme: GraphTheme = 'vivid'
+/** One theme per process, chosen at startup. */
+export function setGraphTheme(theme: GraphTheme): void {
+	graphTheme = theme
+}
+
 export function laneHex(colorIndex: number): string {
 	if (colorIndex === SIDE) return STASH_HEX
-	return LANE_HEX[((colorIndex % LANE_HEX.length) + LANE_HEX.length) % LANE_HEX.length]
+	return themeColor(graphTheme, colorIndex)
 }
 
 /** Each lane takes two characters (lane + gap), so horizontal joins have room: lane c sits at 2c. */

@@ -1,5 +1,6 @@
 // Image-mode graph renderer (OSC 1337 inline PNG) and terminal capability detection.
 import { SIDE, type Row, type Segment } from '../src/core/graph.ts'
+import { parseGraphTheme, type GraphTheme } from '../src/core/themes.ts'
 import { parseHeadDot, type HeadDot } from '../src/core/head_dot.ts'
 import { STASH_HEX, TEXT_HEX, UNCOMMITTED_HEX } from './ansi.ts'
 import { Canvas } from './raster.ts'
@@ -47,6 +48,15 @@ export function detectHeadDot(
 ): HeadDot {
 	const flag = args.find((a) => a.startsWith('--head-dot='))
 	return parseHeadDot((flag?.slice('--head-dot='.length) ?? env.GIT_LINES_HEAD_DOT ?? '').toLowerCase())
+}
+
+/** `--theme=` wins over GIT_LINES_THEME; anything unknown falls back to the default. */
+export function detectGraphTheme(
+	args: readonly string[] = process.argv.slice(2),
+	env: Record<string, string | undefined> = process.env
+): GraphTheme {
+	const flag = args.find((a) => a.startsWith('--theme='))
+	return parseGraphTheme((flag?.slice('--theme='.length) ?? env.GIT_LINES_THEME ?? '').toLowerCase())
 }
 
 export function parseCellSizeResponse(data: string, cols?: number, rows?: number): CellSize | null {
