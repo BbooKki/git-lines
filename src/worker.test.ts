@@ -435,3 +435,16 @@ test('watcher reports worktree edits made during the quiet window, and says when
 		watcher.stop()
 	}
 })
+
+test('the status bar button runs a declared command, and finds our key however we were installed', () => {
+	const { contributes } = JSON.parse(fs.readFileSync('orca-plugin.json', 'utf8'))
+	assert.deepEqual(contributes.statusBarItems.map((i: { command: string }) => i.command), ['git-lines.open'])
+	assert.ok(contributes.commands.some((c: { id: string }) => c.id === 'git-lines.open'))
+	const other = { pluginKey: 'local.git-graph-port', status: 'running' }
+	const installed = { pluginKey: 'someone.git-lines', status: 'running' }
+	const dev = { pluginKey: 'local.git-lines', status: 'running', isDev: true }
+	assert.equal(main.ownPluginKey([other, installed]), 'someone.git-lines')
+	assert.equal(main.ownPluginKey([installed, dev]), 'local.git-lines')
+	assert.equal(main.ownPluginKey([installed, { ...dev, status: 'disabled' }]), 'someone.git-lines')
+	assert.equal(main.ownPluginKey([other]), null)
+})

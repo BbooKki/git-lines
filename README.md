@@ -12,6 +12,7 @@ shows the exact command before it runs.
 
 - **Graph:** every branch as a coloured line, with merges and forks drawn as rounded curves; your checked-out
   commit is a bullseye (or a glow, rim or diamond: your choice)
+- **Status bar button:** **Git Lines** at the bottom of the Orca window opens the panel
 - **Labels with icons:** local branches, remote branches (dashed), tags, pull-request merges (`#174`), stashes and
   uncommitted changes
 - **History filters:** author (with suggestions), file or folder, and date range, combined with each other and

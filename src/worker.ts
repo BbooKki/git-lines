@@ -61,6 +61,22 @@ function orcaCli(args: string[]): Promise<ActionResult> {
 	})
 }
 
+type ListedPlugin = { pluginKey: string; status: string; isDev?: boolean }
+
+/** The publisher half of our key depends on how the plugin was installed, so look it up; a dev copy wins. */
+export function ownPluginKey(plugins: readonly ListedPlugin[]): string | null {
+	const mine = plugins.filter((p) => p.pluginKey.endsWith('.git-lines') && (p.status === 'running' || p.status === 'idle'))
+	return (mine.find((p) => p.isDev) ?? mine[0])?.pluginKey ?? null
+}
+
+async function openPanel(): Promise<void> {
+	const list = await run(ORCA_CLI, ['plugin', 'list', '--json'])
+	const key = list.ok ? ownPluginKey(JSON.parse(list.out).result.plugins) : null
+	if (!key) throw new Error(list.err || 'Orca does not list Git Lines as running.')
+	const { error } = await orcaCli(['plugin', 'open', key, '--panel', 'git-lines'])
+	if (error) throw new Error(error)
+}
+
 let activeWatcher: RepoWatcher | null = null
 let autoFetchTimer: ReturnType<typeof setInterval> | null = null
 
@@ -126,6 +142,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 
 	if (autoFetchTimer) clearInterval(autoFetchTimer)
 	autoFetchTimer = setInterval(() => void autoFetch('timer'), AUTO_FETCH_TICK_MS)
+
+	orca.commands.register('git-lines.open', openPanel)
 
 	orca.panels.handle('lanes.repos', async () => {
 		const { repos, focused } = await listRepos(orca)

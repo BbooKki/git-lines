@@ -38,6 +38,21 @@
         "whenHidden": "keep"
       }
     ],
+    "commands": [
+      {
+        "id": "git-lines.open",
+        "title": "Git Lines: Open"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "git-lines",
+        "text": "Git Lines",
+        "icon": "branch",
+        "tooltip": "Open Git Lines",
+        "command": "git-lines.open"
+      }
+    ],
     "settings": [
       {
         "key": "protectedBranches",
