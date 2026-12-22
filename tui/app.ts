@@ -1,4 +1,5 @@
 // Interactive terminal controller for Git Lines (TUI v2: browser + actions).
+import type { HeadDot } from '../src/core/head_dot.ts'
 import path from 'node:path'
 import { DEFAULT_PROTECTED, describe, isDestructive, protectionProblem, validate, type Action } from '../src/core/actions.ts'
 import type { CommitInfo, FileChange } from '../src/core/git.ts'
@@ -217,7 +218,7 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 export async function runTui(
 	repo: string,
 	requestedGraphMode: GraphMode = detectGraphMode(),
-	opts: { remotes?: boolean } = {}
+	opts: { remotes?: boolean; headDot?: HeadDot } = {}
 ): Promise<void> {
 	if (!process.stdin.isTTY || !process.stdout.isTTY) {
 		throw new Error('git-lines TUI requires an interactive terminal (TTY).')
@@ -266,7 +267,7 @@ export async function runTui(
 			return c.output
 		}
 		// Render with selectedIndex: -1 once so scrolling only highlights the active row.
-		const base = { width, selectedIndex: -1, mode: state.mode, showRemotes: state.remotes, important: page.protected }
+		const base = { width, selectedIndex: -1, mode: state.mode, showRemotes: state.remotes, important: page.protected, headDot: opts.headDot }
 		let output = renderGraphView(page, base)
 		let graphMode: GraphMode = 'text'
 		if (wantImage && state.cellSize) {
@@ -297,7 +298,7 @@ export async function runTui(
 		) {
 			return `\x1b[2;2H${ic.seq}`
 		}
-		const png = renderGraphStripPng(visibleRows, out.graphWidth, out.graphCols, state.cellSize, 2)
+		const png = renderGraphStripPng(visibleRows, out.graphWidth, out.graphCols, state.cellSize, 2, opts.headDot)
 		const seq = formatIterm2Image(png, out.graphCols, visibleRows.length)
 		state.imageStripCache = { page, scroll, bodyHeight, remotes: state.remotes, cellW, cellH, seq }
 		return `\x1b[2;2H${seq}`

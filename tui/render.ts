@@ -1,4 +1,5 @@
 // Pure "lines out" renderers for the Git Lines TUI (no TTY / stdout side effects).
+import type { HeadDot } from '../src/core/head_dot.ts'
 import { DEFAULT_PROTECTED, isProtected } from '../src/core/actions.ts'
 import { buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from '../src/core/format.ts'
 import { UNCOMMITTED, type CommitInfo, type FileChange, type LogCommit, type RefInfo, type StashEntry } from '../src/core/git.ts'
@@ -52,7 +53,7 @@ export function graphChars(laneCount: number): number {
 export function renderGraphNode(
 	row: Row,
 	graphWidth: number,
-	opts: { isHead: boolean; isMerge: boolean; isSide: boolean },
+	opts: { isHead: boolean; isMerge: boolean; isSide: boolean; headDot?: HeadDot },
 	mode: ColorMode
 ): string {
 	const n = graphChars(graphWidth)
@@ -94,7 +95,8 @@ export function renderGraphNode(
 	}
 
 	// 4. The commit itself.
-	const glyph = opts.isHead ? '◉' : opts.isSide ? '■' : opts.isMerge ? '○' : '●'
+	const headGlyph = opts.headDot === 'diamond' ? (opts.isMerge ? '◇' : '◆') : '◉'
+	const glyph = opts.isHead ? headGlyph : opts.isSide ? '■' : opts.isMerge ? '○' : '●'
 	if (at(row.col) < n) cells[at(row.col)] = { ch: glyph, hex: laneHex(row.color), bold: opts.isHead }
 
 	return cells.map((c) => (c.ch === ' ' ? ' ' : style(c.ch, mode, fg(c.hex, mode), c.bold ? BOLD : ''))).join('')
@@ -197,6 +199,7 @@ export interface GraphViewOptions {
 	graphColsOverride?: number
 	/** Branch patterns drawn bold (the protected-branch setting); defaults to DEFAULT_PROTECTED. */
 	important?: readonly string[]
+	headDot?: HeadDot
 }
 
 export function renderGraphView(
@@ -273,7 +276,7 @@ export function renderGraphView(
 
 		const graphStr = blankGraph
 			? ' '.repeat(graphCols)
-			: padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide }, mode), graphCols)
+			: padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide, headDot: opts.headDot }, mode), graphCols)
 		const refPills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode, opts.important)
 		// A solid "HEAD" chip marks your current commit, so it stands out among other people's branches.
 		const headBadge = isHead ? (mode === 'none' ? 'HEAD' : style(' HEAD ', mode, bg(hex, mode), fg('#0d1117', mode), BOLD)) : ''

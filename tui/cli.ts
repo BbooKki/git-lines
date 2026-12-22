@@ -4,18 +4,19 @@ import path from 'node:path'
 import { loadRepo, repoRoot } from '../src/core/runner.ts'
 import { detectColorMode, fitLine } from './ansi.ts'
 import { runTui } from './app.ts'
-import { detectGraphMode } from './image_graph.ts'
+import { detectGraphMode, detectHeadDot } from './image_graph.ts'
 import { renderGraphView, renderHeaderBar } from './render.ts'
 
 async function main(): Promise<void> {
 	const args = process.argv.slice(2)
 	if (args.includes('--help') || args.includes('-h')) {
 		process.stdout.write(
-			'Usage: git-lines [path] [--snapshot] [--no-remotes] [--graph=image|text]\n\n' +
+			'Usage: git-lines [path] [--snapshot] [--no-remotes] [--graph=image|text] [--head-dot=STYLE]\n\n' +
 			'Options:\n' +
 			'  --snapshot           Print one rendered graph frame and exit (non-interactive)\n' +
 			'  --no-remotes         Start with remote branches hidden (press o to toggle)\n' +
 			'  --graph=image|text   Force image (OSC 1337) or text (box-drawing) graph\n' +
+			'  --head-dot=STYLE     Current commit dot: bullseye (default), glow, rim or diamond\n' +
 			'  -h, --help           Show this help\n'
 		)
 		return
@@ -52,12 +53,12 @@ async function main(): Promise<void> {
 			width,
 			mode
 		})
-		const { lines } = renderGraphView(page, { width, selectedIndex: 0, mode, showRemotes: remotes, important: page.protected })
+		const { lines } = renderGraphView(page, { width, selectedIndex: 0, mode, showRemotes: remotes, important: page.protected, headDot: detectHeadDot(args) })
 		process.stdout.write(`${[header, ...lines.slice(0, 35)].map((l) => fitLine(l, width)).join('\n')}\n`)
 		return
 	}
 
-	await runTui(root, detectGraphMode(args), { remotes })
+	await runTui(root, detectGraphMode(args), { remotes, headDot: detectHeadDot(args) })
 }
 
 void main()

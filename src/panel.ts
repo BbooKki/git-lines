@@ -5,6 +5,7 @@ import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from
 import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
+import { parseHeadDot, type HeadDot } from './core/head_dot'
 import { icon, type IconName } from './icons'
 
 const PAGE = 200
@@ -17,6 +18,7 @@ const ARROW_GAP = 26
 const graphPx = () => state.width * LANE_W + 8 + (headArrow ? ARROW_GAP : 0)
 /** The "you are here" arrow, on unless the person turned it off in Settings → Git Lines. */
 let headArrow = true
+let headDot: HeadDot = 'bullseye'
 let dateHeaders = true
 let confirmSync = false
 let showPrs = true
@@ -324,6 +326,26 @@ function segmentPath(x1: number, y1: number, x2: number, y2: number): string {
 		: `M${x1} ${y1}L${x2 - dir * r} ${y1}A${r} ${r} 0 0 ${dir > 0 ? 1 : 0} ${x2} ${y1 + r}L${x2} ${y2}`
 }
 
+/** The checked-out commit; merges keep a hollow centre so both facts stay visible. */
+function headDotSvg(cx: number, cy: number, color: string, isMerge: boolean): SVGElement[] {
+	const bg = 'var(--row-bg)'
+	const fill = isMerge ? bg : color
+	switch (headDot) {
+		case 'glow': return [
+			s('circle', { cx, cy, r: 8.5, fill: color, 'fill-opacity': 0.22 }),
+			s('circle', { cx, cy, r: 5.2, fill: color })
+		]
+		case 'rim': return [s('circle', { cx, cy, r: 5.6, fill, stroke: 'var(--fg-strong)', 'stroke-width': LINE_W })]
+		case 'diamond': return [s('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, rx: 1.5, transform: `rotate(45 ${cx} ${cy})`, fill, stroke: color, 'stroke-width': LINE_W })]
+		default: return [
+			s('circle', { cx, cy, r: 7, fill: bg, stroke: color, 'stroke-width': LINE_W }),
+			isMerge
+				? s('circle', { cx, cy, r: 2.8, fill: bg, stroke: color, 'stroke-width': 1.6 })
+				: s('circle', { cx, cy, r: 3.4, fill: color })
+		]
+	}
+}
+
 function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = false): SVGElement {
 	const width = graphPx()
 	const x = (col: number) => 4 + col * LANE_W + LANE_W / 2
@@ -338,17 +360,14 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 	const color = laneColor(row.color)
 	const cx = x(row.col), cy = y.mid
 	// A ring of row background around every dot keeps lines from touching it.
-	svg.append(s('circle', { cx, cy, r: isHead ? 8.5 : 7.5, fill: 'var(--row-bg)' }))
+	svg.append(s('circle', { cx, cy, r: isHead ? 9.5 : 7.5, fill: 'var(--row-bg)' }))
 	if (commit.uncommitted) {
 		svg.append(s('circle', { cx, cy, r: 5.5, fill: 'var(--row-bg)', stroke: WIP, 'stroke-width': 2 }))
 	} else if (commit.stash) {
 		// Stash: a small rounded square, so it never reads as a commit.
 		svg.append(s('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, rx: 2.5, fill: 'var(--row-bg)', stroke: STASH, 'stroke-width': LINE_W }))
 	} else if (isHead) {
-		// Checked out: a filled dot like the one in the current-branch pill, slightly larger, with a soft glow
-		// so it still stands out from ordinary commits.
-		svg.append(s('circle', { cx, cy, r: 8.5, fill: color, 'fill-opacity': 0.22 }))
-		svg.append(s('circle', { cx, cy, r: 5.2, fill: color }))
+		svg.append(...headDotSvg(cx, cy, color, commit.parents.length > 1))
 		// "You are here": a short dashed arrow in its own space at the right edge of the graph column, pointing left at
 		// this row, in the lane colour. It sits right of every lane (ARROW_GAP), so it never touches a line.
 		const tail = width - 6
@@ -1411,9 +1430,15 @@ function setHeadArrow(on: boolean): void {
 	headArrow = on
 	if (state.data && !state.results) renderList()
 }
+function setHeadDot(style: HeadDot): void {
+	if (style === headDot) return
+	headDot = style
+	if (state.data && !state.results) renderList()
+}
 async function readSettings(): Promise<void> {
 	try {
 		setHeadArrow((await orca.settings.get('showHeadArrow')) !== false)
+		setHeadDot(parseHeadDot(await orca.settings.get('headDotStyle')))
 		confirmSync = (await orca.settings.get('confirmPullPush')) === true
 		setShowPrs((await orca.settings.get('showPullRequests')) !== false)
 		const headers = (await orca.settings.get('showDateHeaders')) !== false

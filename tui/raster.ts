@@ -113,9 +113,18 @@ export class Canvas {
 	}
 
 	strokeRoundedSquare(cx: number, cy: number, halfSize: number, cornerR: number, strokeW: number, hex: string): void {
+		this.roundedSquare(cx, cy, halfSize, cornerR, strokeW, hex, false, false)
+	}
+
+	/** A rounded square turned 45°; `filled` also paints the inside. */
+	drawDiamond(cx: number, cy: number, halfSize: number, cornerR: number, strokeW: number, hex: string, filled: boolean): void {
+		this.roundedSquare(cx, cy, halfSize, cornerR, strokeW, hex, filled, true)
+	}
+
+	private roundedSquare(cx: number, cy: number, halfSize: number, cornerR: number, strokeW: number, hex: string, filled: boolean, turned: boolean): void {
 		const [r, g, b] = parseHex(hex)
 		const half = strokeW / 2
-		const pad = halfSize + half + 1
+		const pad = (halfSize + half) * (turned ? Math.SQRT2 : 1) + 1
 		const minX = Math.max(0, Math.floor(cx - pad))
 		const maxX = Math.min(this.width - 1, Math.ceil(cx + pad))
 		const minY = Math.max(0, Math.floor(cy - pad))
@@ -123,10 +132,12 @@ export class Canvas {
 		const inner = halfSize - cornerR
 		for (let y = minY; y <= maxY; y++) {
 			for (let x = minX; x <= maxX; x++) {
-				const qx = Math.abs(x + 0.5 - cx) - inner
-				const qy = Math.abs(y + 0.5 - cy) - inner
+				const dx = x + 0.5 - cx
+				const dy = y + 0.5 - cy
+				const qx = Math.abs(turned ? (dx + dy) * Math.SQRT1_2 : dx) - inner
+				const qy = Math.abs(turned ? (dy - dx) * Math.SQRT1_2 : dy) - inner
 				const sdf = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - cornerR
-				const cov = clamp01(half + 0.5 - Math.abs(sdf))
+				const cov = clamp01(half + 0.5 - (filled ? sdf : Math.abs(sdf)))
 				if (cov > 0) this.blendPixel(x, y, r, g, b, cov)
 			}
 		}

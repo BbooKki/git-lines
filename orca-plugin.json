@@ -55,6 +55,14 @@
         "default": true
       },
       {
+        "key": "headDotStyle",
+        "title": "Current commit dot",
+        "description": "How your checked-out commit is drawn in the graph. bullseye: a ring with a dot inside. glow: a filled dot with a soft glow. rim: a dot with a bright outline. diamond: a diamond. Merge commits get a hollow centre, except with glow.",
+        "type": "string",
+        "enum": ["bullseye", "glow", "rim", "diamond"],
+        "default": "bullseye"
+      },
+      {
         "key": "showPullRequests",
         "title": "Show pull-request numbers",
         "description": "Show the #123 badge on pull-request merge rows. Off leaves just the branch name; the rows stay. The PR button in the toolbar changes it too.",

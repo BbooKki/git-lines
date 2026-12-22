@@ -1,6 +1,7 @@
 // Image-mode graph renderer (OSC 1337 inline PNG) and terminal capability detection.
 import { SIDE, type Row, type Segment } from '../src/core/graph.ts'
-import { STASH_HEX, UNCOMMITTED_HEX } from './ansi.ts'
+import { parseHeadDot, type HeadDot } from '../src/core/head_dot.ts'
+import { STASH_HEX, TEXT_HEX, UNCOMMITTED_HEX } from './ansi.ts'
 import { Canvas } from './raster.ts'
 import { laneHex } from './render.ts'
 
@@ -37,6 +38,15 @@ export function detectGraphMode(
 	if (env.TERM_PROGRAM && IMAGE_TERM_PROGRAMS.has(env.TERM_PROGRAM)) return 'image'
 	if (env.TERM === 'xterm-kitty') return 'image'
 	return 'text'
+}
+
+/** `--head-dot=` wins over GIT_LINES_HEAD_DOT; anything unknown falls back to the default. */
+export function detectHeadDot(
+	args: readonly string[] = process.argv.slice(2),
+	env: Record<string, string | undefined> = process.env
+): HeadDot {
+	const flag = args.find((a) => a.startsWith('--head-dot='))
+	return parseHeadDot((flag?.slice('--head-dot='.length) ?? env.GIT_LINES_HEAD_DOT ?? '').toLowerCase())
 }
 
 export function parseCellSizeResponse(data: string, cols?: number, rows?: number): CellSize | null {
@@ -96,7 +106,8 @@ export function renderGraphStripPng(
 	graphWidth: number,
 	graphCols: number,
 	cell: CellSize,
-	scale = 2
+	scale = 2,
+	headDot: HeadDot = 'bullseye'
 ): Buffer {
 	const rowH = cell.height * scale
 	const widthPx = Math.max(1, graphCols * cell.width * scale)
@@ -154,13 +165,11 @@ export function renderGraphStripPng(
 		const cx = xAt(row.col)
 		const color = laneHex(row.color)
 		// Dots ~20% larger than the panel's: they are drawn scaled down to the shorter terminal rows.
-		canvas.clearCircle(cx, mid, (isHead ? 9.5 : 8.5) * u)
+		canvas.clearCircle(cx, mid, (isHead ? 11 : 8.5) * u)
 		if (isSide) {
 			canvas.strokeRoundedSquare(cx, mid, 6 * u, 3 * u, lineW, STASH_HEX)
 		} else if (isHead) {
-			// Like the panel: a filled dot with a soft glow, not a ring.
-			canvas.fillCircle(cx, mid, 9.5 * u, color, 0.22)
-			canvas.fillCircle(cx, mid, 6.2 * u, color)
+			drawHeadDot(canvas, headDot, cx, mid, u, lineW, color, isMerge)
 		} else if (isMerge) {
 			canvas.strokeCircle(cx, mid, 5.8 * u, lineW, color)
 		} else {
@@ -169,6 +178,27 @@ export function renderGraphStripPng(
 	}
 
 	return canvas.encodePng()
+}
+
+/** Same shapes as headDotSvg in src/panel.ts, ~20% larger like the other terminal dots. */
+function drawHeadDot(canvas: Canvas, headDot: HeadDot, cx: number, cy: number, u: number, lineW: number, color: string, isMerge: boolean): void {
+	switch (headDot) {
+		case 'glow':
+			canvas.fillCircle(cx, cy, 9.5 * u, color, 0.22)
+			canvas.fillCircle(cx, cy, 6.2 * u, color)
+			break
+		case 'rim':
+			if (!isMerge) canvas.fillCircle(cx, cy, 6.7 * u, color)
+			canvas.strokeCircle(cx, cy, 6.7 * u, lineW, TEXT_HEX)
+			break
+		case 'diamond':
+			canvas.drawDiamond(cx, cy, 6 * u, 1.8 * u, lineW, color, !isMerge)
+			break
+		default:
+			canvas.strokeCircle(cx, cy, 8.4 * u, lineW, color)
+			if (isMerge) canvas.strokeCircle(cx, cy, 3.4 * u, 1.9 * u, color)
+			else canvas.fillCircle(cx, cy, 4.1 * u, color)
+	}
 }
 
 /** Encode a PNG buffer as an iTerm2 / Orca OSC 1337 inline image escape sequence. */

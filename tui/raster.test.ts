@@ -1,8 +1,10 @@
+import fs from 'node:fs'
+import { HEAD_DOTS, type HeadDot } from '../src/core/head_dot.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inflateSync } from 'node:zlib'
 import { SIDE, layoutGraph } from '../src/core/graph.ts'
-import { detectGraphMode, formatIterm2Image, imageGraphCols, parseCellSizeResponse, renderGraphStripPng } from './image_graph.ts'
+import { detectGraphMode, detectHeadDot, formatIterm2Image, imageGraphCols, parseCellSizeResponse, renderGraphStripPng } from './image_graph.ts'
 import { Canvas } from './raster.ts'
 import { renderGraphView } from './render.ts'
 
@@ -130,4 +132,27 @@ test('renderGraphStripPng renders layout-to-pixels PNG and OSC 1337 sequence', (
 	const seq = formatIterm2Image(png, out.graphCols, out.rowDescriptors.length)
 	assert.ok(seq.startsWith(`\x1b]1337;File=inline=1;width=${out.graphCols};height=${out.rowDescriptors.length};preserveAspectRatio=0:`))
 	assert.ok(seq.endsWith('\x07'))
+})
+
+test('detectHeadDot: flag beats env, unknown values fall back to bullseye', () => {
+	assert.equal(detectHeadDot([], {}), 'bullseye')
+	assert.equal(detectHeadDot([], { GIT_LINES_HEAD_DOT: 'Glow' }), 'glow')
+	assert.equal(detectHeadDot(['--head-dot=diamond'], { GIT_LINES_HEAD_DOT: 'glow' }), 'diamond')
+	assert.equal(detectHeadDot(['--head-dot=nope'], {}), 'bullseye')
+})
+
+test('every head dot style draws its own picture, and merges differ except with glow', () => {
+	const strip = (style: HeadDot, isMerge: boolean) => renderGraphStripPng(
+		[{ kind: 'commit', row: { col: 0, color: 0, segments: [] }, isHead: true, isMerge, isSide: false, belowWip: false }],
+		1, 4, { width: 9, height: 18 }, 2, style
+	).toString('base64')
+	assert.equal(new Set(HEAD_DOTS.map((d) => strip(d, false))).size, HEAD_DOTS.length)
+	for (const d of HEAD_DOTS) assert.equal(strip(d, true) === strip(d, false), d === 'glow', d)
+})
+
+test('the headDotStyle setting offers exactly the styles the code draws', () => {
+	const manifest = JSON.parse(fs.readFileSync('orca-plugin.json', 'utf8'))
+	const setting = manifest.contributes.settings.find((s: { key: string }) => s.key === 'headDotStyle')
+	assert.deepEqual(setting.enum, [...HEAD_DOTS])
+	assert.equal(setting.default, 'bullseye')
 })
