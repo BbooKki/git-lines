@@ -434,7 +434,7 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 		const current = ref.kind === 'head' && ref.name === data.head.branch
 		return h('span', {
 			class: `gl-pill gl-pill-${ref.kind}${current ? ' gl-pill-current' : ''}${ref.kind === 'remote' && repeatsLocalBranch(ref.name, refs) ? ' gl-pill-repeat' : ''}`,
-			style: `--lane:${laneColor(laneIndex)}`,
+			style: `--lane:${laneColor(laneIndex)};--chars:${ref.name.length}`,
 			title: ref.kind === 'tag' ? `Tag ${ref.name}` : ref.kind === 'remote' ? `Remote branch ${ref.name}` : current ? `${ref.name} (checked out)` : `Branch ${ref.name}`,
 			'data-ref': ref.name, 'data-kind': ref.kind
 		},
@@ -496,19 +496,27 @@ function renderList(): void {
 	caret()
 	markCursor()
 	const n = data.commits.length
-	const sync = data.head.upstream ? ` · ${data.head.ahead || data.head.behind ? `↑${data.head.ahead} ↓${data.head.behind}` : 'in sync with'} ${data.head.upstream}` : data.head.branch ? ' · not pushed yet' : ''
-	statusText = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}${sync}`
+	const { branch, upstream, ahead, behind } = data.head
+	const other = upstream && upstream.slice(upstream.indexOf('/') + 1) !== branch ? ` ${upstream}` : ''
+	statusParts = {
+		count: `${n}${data.more ? '+' : ''} commits`,
+		branch: branch ? `on ${branch}` : 'detached HEAD',
+		sync: upstream ? (ahead || behind ? `↑${ahead} ↓${behind}${other}` : other ? `in sync with${other}` : 'in sync') : branch ? 'not pushed yet' : ''
+	}
 	renderStatus(false)
 	updateSyncButtons()
 }
 
-let statusText = ''
+let statusParts = { count: '', branch: '', sync: '' }
 let flashTimer: ReturnType<typeof setTimeout> | null = null
 /** The status line, ending in when the panel last loaded; `flash` lights that time up after a refresh. */
 function renderStatus(flash: boolean): void {
 	if (state.results) return
-	const time = updatedAt ? h('span', { class: `gl-status-updated${flash ? ' gl-flash' : ''}` }, ` · updated ${updatedAt.toLocaleTimeString()}`) : null
-	status.replaceChildren(statusText, ...(time ? [time] : []))
+	const { count, branch, sync } = statusParts
+	const time = updatedAt ? h('span', { class: `gl-status-updated${flash ? ' gl-flash' : ''}`, title: `Updated ${updatedAt.toLocaleTimeString()}` }, `updated ${updatedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`) : null
+	status.replaceChildren(
+		h('span', { class: 'gl-status-count' }, count), h('span', { class: 'gl-status-branch', title: `${branch}${state.data?.head.upstream ? ` · tracks ${state.data.head.upstream}` : ''}` }, branch),
+		...(sync ? [h('span', {}, sync)] : []), ...(time ? [time] : []))
 	if (flash && time) {
 		if (flashTimer) clearTimeout(flashTimer)
 		flashTimer = setTimeout(() => time.classList.remove('gl-flash'), 900)

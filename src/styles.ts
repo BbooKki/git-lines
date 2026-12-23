@@ -246,7 +246,12 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-link:hover { text-decoration: underline; }
 
 .gl-status { flex: none; display: flex; align-items: center; gap: 8px; padding: 3px 8px; color: var(--orca-muted-foreground); font-size: 11.5px; border-top: 1px solid var(--orca-border); }
-.gl-status-text { flex: 1; min-width: 0; }
+.gl-status-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gl-status-text:has(> span) { display: flex; }
+.gl-status-text > span { flex: none; }
+.gl-status-text > span + span::before { content: '·'; margin: 0 5px; }
+/* One line at any width: the branch name gives way first. */
+.gl-status-text > .gl-status-branch { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .gl-btn.gl-theme-btn { width: 22px; height: 18px; margin: -1px 0; padding: 0; border-radius: 5px; }
 .gl-status-updated { transition: color .6s ease; }
 .gl-status-updated.gl-flash { color: var(--orca-primary); transition: none; }
@@ -295,8 +300,12 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 /* Sidebars prioritise the description: hash first, then author, then date. All remain in commit details. */
 @container (max-width: 900px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 100px 70px; } .gl-cell-hash { display: none !important; } }
 @container (max-width: 680px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 68px; } .gl-cell-author { display: none !important; } }
+/* Labels shrink, remote ones first, so the message keeps about a third of the column. Short names stay whole. */
+@container (max-width: 680px) { .gl-pill { flex: 0 1 auto; min-width: min(calc(var(--chars) * 1ch + 27px), 76px); max-width: 60%; }
+	.gl-pill-remote { flex-shrink: 6; min-width: 44px; } .gl-pill-repeat { flex: none; min-width: 0; } .gl-cell-msg > .gl-subject { flex: 1 1 0; min-width: 30%; } }
 /* A remote label that repeats the local branch beside it becomes a titled icon; remote-only branches keep their name. */
 @container (max-width: 900px) { .gl-pill-repeat .gl-pill-text { display: none; } .gl-pill-repeat:has(> .gl-ico) { gap: 0; padding: 0 5px; } }
+@container (max-width: 440px) { .gl-status-count { display: none; } .gl-status-text > .gl-status-branch::before { display: none; } }
 @container (max-width: 520px) { .gl-x-fhint { visibility: hidden; } }
-@container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr); } .gl-cell-date { display: none !important; } .gl-pill { max-width: 44%; } }
+@container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr); } .gl-cell-date { display: none !important; } }
 `
