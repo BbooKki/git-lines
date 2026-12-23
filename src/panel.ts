@@ -3,7 +3,7 @@ import { SIDE, layoutGraph, type Row } from './core/graph'
 import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
-import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
+import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from './core/head_dot'
 import { APPEARANCES, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
@@ -426,6 +426,12 @@ function messageCell(commit: DisplayCommit, pills: HTMLElement[]): HTMLElement {
 	return h('div', { class: 'gl-cell-msg' }, ...pills, h('span', { class: 'gl-subject', title: commit.subject }, commit.subject))
 }
 
+function branchName(name: string, remote: boolean): HTMLElement[] {
+	const parts = nameParts(name, remote)
+	if (parts[0].role === 'start') return [h('span', { class: 'gl-pill-text gl-t gl-name-start' }, parts[0].text), h('span', { class: 'gl-pill-text gl-t gl-name-end' }, parts[1].text)]
+	return [h('span', { class: 'gl-pill-text gl-t' }, ...parts.map((p) => (p.role === 'end' ? p.text : h('span', { class: `gl-name-${p.role}` }, p.text))))]
+}
+
 function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLElement {
 	const data = state.data as LoadOutput
 	const refMap = refsByCommit(data.refs)
@@ -440,7 +446,7 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 		},
 		// Small line icons tell the kinds apart at a glance; the checked-out branch keeps its dot instead.
 		current ? null : icon(ref.kind === 'tag' ? 'tag' : ref.kind === 'remote' ? 'cloud' : 'branch', 12),
-		h('span', { class: 'gl-pill-text gl-t' }, ref.name))
+		...branchName(ref.name, ref.kind === 'remote'))
 	})
 	return h('div', {
 		class: `gl-row${commit.uncommitted ? ' gl-row-uncommitted' : ''}${commit.stash ? ' gl-row-stash' : ''}${commit.parents.length > 1 ? ' gl-row-merge' : ''}${state.selected === commit.hash ? ' gl-row-selected' : ''}`,
@@ -627,6 +633,13 @@ function passThrough(hash: string): SVGElement {
 	return svg
 }
 
+// A details box with a fractional height puts every row below it between two pixels, and their text off centre.
+const wholePixels = new ResizeObserver(([entry]) => {
+	const box = entry.target as HTMLElement
+	const height = box.getBoundingClientRect().height
+	box.style.marginBottom = `${Math.ceil(height) - height}px`
+})
+
 function renderDetails(hash: string, d: DetailsOutput): void {
 	const rowEl = list.querySelector<HTMLElement>(`.gl-row[data-hash="${CSS.escape(hash)}"]`)
 	if (!rowEl) return
@@ -706,6 +719,8 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 	expansion?.remove()
 	expansion = box
 	rowEl.after(box)
+	wholePixels.disconnect()
+	wholePixels.observe(box, { box: 'border-box' })
 	restoreScroll(anchor)
 	caret()
 }

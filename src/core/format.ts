@@ -12,6 +12,23 @@ export function repeatsLocalBranch(remote: string, refsOnCommit: { kind: string;
 	return refsOnCommit.some((r) => r.kind === 'head' && remote.endsWith(`/${r.name}`) && !remote.slice(0, -r.name.length - 1).includes('/'))
 }
 
+export type NamePart = { text: string; role: 'folder' | 'key' | 'start' | 'end' }
+
+/**
+ * A long branch name in parts, so a narrow label can drop what repeats and keep what tells branches apart:
+ * the ticket number (`fix/` `APP-` `1415-photo`), else the last word (`feature/survey-` `autosave`).
+ */
+export function nameParts(name: string, remote = false): NamePart[] {
+	if (name.length <= 16) return [{ text: name, role: 'end' }]
+	const ticket = /^(.*\/)?([A-Za-z][A-Za-z0-9]*[-_])(\d+(?:[-_].*)?)$/.exec(name)
+	if (ticket) {
+		const [, folder = '', key, rest] = ticket
+		return [...(folder ? [{ text: folder, role: remote ? 'key' : 'folder' } as const] : []), { text: key, role: 'key' }, { text: rest, role: 'end' }]
+	}
+	const cut = Math.max(name.lastIndexOf('-') + 1, name.lastIndexOf('/') + 1, name.length - 10)
+	return cut >= name.length || cut < 6 ? [{ text: name, role: 'end' }] : [{ text: name.slice(0, cut), role: 'start' }, { text: name.slice(cut), role: 'end' }]
+}
+
 /** Recognises the merge subjects GitHub, Bitbucket and plain git (and GitLab's "Merge branch") write. */
 export function mergeInfo(subject: string): MergeInfo | null {
 	let m = /^Merge pull request #(\d+) from (\S+)/.exec(subject) // GitHub

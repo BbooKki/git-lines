@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { authorSuggestions, buildFileTree, dateGroup, escapeRegex, looksLikeHash, mergeInfo, repeatsLocalBranch, shortTime } from './core/format'
+import { authorSuggestions, buildFileTree, dateGroup, escapeRegex, looksLikeHash, mergeInfo, nameParts, repeatsLocalBranch, shortTime } from './core/format'
 
 test('merge subjects become a badge and the merged branch', () => {
 	assert.deepEqual(mergeInfo('Merge pull request #174 from acme/fix/APP-1360-offline-nonfatal'), { badge: 'PR #174', branch: 'fix/APP-1360-offline-nonfatal' })
@@ -76,4 +76,16 @@ test('only a remote label with its local branch on the same commit counts as a r
 	assert.equal(repeatsLocalBranch('origin/release-notes', local), false)
 	assert.equal(repeatsLocalBranch('origin/v1', local), false, 'a tag is not a local branch')
 	assert.equal(repeatsLocalBranch('origin/fix/date', [{ kind: 'head', name: 'date' }]), false, 'only the remote name is dropped')
+})
+
+test('long branch names squeeze the part that repeats, not the ticket number or the last word', () => {
+	const show = (name: string, remote = false) => nameParts(name, remote).map((p) => (p.role === 'end' ? p.text : `${p.role}:${p.text}`)).join('|')
+	assert.equal(show('fix/APP-1415-stored-photo-delete'), 'folder:fix/|key:APP-|1415-stored-photo-delete')
+	assert.equal(show('origin/fix/APP-1415-stored-photo-delete', true), 'key:origin/fix/|key:APP-|1415-stored-photo-delete')
+	assert.equal(show('APP-1415-stored-photo-delete'), 'key:APP-|1415-stored-photo-delete')
+	assert.equal(show('feature/survey-draft-autosave'), 'start:feature/survey-draft-|autosave')
+	assert.equal(show('feature/verylongnamewithoutanydashes'), 'start:feature/verylongnamewithou|tanydashes')
+	assert.equal(show('main'), 'main')
+	assert.equal(show('release/2026-12'), 'release/2026-12')
+	for (const name of ['fix/APP-1415-x-long-name', 'release/2026-12-hotfix', 'dependabot/npm_and_yarn/vite-7.1.2', 'feature/ends-with-dash-']) assert.equal(nameParts(name).map((p) => p.text).join(''), name)
 })

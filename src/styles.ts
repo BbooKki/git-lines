@@ -140,16 +140,16 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Label icons: small, in the label's own colour, a touch quieter than the text. */
 .gl-pill > .gl-ico, .gl-badge > .gl-ico { flex: none; opacity: .9; stroke-width: 2.1; }
-.gl-pill:has(> .gl-ico) { gap: 4px; padding-left: 6px; }
+.gl-pill:has(> .gl-ico) { --name-gap: 4px; gap: 4px; padding-left: 6px; }
 .gl-badge:has(> .gl-ico) { gap: 4px; padding-left: 5px; }
+/* A name in parts (nameParts): its start ends in … before its last word gives way. */
+.gl-pill > .gl-name-start { flex: 0 10000 auto; min-width: 1.2em; }
+.gl-pill > .gl-name-end { flex: 0 1 auto; min-width: 0; margin-left: calc(-1 * var(--name-gap, 0px)); }
 /* Room for descenders (g, p, y) inside the clipped, cap-trimmed box, without moving the text. */
 .gl-pill-text.gl-t { padding-block: 4px; margin-block: -4px; }
-/* Text is centred on capital height, so lowercase names (dev, main) sat ~1px low; half a pixel up balances both. */
-.gl-pill-text { transform: translateY(-1px); }
-@media (min-resolution: 2dppx) { .gl-pill-text { transform: translateY(-0.5px); } }
 /* Only the checked-out branch is loud. Other refs preserve their meaning without competing with the message. */
 .gl-pill-head { background: color-mix(in srgb, var(--lane) 10%, transparent); border-color: color-mix(in srgb, var(--lane) 34%, transparent); color: color-mix(in srgb, var(--lane) 32%, var(--fg-strong)); }
-.gl-pill-current { background: color-mix(in srgb, var(--lane) 24%, transparent); border: 1.5px solid color-mix(in srgb, var(--lane) 80%, transparent); color: color-mix(in srgb, var(--lane) 35%, var(--fg-strong)); font-weight: 600; gap: 5px; }
+.gl-pill-current { background: color-mix(in srgb, var(--lane) 24%, transparent); border: 1.5px solid color-mix(in srgb, var(--lane) 80%, transparent); color: color-mix(in srgb, var(--lane) 35%, var(--fg-strong)); font-weight: 600; --name-gap: 5px; gap: 5px; }
 .gl-pill-current::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--lane); }
 /* Remote: dashed border, text in the lane colour (lifted towards white so it stays readable). */
 .gl-pill-remote { max-width: 180px; border-style: dashed; border-color: color-mix(in srgb, var(--lane) 32%, transparent); color: color-mix(in srgb, var(--lane) 32%, var(--orca-muted-foreground)); background: transparent; }
@@ -302,10 +302,12 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 @container (max-width: 680px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 68px; } .gl-cell-author { display: none !important; } }
 /* Labels shrink, remote ones first, so the message keeps about a third of the column. Short names stay whole. */
 @container (max-width: 680px) { .gl-pill { flex: 0 1 auto; min-width: min(calc(var(--chars) * 1ch + 27px), 76px); max-width: 60%; }
+	.gl-name-key { font-size: 0; } .gl-name-key:not(:has(+ .gl-name-key))::after { content: '…'; font-size: 11.5px; }
 	.gl-pill-remote { flex-shrink: 6; min-width: 44px; } .gl-pill-repeat { flex: none; min-width: 0; } .gl-cell-msg > .gl-subject { flex: 1 1 0; min-width: 30%; } }
 /* A remote label that repeats the local branch beside it becomes a titled icon; remote-only branches keep their name. */
 @container (max-width: 900px) { .gl-pill-repeat .gl-pill-text { display: none; } .gl-pill-repeat:has(> .gl-ico) { gap: 0; padding: 0 5px; } }
 @container (max-width: 440px) { .gl-status-count { display: none; } .gl-status-text > .gl-status-branch::before { display: none; } }
+@container (max-width: 460px) { .gl-name-folder { display: none; } }
 @container (max-width: 520px) { .gl-x-fhint { visibility: hidden; } }
 @container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr); } .gl-cell-date { display: none !important; } }
 `
