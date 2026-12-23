@@ -44,7 +44,8 @@ Orca shows what the plugin asks for (read your workspaces, keep its own settings
 
 ![The six themes, with classic, charcoal and clear-glass also in light](docs/images/themes.png)
 
-`classic` follows your Orca theme. `midnight`, `tokyo`, `charcoal`, `clear-glass` and `frosted-glass` change the whole panel. Try them
+The panel starts in `clear-glass`, which follows Orca's light and dark mode. `frosted-glass`, `charcoal`, `midnight` and `tokyo` are
+other looks, and `classic` takes its colours from your own Orca theme. Try them
 with the palette button at the bottom right of the panel. `classic`, `charcoal` and `clear-glass` also come in white: set **Light or dark** there
 to `light`, or leave it on `auto` to match Orca. The line colours match the theme unless you choose others under **Graph colors**.
 
@@ -59,7 +60,7 @@ The palette button changes the theme. For everything else, open Orca's **Setting
 | Auto fetch (minutes) | 20 | While the panel is open, run `git fetch --all --prune` this often, and right away when you switch to the panel (at most once every 20 seconds). 0 turns automatic fetching off; the Fetch button always works. |
 | Protected branches | `main, master, dev, develop, release/*, hotfix/*, *-prod` | Branch names or globs the panel refuses to delete, rename or force-push. |
 | Show the "you are here" arrow | on | Draws an arrow at your checked-out commit. The arrow button in the toolbar changes it too. |
-| Theme | classic | The look of the whole panel (see Themes). |
+| Theme | clear-glass | The look of the whole panel (see Themes). |
 | Light or dark | auto | For `classic`, `charcoal` and `clear-glass`: `auto` matches Orca, `light` and `dark` stay that way. The other themes are always dark. |
 | Graph colors | auto | Colours of the lines, dots and branch labels: `auto` (matches the Theme), `vivid`, `pastel`, `earth` (muted) or `colorblind` (easy to tell apart with red-green colour blindness). |
 | Current commit dot | diamond | How your checked-out commit is drawn: `diamond`, `glow`, `rim` (bright outline) or `bullseye` (a ring with a dot inside). A merge gets a hollow centre, except with `glow`. |

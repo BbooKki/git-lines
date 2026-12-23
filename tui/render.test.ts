@@ -1,4 +1,4 @@
-import { APPEARANCES, GRAPH_THEMES, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme } from '../src/core/themes.ts'
+import { APPEARANCES, DEFAULT_PANEL_THEME, GRAPH_THEMES, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme } from '../src/core/themes.ts'
 import { detectGraphTheme } from './image_graph.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -440,10 +440,11 @@ test('theme settings offer only names the code knows, and auto follows the panel
 	const manifest = JSON.parse(fs.readFileSync('orca-plugin.json', 'utf8')) // tests run from the repo root
 	const setting = (key: string) => manifest.contributes.settings.find((s: { key: string }) => s.key === key)
 	assert.deepEqual(setting('panelTheme').enum, [...PANEL_THEMES])
-	assert.equal(setting('panelTheme').default, 'classic')
+	assert.equal(setting('panelTheme').default, DEFAULT_PANEL_THEME)
 	assert.deepEqual(setting('graphTheme').enum, ['auto', 'vivid', 'pastel', 'earth', 'colorblind'])
 	for (const name of setting('graphTheme').enum.slice(1)) assert.equal(resolveGraphTheme(name, 'tokyo', false), name)
-	assert.equal(parsePanelTheme('nope'), 'classic')
+	assert.equal(parsePanelTheme('nope'), 'clear-glass')
+	assert.equal(parsePanelTheme('classic'), 'classic')
 	assert.equal(resolveGraphTheme('auto', 'classic', false), 'vivid')
 	assert.equal(resolveGraphTheme('auto', 'tokyo', true), 'tokyo')
 	assert.equal(resolveGraphTheme(undefined, 'clear-glass', true), 'clear-glass-light')

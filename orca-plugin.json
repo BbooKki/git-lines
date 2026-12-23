@@ -82,10 +82,10 @@
       {
         "key": "panelTheme",
         "title": "Theme",
-        "description": "The look of the whole panel. classic follows your Orca theme. midnight: near-black. tokyo: deep navy. charcoal: neutral grey with soft colors. clear-glass: clear floating controls. frosted-glass: matte slate. All but classic, charcoal and clear-glass are always dark.",
+        "description": "The look of the whole panel. clear-glass: clear floating controls. frosted-glass: matte slate. charcoal: neutral grey with soft colors. midnight: near-black. tokyo: deep navy. classic: follows your Orca theme. frosted-glass, midnight and tokyo are always dark.",
         "type": "string",
-        "enum": ["classic", "midnight", "tokyo", "charcoal", "clear-glass", "frosted-glass"],
-        "default": "classic"
+        "enum": ["clear-glass", "frosted-glass", "charcoal", "midnight", "tokyo", "classic"],
+        "default": "clear-glass"
       },
       {
         "key": "panelAppearance",

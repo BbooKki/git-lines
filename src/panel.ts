@@ -6,7 +6,7 @@ import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from './core/head_dot'
-import { APPEARANCES, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
+import { APPEARANCES, DEFAULT_PANEL_THEME, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
 import { SKINS } from './skins'
 import type { CommitRisk } from './core/commit_check'
 import { icon, type IconName } from './icons'
@@ -26,7 +26,7 @@ let dateHeaders = true
 let confirmSync = false
 let showPrs = true
 let graphTheme: GraphTheme = 'vivid'
-let panelTheme: PanelTheme = 'classic'
+let panelTheme: PanelTheme = DEFAULT_PANEL_THEME
 let graphChoice: unknown = 'auto'
 let appearance: Appearance = 'auto'
 const laneColor = (i: number) => (i < 0 ? '#8f9bb3' : themeColor(graphTheme, i))
@@ -1856,6 +1856,7 @@ for (const el of [toolbar, filterBar, banner]) chromeSize.observe(el)
 const style = document.createElement('style')
 style.textContent = STYLES + SKINS
 document.head.append(style)
+applyTheme()
 list.append(h('div', { class: 'gl-empty' }, 'Loading repositories…'))
 document.body.append(root)
 if (lastWorkspace === null) void loadRepos()

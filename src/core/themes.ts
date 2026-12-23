@@ -20,11 +20,12 @@ export function parseGraphTheme(value: unknown): GraphTheme {
 }
 
 /** Looks for the whole panel. Keep in sync with the panelTheme enum in orca-plugin.json and the styles in src/skins.ts. */
-export const PANEL_THEMES = ['classic', 'midnight', 'tokyo', 'charcoal', 'clear-glass', 'frosted-glass'] as const
+export const PANEL_THEMES = ['clear-glass', 'frosted-glass', 'charcoal', 'midnight', 'tokyo', 'classic'] as const
 export type PanelTheme = (typeof PANEL_THEMES)[number]
+export const DEFAULT_PANEL_THEME: PanelTheme = 'clear-glass'
 
 export function parsePanelTheme(value: unknown): PanelTheme {
-	return PANEL_THEMES.find((t) => t === value) ?? 'classic'
+	return PANEL_THEMES.find((t) => t === value) ?? DEFAULT_PANEL_THEME
 }
 
 export const APPEARANCES = ['auto', 'light', 'dark'] as const
