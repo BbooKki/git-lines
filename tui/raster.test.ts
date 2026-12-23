@@ -134,11 +134,11 @@ test('renderGraphStripPng renders layout-to-pixels PNG and OSC 1337 sequence', (
 	assert.ok(seq.endsWith('\x07'))
 })
 
-test('detectHeadDot: flag beats env, unknown values fall back to bullseye', () => {
-	assert.equal(detectHeadDot([], {}), 'bullseye')
+test('detectHeadDot: flag beats env, unknown values fall back to diamond', () => {
+	assert.equal(detectHeadDot([], {}), 'diamond')
 	assert.equal(detectHeadDot([], { GIT_LINES_HEAD_DOT: 'Glow' }), 'glow')
-	assert.equal(detectHeadDot(['--head-dot=diamond'], { GIT_LINES_HEAD_DOT: 'glow' }), 'diamond')
-	assert.equal(detectHeadDot(['--head-dot=nope'], {}), 'bullseye')
+	assert.equal(detectHeadDot(['--head-dot=rim'], { GIT_LINES_HEAD_DOT: 'glow' }), 'rim')
+	assert.equal(detectHeadDot(['--head-dot=nope'], {}), 'diamond')
 })
 
 test('every head dot style draws its own picture, and merges differ except with glow', () => {
@@ -154,5 +154,5 @@ test('the headDotStyle setting offers exactly the styles the code draws', () => 
 	const manifest = JSON.parse(fs.readFileSync('orca-plugin.json', 'utf8'))
 	const setting = manifest.contributes.settings.find((s: { key: string }) => s.key === 'headDotStyle')
 	assert.deepEqual(setting.enum, [...HEAD_DOTS])
-	assert.equal(setting.default, 'bullseye')
+	assert.equal(setting.default, 'diamond')
 })

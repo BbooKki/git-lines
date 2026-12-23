@@ -72,7 +72,7 @@ test('graph view renders sample repo structure: date group, HEAD, connector, mer
 
 	assert.deepEqual(itemLineMap, [1, 2, 3], 'no connector rows between commits')
 	assert.equal(lines[0].trim(), 'YESTERDAY')
-	assert.ok(lines[1].includes('◉─╮'), 'the fork is drawn on the HEAD row: ' + lines[1])
+	assert.ok(lines[1].includes('◇─╮'), 'the fork is drawn on the HEAD row: ' + lines[1])
 	assert.ok(lines[1].includes('[dev]'))
 	assert.ok(lines[1].includes('┆origin/dev┆'))
 	assert.ok(lines[1].includes('PR #174'))
@@ -256,9 +256,9 @@ const seg = (fromCol: number, fromY: 'top' | 'mid', toCol: number, toY: 'mid' | 
 const node = (row: Parameters<typeof renderGraphNode>[0], width: number, head = false, merge = false) =>
 	renderGraphNode(row, width, { isHead: head, isMerge: merge, isSide: false }, 'none')
 
-test('two branches forking from one commit step through rounded corners: ◉─╮─╮', () => {
+test('two branches forking from one commit step through rounded corners: ◆─╮─╮', () => {
 	const row = { col: 0, color: 0, segments: [seg(0, 'mid', 0, 'bottom', 0), seg(0, 'mid', 1, 'bottom', 1), seg(0, 'mid', 2, 'bottom', 2)] }
-	assert.equal(node(row, 3, true), '◉─╮─╮')
+	assert.equal(node(row, 3, true), '◆─╮─╮')
 })
 
 test('a merge crossing a pass-through lane uses ┼: ○─┼─╯', () => {

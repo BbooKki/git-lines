@@ -1,7 +1,7 @@
 // Image-mode graph renderer (OSC 1337 inline PNG) and terminal capability detection.
 import { SIDE, type Row, type Segment } from '../src/core/graph.ts'
 import { parseGraphTheme, type GraphTheme } from '../src/core/themes.ts'
-import { parseHeadDot, type HeadDot } from '../src/core/head_dot.ts'
+import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from '../src/core/head_dot.ts'
 import { STASH_HEX, TEXT_HEX, UNCOMMITTED_HEX } from './ansi.ts'
 import { Canvas } from './raster.ts'
 import { laneHex } from './render.ts'
@@ -117,7 +117,7 @@ export function renderGraphStripPng(
 	graphCols: number,
 	cell: CellSize,
 	scale = 2,
-	headDot: HeadDot = 'bullseye'
+	headDot: HeadDot = DEFAULT_HEAD_DOT
 ): Buffer {
 	const rowH = cell.height * scale
 	const widthPx = Math.max(1, graphCols * cell.width * scale)

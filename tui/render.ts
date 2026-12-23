@@ -1,5 +1,5 @@
 // Pure "lines out" renderers for the Git Lines TUI (no TTY / stdout side effects).
-import type { HeadDot } from '../src/core/head_dot.ts'
+import { DEFAULT_HEAD_DOT, type HeadDot } from '../src/core/head_dot.ts'
 import { themeColor, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_PROTECTED, isProtected } from '../src/core/actions.ts'
 import { buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from '../src/core/format.ts'
@@ -102,7 +102,7 @@ export function renderGraphNode(
 	}
 
 	// 4. The commit itself.
-	const headGlyph = opts.headDot === 'diamond' ? (opts.isMerge ? '◇' : '◆') : '◉'
+	const headGlyph = (opts.headDot ?? DEFAULT_HEAD_DOT) === 'diamond' ? (opts.isMerge ? '◇' : '◆') : '◉'
 	const glyph = opts.isHead ? headGlyph : opts.isSide ? '■' : opts.isMerge ? '○' : '●'
 	if (at(row.col) < n) cells[at(row.col)] = { ch: glyph, hex: laneHex(row.color), bold: opts.isHead }
 

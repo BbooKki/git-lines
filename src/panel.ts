@@ -5,7 +5,7 @@ import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from
 import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
-import { parseHeadDot, type HeadDot } from './core/head_dot'
+import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from './core/head_dot'
 import { parsePanelTheme, resolveGraphTheme, themeColor, type GraphTheme, type PanelTheme } from './core/themes'
 import { SKINS } from './skins'
 import { icon, type IconName } from './icons'
@@ -20,7 +20,7 @@ const ARROW_GAP = 26
 const graphPx = () => state.width * LANE_W + 8 + (headArrow ? ARROW_GAP : 0)
 /** The "you are here" arrow, on unless the person turned it off in Settings → Git Lines. */
 let headArrow = true
-let headDot: HeadDot = 'bullseye'
+let headDot: HeadDot = DEFAULT_HEAD_DOT
 let dateHeaders = true
 let confirmSync = false
 let showPrs = true

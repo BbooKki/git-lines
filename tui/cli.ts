@@ -18,7 +18,7 @@ async function main(): Promise<void> {
 			'  --graph=image|text   Force image (OSC 1337) or text (box-drawing) graph\n' +
 			'  --theme=NAME         Graph colors: vivid (default), pastel, earth, colorblind, midnight, tokyo,\n' +
 			'                       charcoal, clear-glass or frosted-glass\n' +
-			'  --head-dot=STYLE     Current commit dot: bullseye (default), glow, rim or diamond\n' +
+			'  --head-dot=STYLE     Current commit dot: diamond (default), glow, rim or bullseye\n' +
 			'  -h, --help           Show this help\n'
 		)
 		return

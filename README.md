@@ -11,7 +11,7 @@ shows the exact command before it runs.
 ## Orca panel
 
 - **Graph:** every branch as a coloured line, with merges and forks drawn as rounded curves; your checked-out
-  commit is a bullseye (or a glow, rim or diamond: your choice)
+  commit is a diamond (or a glow, rim or bullseye: your choice)
 - **Status bar button:** **Git Lines** at the bottom of the Orca window opens the panel
 - **Labels with icons:** local branches, remote branches (dashed), tags, pull-request merges (`#174`), stashes and
   uncommitted changes
@@ -50,7 +50,7 @@ The panel has no settings button: open Orca's **Settings (⌘,) → Plugins → 
 | Show the "you are here" arrow | on | Draws an arrow at your checked-out commit. The arrow button in the toolbar changes it too. |
 | Theme | classic | The look of the whole panel (see Themes). `clear-glass` is light or dark with Orca; the other new ones are always dark. |
 | Graph colors | auto | Colours of the lines, dots and branch labels: `auto` (matches the Theme), `vivid`, `pastel`, `earth` (muted) or `colorblind` (easy to tell apart with red-green colour blindness). |
-| Current commit dot | bullseye | How your checked-out commit is drawn: `bullseye` (a ring with a dot inside), `glow`, `rim` (bright outline) or `diamond`. A merge gets a hollow centre, except with `glow`. |
+| Current commit dot | diamond | How your checked-out commit is drawn: `diamond`, `glow`, `rim` (bright outline) or `bullseye` (a ring with a dot inside). A merge gets a hollow centre, except with `glow`. |
 | Confirm before pull and push | off | Off: Pull fast-forwards in one click and Push sends new commits in one click. Protected branches, first pushes and diverged histories still open the dialog. On: always ask. |
 | Show pull-request numbers | on | Shows the #123 badge on pull-request merge rows; off leaves just the branch name. The PR button in the toolbar changes it too. |
 | Show date headers | on | Groups commits under Today, Yesterday, This month and month names. Off gives a plain list; the Date column stays. |
@@ -70,8 +70,8 @@ Requires **Node.js 22.18 or newer** (it runs the `.ts` files directly; no depend
 To change the graph colours, pass `--theme=NAME` or set `GIT_LINES_THEME`: `vivid`,
 `pastel`, `earth`, `colorblind`, or the line colours of a panel theme (`midnight`, `tokyo`, `charcoal`, `clear-glass`,
 `frosted-glass`). To change how your
-current commit is drawn, pass `--head-dot=bullseye|glow|rim|diamond` or set `GIT_LINES_HEAD_DOT`
-(for example in `~/.zshrc`). Box-drawing mode shows `◉`, or `◆` / `◇` for `diamond`.
+current commit is drawn, pass `--head-dot=diamond|glow|rim|bullseye` or set `GIT_LINES_HEAD_DOT`
+(for example in `~/.zshrc`). Box-drawing mode shows `◆` (`◇` for a merge) for `diamond` and `◉` for the others.
 
 | Key | What it does |
 |---|---|
