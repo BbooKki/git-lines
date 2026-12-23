@@ -2,7 +2,7 @@
 import { SIDE, type Row, type Segment } from '../src/core/graph.ts'
 import { parseGraphTheme, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from '../src/core/head_dot.ts'
-import { STASH_HEX, TEXT_HEX, UNCOMMITTED_HEX } from './ansi.ts'
+import { STASH_HEX, TEXT_HEX, textHex, UNCOMMITTED_HEX } from './ansi.ts'
 import { Canvas } from './raster.ts'
 import { laneHex } from './render.ts'
 
@@ -199,7 +199,7 @@ function drawHeadDot(canvas: Canvas, headDot: HeadDot, cx: number, cy: number, u
 			break
 		case 'rim':
 			if (!isMerge) canvas.fillCircle(cx, cy, 6.7 * u, color)
-			canvas.strokeCircle(cx, cy, 6.7 * u, lineW, TEXT_HEX)
+			canvas.strokeCircle(cx, cy, 6.7 * u, lineW, textHex(TEXT_HEX))
 			break
 		case 'diamond':
 			canvas.drawDiamond(cx, cy, 6 * u, 1.8 * u, lineW, color, !isMerge)

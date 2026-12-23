@@ -3,7 +3,11 @@ import { detectGraphTheme } from './image_graph.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
-import { detectColorMode, fg, fitLine, rgbTo256, sliceCols, stripAnsi, truncateText, visibleWidth } from './ansi.ts'
+import {
+	contrast, detectColorMode, DIFF_ADD_HEX, DIFF_DEL_HEX, fg, fitLine, HEADER_HEX, MUTED_HEX, rgbTo256, setLightBackground, sliceCols, STASH_HEX,
+	stripAnsi, TAG_HEX, TEXT_HEX, textHex, truncateText, UNCOMMITTED_HEX, visibleWidth
+} from './ansi.ts'
+import { backgroundFromEnv, parseBackgroundReply } from './background.ts'
 import { frameUpdate, imageFits, parseInputKeys } from './app.ts'
 import { renderDetailsView, renderDiffView, renderFooterBar, renderGraphNode, renderGraphView, renderHeaderBar, renderHelpView, laneHex, setGraphTheme } from './render.ts'
 
@@ -348,13 +352,30 @@ test('graph footer advertises h HEAD and b branch when there is room', () => {
 	assert.ok(footer.includes('HEAD ↓ 23 · h'), footer)
 })
 
-test('the HEAD commit carries a HEAD label; other commits do not', () => {
-	const lines = renderGraphView(narrowPage(), { width: 120, selectedIndex: -1, mode: 'none', now: NOW_MS }).lines.map(stripAnsi)
-	const headRow = lines.find((l) => l.includes('Merge') || l.includes('PR #12'))
-	assert.ok(headRow?.includes('HEAD'), String(headRow))
-	assert.equal(lines.filter((l) => /\bHEAD\b/.test(l)).length, 1)
-	const colored = renderGraphView(narrowPage(), { width: 120, selectedIndex: -1, mode: 'truecolor', now: NOW_MS }).lines
-	assert.ok(colored.some((l) => stripAnsi(l).includes(' HEAD ')), 'coloured mode draws a solid chip')
+test('your branch label marks the current commit; a HEAD badge shows only when detached', () => {
+	const page = narrowPage()
+	const count = (p: Parameters<typeof renderGraphView>[0]) => renderGraphView(p, { width: 120, selectedIndex: -1, mode: 'none', now: NOW_MS }).lines.filter((l) => /\bHEAD\b/.test(l)).length
+	assert.equal(count({ ...page, head: { ...page.head, branch: 'main' } }), 0)
+	assert.equal(count({ ...page, head: { ...page.head, branch: null } }), 1)
+})
+
+test('on a light terminal every text colour is readable, also on the selected row', () => {
+	setLightBackground(true)
+	try {
+		for (const hex of [TEXT_HEX, MUTED_HEX, HEADER_HEX, TAG_HEX, UNCOMMITTED_HEX, STASH_HEX, DIFF_ADD_HEX, DIFF_DEL_HEX, ...Object.values(GRAPH_THEMES).flat()]) {
+			assert.ok(contrast(textHex(hex), '#dde5ef') >= 4.5, hex)
+		}
+	} finally { setLightBackground(false) }
+	assert.equal(textHex(TAG_HEX), TAG_HEX, 'dark terminals keep the original colours')
+})
+
+test('background reply: white and black, both endings, and silence', () => {
+	assert.equal(parseBackgroundReply('\x1b]11;rgb:ffff/ffff/ffff\x07'), 'light')
+	assert.equal(parseBackgroundReply('\x1b]11;rgb:1b/1b/26\x1b\\'), 'dark')
+	assert.equal(parseBackgroundReply('j'), null)
+	assert.equal(backgroundFromEnv({ COLORFGBG: '0;15' }), 'light')
+	assert.equal(backgroundFromEnv({}), 'dark')
+	assert.deepEqual(parseInputKeys('\x1b]11;rgb:ffff/ffff/ffff\x07j'), ['j'], 'a late reply must not press keys')
 })
 
 test('header shows "only <branch>" while the branch filter is on', () => {

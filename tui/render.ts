@@ -160,7 +160,7 @@ function renderRefPills(
 	important: readonly string[] = DEFAULT_PROTECTED
 ): string {
 	const pills: string[] = []
-	const locals = refIdx.heads.get(hash) ?? []
+	const locals = [...(refIdx.heads.get(hash) ?? [])].sort((a, b) => Number(b === headBranch) - Number(a === headBranch))
 	const remotes = showRemotes ? (refIdx.remotes.get(hash) ?? []) : []
 	const tags = refIdx.tags.get(hash) ?? []
 
@@ -178,7 +178,7 @@ function renderRefPills(
 		pills.push(style(label, mode, fg(laneColor, mode), strong ? BOLD : ''))
 	}
 	for (const t of tags) {
-		pills.push(style(`◆ ${truncateText(t, 18)}`, mode, fg(TAG_HEX, mode)))
+		pills.push(style(`#${truncateText(t, 18)}`, mode, fg(TAG_HEX, mode)))
 	}
 	if (stash) {
 		pills.push(style(`■ ${stash.ref}`, mode, fg(STASH_HEX, mode)))
@@ -285,8 +285,8 @@ export function renderGraphView(
 			? ' '.repeat(graphCols)
 			: padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide, headDot: opts.headDot }, mode), graphCols)
 		const refPills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode, opts.important)
-		// A solid "HEAD" chip marks your current commit, so it stands out among other people's branches.
-		const headBadge = isHead ? (mode === 'none' ? 'HEAD' : style(' HEAD ', mode, bg(hex, mode), fg('#0d1117', mode), BOLD)) : ''
+		// Detached HEAD has no branch label to show where you are.
+		const headBadge = isHead && !page.head.branch ? (mode === 'none' ? 'HEAD' : style(' HEAD ', mode, bg(hex, mode), fg('#0d1117', mode), BOLD)) : ''
 		const pills = [headBadge, refPills].filter(Boolean).join(' ')
 
 		const timeStr = padLeft(shortTime(c.committed, nowMs), 12).trimStart()

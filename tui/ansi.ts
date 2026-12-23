@@ -49,16 +49,48 @@ export function rgbTo256(r: number, g: number, b: number): number {
 	return 16 + 36 * to6(r) + 6 * to6(g) + to6(b)
 }
 
+/** Text and bar colours on a light terminal; every other text colour is darkened until it is readable. */
+const LIGHT_HEX: Record<string, string> = { [TEXT_HEX]: '#1f2328', [SEL_BG_HEX]: '#dde5ef', [BAR_BG_HEX]: '#eceff4' }
+let lightBackground = false
+const darkened = new Map<string, string>()
+/** One background per process, asked from the terminal at startup. */
+export function setLightBackground(light: boolean): void {
+	lightBackground = light
+}
+
+export function contrast(a: string, b: string): number {
+	const [x, y] = [a, b].map((hex) => {
+		const [r, g, bl] = parseHex(hex).map((v) => v / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+		return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+	}).sort((m, n) => n - m)
+	return (x + 0.05) / (y + 0.05)
+}
+
+/** The colour to use for `hex` as text on this terminal. */
+export function textHex(hex: string): string {
+	if (!lightBackground) return hex
+	if (LIGHT_HEX[hex]) return LIGHT_HEX[hex]
+	let out = darkened.get(hex)
+	if (!out) {
+		out = hex
+		for (let k = 0.95; contrast(out, LIGHT_HEX[SEL_BG_HEX]) < 4.5; k -= 0.05) {
+			out = `#${parseHex(hex).map((v) => Math.round(v * k).toString(16).padStart(2, '0')).join('')}`
+		}
+		darkened.set(hex, out)
+	}
+	return out
+}
+
 export function fg(hex: string, mode: ColorMode): string {
 	if (mode === 'none') return ''
-	const [r, g, b] = parseHex(hex)
+	const [r, g, b] = parseHex(textHex(hex))
 	if (mode === 'truecolor') return `\x1b[38;2;${r};${g};${b}m`
 	return `\x1b[38;5;${rgbTo256(r, g, b)}m`
 }
 
 export function bg(hex: string, mode: ColorMode): string {
 	if (mode === 'none') return ''
-	const [r, g, b] = parseHex(hex)
+	const [r, g, b] = parseHex((lightBackground && LIGHT_HEX[hex]) || hex)
 	if (mode === 'truecolor') return `\x1b[48;2;${r};${g};${b}m`
 	return `\x1b[48;5;${rgbTo256(r, g, b)}m`
 }

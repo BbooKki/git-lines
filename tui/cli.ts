@@ -2,7 +2,8 @@
 // Git Lines TUI CLI entrypoint.
 import path from 'node:path'
 import { loadRepo, repoRoot } from '../src/core/runner.ts'
-import { detectColorMode, fitLine } from './ansi.ts'
+import { setLightBackground, detectColorMode, fitLine } from './ansi.ts'
+import { backgroundFromEnv, queryBackground } from './background.ts'
 import { runTui } from './app.ts'
 import { detectGraphMode, detectGraphTheme, detectHeadDot } from './image_graph.ts'
 import { renderGraphView, renderHeaderBar, setGraphTheme } from './render.ts'
@@ -44,6 +45,14 @@ async function main(): Promise<void> {
 			process.exit(1)
 		}
 		const repoName = root.split('/').pop() || root
+		if (process.stdin.isTTY && process.stdout.isTTY && mode !== 'none') {
+			process.stdin.setRawMode?.(true)
+			setLightBackground((await queryBackground()) === 'light')
+			process.stdin.setRawMode?.(false)
+			process.stdin.pause()
+		} else {
+			setLightBackground(backgroundFromEnv() === 'light')
+		}
 		const header = renderHeaderBar({
 			repoName,
 			branch: page.head.branch,

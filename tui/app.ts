@@ -8,7 +8,8 @@ import {
 	type RepoPage
 } from '../src/core/runner.ts'
 import { buildActionMenu, buildQuickButtons, type MenuEntry, type QuickButton } from './actions_menu.ts'
-import { detectColorMode, fitLine, sliceCols, type ColorMode } from './ansi.ts'
+import { setLightBackground, detectColorMode, fitLine, sliceCols, type ColorMode } from './ansi.ts'
+import { queryBackground } from './background.ts'
 import {
 	detectGraphMode, formatIterm2Image, imageGraphCols, queryCellSize, renderGraphStripPng,
 	type CellSize, type GraphMode
@@ -166,6 +167,11 @@ export function parseInputKeys(chunk: string): string[] {
 				i = j + 1
 				continue
 			}
+		} else if (next === ']') {
+			// A late reply to a terminal query (OSC): never keys.
+			const end = /\x07|\x1b\\/.exec(chunk.slice(i + 2))
+			i = end ? i + 2 + end.index + end[0].length : chunk.length
+			continue
 		} else if (next === 'O' && i + 2 < chunk.length) {
 			const code = chunk[i + 2]
 			if (code === 'A') keys.push('\x1b[A')
@@ -1059,10 +1065,13 @@ export async function runTui(
 	process.stdin.resume()
 	process.stdin.setEncoding('utf8')
 
+	const background = queryBackground()
 	if (state.graphMode === 'image') {
 		state.cellSize = await queryCellSize(150)
 		if (!state.cellSize) state.graphMode = 'text'
 	}
+
+	setLightBackground((await background) === 'light')
 
 	process.stdin.on('data', onData)
 	process.stdout.on('resize', onResize)
