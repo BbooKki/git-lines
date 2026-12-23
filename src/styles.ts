@@ -100,6 +100,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 	height: 26px; padding-right: 8px; background: color-mix(in srgb, var(--orca-card) 60%, var(--orca-background));
 	border-bottom: 1px solid var(--orca-border); font-size: 11.5px; font-weight: 600; color: var(--orca-muted-foreground); user-select: none; white-space: nowrap; }
 .gl-colhead > div { height: 100%; display: flex; align-items: center; overflow: hidden; }
+.gl-colhead > .gl-cell-hash { font-family: inherit; opacity: 1; }
 .gl-colhead > .gl-cell-graph { justify-content: center; }
 .gl-colhead > .gl-cell-msg { padding-left: 8px; }
 .gl-group { position: sticky; top: 26px; z-index: 2; display: flex; align-items: stretch; height: 24px; background: var(--orca-background);
@@ -171,7 +172,9 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 12.5px; align-items: baseline; margin-top: 2px; }
 .gl-kv-k { color: var(--orca-muted-foreground); }
 .gl-kv-v { min-width: 0; overflow-wrap: anywhere; color: var(--fg-strong); }
-.gl-kv-v .gl-link { font-size: 11.5px; }
+.gl-kv-v .gl-link { font-size: 11.5px; text-align: left; }
+/* A wrapped hash: line its label up with the first line, not the last. */
+.gl-kv-v > .gl-link:only-child { display: block; }
 .gl-kv-list { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; }
 .gl-kv-ref { padding: 0 6px; border-radius: 4px; font-size: 11.5px; background: color-mix(in srgb, var(--orca-primary) 16%, transparent); }
 .gl-kv-ref-remote { background: transparent; border: 1px dashed var(--orca-border); color: var(--orca-muted-foreground); }
