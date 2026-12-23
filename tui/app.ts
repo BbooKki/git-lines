@@ -1034,30 +1034,14 @@ export async function runTui(
 
 		// Graph view
 		const maxItem = Math.max(0, state.items.length - 1)
-		if (key === 'wheel-down' || key === 'wheel-up') {
-			const out = state.graphCache?.output
-			if (!out) return false
-			const bodyHeight = Math.max(1, (process.stdout.rows ?? 30) - 2)
-			const scroll = clampScroll(state.graphScroll + (key === 'wheel-down' ? 1 : -1), out.lines.length, bodyHeight)
-			if (scroll === state.graphScroll) return false
-			state.graphScroll = scroll
-			// The list moves; the selection only follows when it would leave the window.
-			const line = (i: number) => out.itemLineMap[i] ?? 0
-			while (state.selected < maxItem && line(state.selected) < scroll) state.selected++
-			while (state.selected > 0 && line(state.selected) >= scroll + bodyHeight) state.selected--
-			if (state.page?.more && !state.loading && state.searchQuery === null && scroll + bodyHeight >= out.lines.length - 5) {
-				state.pageSize += PAGE_STEP
-				await reload()
-				return false
-			}
-		} else if (key === 'j' || key === '\x1b[B') {
+		if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') {
 			state.selected = Math.min(maxItem, state.selected + 1)
 			if (state.page?.more && !state.loading && state.searchQuery === null && state.selected >= state.items.length - 5) {
 				state.pageSize += PAGE_STEP
 				await reload()
 				return false
 			}
-		} else if (key === 'k' || key === '\x1b[A') {
+		} else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') {
 			state.selected = Math.max(0, state.selected - 1)
 		} else if (key === '\x1b[6~') {
 			state.selected = Math.min(maxItem, state.selected + pageJump)

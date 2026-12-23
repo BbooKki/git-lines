@@ -21,6 +21,7 @@ declare module 'node:zlib' {
 
 declare const process: {
 	argv: string[]
+	execPath: string
 	cwd(): string
 	env: Record<string, string | undefined>
 	platform: string
@@ -72,6 +73,11 @@ declare module 'node:child_process' {
 		args: readonly string[],
 		options?: { cwd?: string; env?: Record<string, string | undefined> }
 	): { toString(): string }
+	export function spawn(file: string, args: readonly string[]): {
+		stdin: { write(data: string): void }
+		stdout: { on(event: 'data', listener: (chunk: unknown) => void): void }
+		kill(): void
+	}
 }
 
 declare module 'node:fs' {

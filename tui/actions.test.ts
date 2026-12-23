@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { UNCOMMITTED } from '../src/core/git.ts'
 import { createBranch, loadRepo, runAction, searchCommits } from '../src/core/runner.ts'
 import { buildActionMenu, buildQuickButtons } from './actions_menu.ts'
@@ -230,4 +231,45 @@ test('commit in the terminal: first button on uncommitted changes, and the confi
 	assert.equal(first.entry?.kind === 'prompt' && first.entry.promptKind, 'commit')
 	const view = renderConfirmView({ title: 'Commit', command: 'git commit', destructive: false, blockedReason: null, warnings: ['.env looks like a secrets file'] }, 80, 'none').join('\n')
 	assert.ok(view.includes('! .env looks like a secrets file'))
+})
+
+// The app needs a terminal, so the child's pipes pose as one.
+const FAKE_TTY = `data:text/javascript,${encodeURIComponent('process.stdin.isTTY = true; Object.assign(process.stdout, { isTTY: true, columns: 120, rows: 30 })')}`
+
+/** Runs the app on `repo`, sends `keys`, opens the selected commit and returns the screen output after that. */
+async function openAfterKeys(repo: string, keys: string): Promise<string> {
+	const child = spawn(process.execPath, ['--import', FAKE_TTY, fileURLToPath(new URL('./cli.ts', import.meta.url)), repo, '--graph=text'])
+	let out = ''
+	child.stdout.on('data', (d: unknown) => { out += String(d) })
+	const until = async (text: string) => {
+		for (let i = 0; i < 200 && !out.includes(text); i++) await new Promise<void>((r) => { setTimeout(r, 25) })
+		assert.ok(out.includes(text), `app never showed "${text}"`)
+	}
+	try {
+		await until('commit-20')
+		child.stdin.write(keys)
+		await new Promise<void>((r) => { setTimeout(r, 200) })
+		out = ''
+		child.stdin.write('\r')
+		await until('Message body')
+		return stripAnsi(out)
+	} finally {
+		child.kill()
+	}
+}
+
+test('the wheel moves the selected commit, one step per turn, like the arrow keys', async () => {
+	const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'gitlines-wheel-'))
+	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { cwd: repo })
+	git('init', '-q')
+	for (let i = 1; i <= 20; i++) git('commit', '-q', '--allow-empty', '-m', `commit-${String(i).padStart(2, '0')}`, '-m', `Message body ${i}.`)
+	const down = '\x1b[<65;5;5M'
+	const up = '\x1b[<64;5;5M'
+	const [wheel, arrows, back] = await Promise.all([
+		openAfterKeys(repo, down.repeat(3)), openAfterKeys(repo, '\x1b[B'.repeat(3)), openAfterKeys(repo, down.repeat(3) + up.repeat(2))
+	])
+	fs.rmSync(repo, { recursive: true, force: true })
+	assert.match(arrows, /Message body 17\./)
+	assert.match(wheel, /Message body 17\./)
+	assert.match(back, /Message body 19\./)
 })
