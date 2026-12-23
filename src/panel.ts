@@ -445,7 +445,7 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 	const pills = refs.map((ref) => {
 		const current = ref.kind === 'head' && ref.name === data.head.branch
 		return h('span', {
-			class: `gl-pill gl-pill-${ref.kind}${current ? ' gl-pill-current' : ''}${ref.kind === 'remote' && repeatsLocalBranch(ref.name, refs) ? ' gl-pill-repeat' : ''}`,
+			class: `gl-pill gl-pill-${ref.kind}${current ? ' gl-pill-current' : ''}${ref.name.length <= 8 ? ' gl-pill-short' : ''}${ref.kind === 'remote' && repeatsLocalBranch(ref.name, refs) ? ' gl-pill-repeat' : ''}`,
 			style: `--lane:${laneColor(laneIndex)};--chars:${nameLength(ref.name)}`,
 			title: ref.kind === 'tag' ? `Tag ${ref.name}` : ref.kind === 'remote' ? `Remote branch ${ref.name}` : current ? `${ref.name} (checked out)` : `Branch ${ref.name}`,
 			'data-ref': ref.name, 'data-kind': ref.kind
@@ -500,6 +500,7 @@ function renderList(): void {
 	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, 'No commits yet.'))
 	const anchor = scrollAnchor()
 	const caret = keepCaret()
+	list.style.setProperty('--graph-w', `${graphPx()}px`)
 	list.replaceChildren(...rows)
 	// Put the open details back before restoring the scroll: without them the list is shorter for a moment
 	// and the browser clamps scrollTop, which made the view jump on every refresh.
@@ -550,6 +551,7 @@ function renderResults(): void {
 	}
 	const what = describeSearch()
 	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, `No commits match ${what}.`))
+	list.style.setProperty('--graph-w', `${LANE_W + 8}px`)
 	list.replaceChildren(...rows)
 	markCursor()
 	status.textContent = `${results.length}${state.resultsTruncated ? '+' : ''} result${results.length === 1 && !state.resultsTruncated ? '' : 's'} for ${what} · ${state.query ? 'Esc to clear search' : 'Clear filters to see the graph'}`
@@ -643,7 +645,7 @@ function passThrough(hash: string): SVGElement {
 const wholePixels = new ResizeObserver(([entry]) => {
 	const box = entry.target as HTMLElement
 	const height = box.getBoundingClientRect().height
-	box.style.marginBottom = `${Math.ceil(height) - height}px`
+	box.style.setProperty('--whole', `${Math.ceil(height) - height}px`)
 })
 
 function renderDetails(hash: string, d: DetailsOutput): void {

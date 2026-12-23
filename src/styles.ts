@@ -158,7 +158,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-more-row { display: flex; justify-content: center; padding: 10px; }
 .gl-empty { padding: 24px 16px; color: var(--orca-muted-foreground); text-align: center; }
 
-.gl-expand { position: relative; display: flex; align-items: stretch; background: color-mix(in srgb, var(--orca-card) 75%, var(--orca-background)); color: var(--orca-card-foreground);
+.gl-expand { position: relative; margin-bottom: var(--whole, 0px); display: flex; align-items: stretch; background: color-mix(in srgb, var(--orca-card) 75%, var(--orca-background)); color: var(--orca-card-foreground);
 	border-bottom: 1px solid var(--orca-border); box-shadow: inset 0 6px 8px -8px rgba(0,0,0,.45); }
 .gl-expand .gl-cell-graph { height: auto; flex: none; position: relative; }
 .gl-x-graph svg { position: absolute; top: 0; left: 0; height: 100%; }
@@ -303,7 +303,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 /* Labels shrink, remote ones first, so the message keeps about a third of the column. Short names stay whole. */
 @container (max-width: 680px) { .gl-pill { flex: 0 1 auto; min-width: min(calc(var(--chars) * 1ch + 27px), 76px); max-width: 60%; }
 	.gl-name-key { font-size: 0; } .gl-name-key:not(:has(+ .gl-name-key))::after { content: '…'; font-size: 11.5px; } .gl-name-more { display: none; }
-	.gl-pill-remote { flex-shrink: 6; min-width: 44px; } .gl-pill-repeat { flex: none; min-width: 0; } .gl-cell-msg > .gl-subject { flex: 1 1 0; min-width: 30%; } }
+	.gl-pill-remote { flex-shrink: 6; min-width: 44px; } .gl-pill-repeat, .gl-pill-short { flex: none; min-width: 0; } .gl-cell-msg > .gl-subject { flex: 1 1 0; min-width: 30%; } }
 /* A remote label that repeats the local branch beside it becomes a titled icon; remote-only branches keep their name. */
 @container (max-width: 900px) { .gl-pill-repeat .gl-pill-text { display: none; } .gl-pill-repeat:has(> .gl-ico) { gap: 0; padding: 0 5px; } }
 @container (max-width: 440px) { .gl-status-count { display: none; } .gl-status-text > .gl-status-branch::before { display: none; } }

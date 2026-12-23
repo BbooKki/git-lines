@@ -129,6 +129,41 @@ ${CLEAR} .gl-select { padding: 0 29px 0 31px; }
 ${CLEAR} .gl-search-wrap { padding: 0 13px; }
 ${CLEAR} :is(.gl-menu, .gl-suggest) { background: color-mix(in srgb, var(--orca-card) 78%, transparent); backdrop-filter: blur(18px) saturate(1.5); border: 0;
 	box-shadow: inset 0 0 0 .5px var(--edge), inset 0 1px 0 var(--rim), 0 12px 32px var(--drop); }
+/* ---- glass in the content: only what floats (open commit, selected row, labels, buttons, status), never the text rows ---- */
+${CLEAR} { --lift: inset 0 0 0 .5px var(--edge), inset 0 1px 0 var(--rim), 0 3px 12px var(--drop), 0 1px 2px var(--drop); --lift-sm: inset 0 0 0 .5px var(--edge), inset 0 1px 0 color-mix(in srgb, var(--rim) 70%, transparent), 0 1px 3px var(--drop); }
+${CLEAR} .gl-list { padding-bottom: 46px; margin-bottom: -38px; scroll-padding-bottom: 46px; }
+${CLEAR} .gl-status { position: relative; z-index: 5; margin: 0 10px 8px; height: 30px; padding: 0 6px 0 14px; border-radius: 15px; background: none; isolation: isolate; }
+/* The same veil as under the toolbar, so rows fade out below the capsule instead of showing as cut strips. */
+${CLEAR} .gl-status::before { content: ''; position: absolute; inset: -5px -10px -8px; z-index: -2; background: color-mix(in srgb, var(--orca-background) 62%, transparent); backdrop-filter: blur(10px) saturate(1.4); }
+${CLEAR} .gl-status::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--glass); box-shadow: var(--lift); }
+${CLEAR} .gl-toast { bottom: 48px; border-radius: 15px; }
+${CLEAR} .gl-status .gl-theme-btn { width: 24px; height: 22px; border-radius: 11px; }
+/* One card for the row and its details. It starts right of the graph, so the branch lines pass beside it, not through its edge. */
+${CLEAR} .gl-row { position: relative; border-radius: 13px; }
+html ${CLEAR} .gl-list .gl-row.gl-row-selected { --row-bg: var(--orca-background); z-index: 1; background: none; }
+/* Quieter than the buttons on it: the card groups, it does not ask for attention. */
+${CLEAR} .gl-row-selected:not(:has(+ .gl-expand))::before, ${CLEAR} .gl-x-body::before { content: ''; position: absolute; z-index: -1; background: color-mix(in srgb, var(--orca-card) 72%, var(--orca-background));
+	box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--edge) 55%, transparent), inset 0 1px 0 color-mix(in srgb, var(--rim) 45%, transparent), 0 4px 16px color-mix(in srgb, var(--drop) 60%, transparent); }
+${CLEAR} .gl-row-selected::before { inset: 0 0 0 calc(var(--graph-w) - 10px); border-radius: 13px; }
+${CLEAR} .gl-x-body { position: relative; z-index: 0; padding-top: 8px; padding-left: 0; }
+${CLEAR} .gl-head-arrow { transform: translateX(-7px); }
+${CLEAR} .gl-x-body::before { inset: -26px 0 0 -10px; border-radius: 16px; }
+${CLEAR} .gl-expand { margin: 0 0 calc(10px + var(--whole, 0px)); border-radius: 0; background: none; box-shadow: none; }
+${CLEAR} .gl-x-graph svg { height: calc(100% + 11px); }
+${CLEAR} .gl-row-cursor { outline: none; }
+${CLEAR} .gl-row-cursor::after { content: ''; position: absolute; inset: 0 0 0 calc(var(--graph-w) - 10px); border: 1.5px solid var(--orca-ring); border-radius: 13px; pointer-events: none; }
+${CLEAR} .gl-pill, ${CLEAR} .gl-badge { box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--lane, var(--edge)) 45%, transparent), inset 0 1px 0 color-mix(in srgb, var(--rim) 55%, transparent); }
+${CLEAR} .gl-badge { border-radius: 9px; }
+${CLEAR} .gl-pill-head { background: color-mix(in srgb, var(--lane) 16%, var(--glass)); }
+${CLEAR} .gl-pill-current { background: color-mix(in srgb, var(--lane) 34%, var(--glass)); }
+${CLEAR} .gl-x-actions .gl-btn, ${CLEAR} .gl-commit-foot .gl-btn { border-color: transparent; border-radius: 14px; box-shadow: var(--lift-sm); }
+${CLEAR} .gl-x-actions .gl-btn { background: var(--glass); }
+${CLEAR} .gl-x-actions .gl-btn:hover { background: var(--glass-hover); }
+${CLEAR} .gl-seg { padding: 2px; border-radius: 13px; background: var(--glass); box-shadow: var(--lift-sm); } ${CLEAR} .gl-seg .gl-btn { border-radius: 11px; }
+${CLEAR} .gl-x-msg { padding: 2px 0 2px 11px; border: 0; border-left: 2px solid color-mix(in srgb, var(--orca-foreground) 18%, transparent); border-radius: 0; background: none; color: var(--orca-foreground); }
+${CLEAR} .gl-x-actions { border-top-color: transparent; padding-top: 4px; }
+${CLEAR} .gl-commit-msg { border-color: transparent; border-radius: 12px; background: color-mix(in srgb, var(--orca-background) 70%, transparent); box-shadow: inset 0 1px 3px var(--drop), inset 0 0 0 .5px var(--edge); }
+${CLEAR} .gl-file, ${CLEAR} .gl-dir { border-radius: 9px; } ${CLEAR} .gl-diff { border-radius: 12px; }
 `
 
 const FROST = 'body[data-theme="frosted-glass"]'
