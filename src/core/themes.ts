@@ -1,15 +1,36 @@
-/** Lane colours per graph theme, shared by the panel and the terminal app. Keep the names in sync with orca-plugin.json. */
+/** Lane colours, shared by the panel and the terminal app. The first four are the "Graph colors" choices; the rest belong to a panel theme. */
 export const GRAPH_THEMES = {
 	vivid: ['#60a5fa', '#f0648f', '#a78bfa', '#2dd4bf', '#fb923c', '#e879f9', '#f87171', '#a3e635'],
 	pastel: ['#8ab4f8', '#f08ba8', '#a5ecc4', '#a88bec', '#6fc3cf', '#f7c79b'],
 	earth: ['#7fb3cf', '#b9553a', '#93a84f', '#3f8273', '#e0b78c', '#94659a'],
 	// Every pair stays apart under protan and deutan vision; re-measure before changing a colour.
-	colorblind: ['#0bcba5', '#c981f8', '#b63e20', '#317181', '#b69820', '#8134f4']
+	colorblind: ['#0bcba5', '#c981f8', '#b63e20', '#317181', '#b69820', '#8134f4'],
+	midnight: ['#8ab8ff', '#ff8a8a', '#c4a5ff', '#ffb38a', '#f09ad8', '#7fe0b5'],
+	tokyo: ['#7aa2f7', '#f7768e', '#bb9af7', '#ff9e64', '#41a6b5', '#9ece6a'],
+	charcoal: ['#5ea1ff', '#fc5fa3', '#fd8f3f', '#67b7a4', '#d0a8ff', '#a5e075'],
+	'clear-glass': ['#6ea8fe', '#e08ca6', '#ad97e6', '#74c5a5', '#cf8ad2', '#e3a673'],
+	'clear-glass-light': ['#1f6fe5', '#bb4f70', '#7560b8', '#2f8a6c', '#b5652a', '#1f8aa3'],
+	'frosted-glass': ['#8fb8e8', '#e697aa', '#b59be8', '#8ccfae', '#62b3bf', '#e8bc8c']
 } as const
 export type GraphTheme = keyof typeof GRAPH_THEMES
 
 export function parseGraphTheme(value: unknown): GraphTheme {
 	return typeof value === 'string' && Object.hasOwn(GRAPH_THEMES, value) ? (value as GraphTheme) : 'vivid'
+}
+
+/** Looks for the whole panel. Keep in sync with the panelTheme enum in orca-plugin.json and the styles in src/skins.ts. */
+export const PANEL_THEMES = ['classic', 'midnight', 'tokyo', 'charcoal', 'clear-glass', 'frosted-glass'] as const
+export type PanelTheme = (typeof PANEL_THEMES)[number]
+
+export function parsePanelTheme(value: unknown): PanelTheme {
+	return PANEL_THEMES.find((t) => t === value) ?? 'classic'
+}
+
+/** The lane colours to draw: the person's "Graph colors" choice, or on auto the ones made for the panel theme. */
+export function resolveGraphTheme(choice: unknown, panel: PanelTheme, light: boolean): GraphTheme {
+	if (typeof choice === 'string' && Object.hasOwn(GRAPH_THEMES, choice)) return choice as GraphTheme
+	if (panel === 'classic') return 'vivid'
+	return panel === 'clear-glass' && light ? 'clear-glass-light' : panel
 }
 
 /** Colours repeat on long histories, but never the first: it belongs to the main line, which runs beside every branch. */

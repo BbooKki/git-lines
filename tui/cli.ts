@@ -16,7 +16,8 @@ async function main(): Promise<void> {
 			'  --snapshot           Print one rendered graph frame and exit (non-interactive)\n' +
 			'  --no-remotes         Start with remote branches hidden (press o to toggle)\n' +
 			'  --graph=image|text   Force image (OSC 1337) or text (box-drawing) graph\n' +
-			'  --theme=NAME         Graph colors: vivid (default), pastel, earth or colorblind\n' +
+			'  --theme=NAME         Graph colors: vivid (default), pastel, earth, colorblind, midnight, tokyo,\n' +
+			'                       charcoal, clear-glass or frosted-glass\n' +
 			'  --head-dot=STYLE     Current commit dot: bullseye (default), glow, rim or diamond\n' +
 			'  -h, --help           Show this help\n'
 		)

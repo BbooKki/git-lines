@@ -52,6 +52,8 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-busy .gl-ico { animation: gl-spin 1s linear infinite; }
 @keyframes gl-spin { to { transform: rotate(360deg); } }
 .gl-btn-cluster { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+/* Only the glass themes draw this group as one shape. */
+.gl-view-cluster { display: contents; }
 /* Groups line up from the left in reading order and are separated by extra space (not a divider, which
    would start a wrapped line; not right-pushing, which looked random once the row wrapped).
    Red styling alone marks the destructive group. */

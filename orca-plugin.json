@@ -70,12 +70,20 @@
         "default": true
       },
       {
+        "key": "panelTheme",
+        "title": "Theme",
+        "description": "The look of the whole panel. classic follows your Orca theme. midnight: near-black. tokyo: deep navy. charcoal: like a code editor. clear-glass: clear floating controls, light or dark with Orca. frosted-glass: matte slate. All but classic and clear-glass are always dark.",
+        "type": "string",
+        "enum": ["classic", "midnight", "tokyo", "charcoal", "clear-glass", "frosted-glass"],
+        "default": "classic"
+      },
+      {
         "key": "graphTheme",
         "title": "Graph colors",
-        "description": "Colors of the branch lines, dots and branch labels. vivid: bright. pastel: soft. earth: natural and muted. colorblind: easy to tell apart with red-green color blindness. The rest of the panel follows Orca's theme.",
+        "description": "Colors of the branch lines, dots and branch labels. auto: made to match the Theme. vivid: bright. pastel: soft. earth: natural and muted. colorblind: easy to tell apart with red-green color blindness.",
         "type": "string",
-        "enum": ["vivid", "pastel", "earth", "colorblind"],
-        "default": "vivid"
+        "enum": ["auto", "vivid", "pastel", "earth", "colorblind"],
+        "default": "auto"
       },
       {
         "key": "headDotStyle",

@@ -1,4 +1,4 @@
-import { GRAPH_THEMES } from '../src/core/themes.ts'
+import { GRAPH_THEMES, PANEL_THEMES, parsePanelTheme, resolveGraphTheme } from '../src/core/themes.ts'
 import { detectGraphTheme } from './image_graph.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -415,11 +415,25 @@ test('remote labels use the lane colour, not grey; important branches are bold, 
 	assert.ok(fixLine.slice(0, fixLine.indexOf('┆origin/fix/y┆')).endsWith('\x1b[1m') || /\x1b\[1m[^┆]*$/.test(fixLine.slice(0, fixLine.indexOf('┆origin/fix/y┆'))), 'the protected-branch setting decides what is important')
 })
 
-test('the graphTheme setting offers exactly the shared themes, vivid first', () => {
+test('theme settings offer only names the code knows, and auto follows the panel theme', () => {
 	const manifest = JSON.parse(fs.readFileSync('orca-plugin.json', 'utf8')) // tests run from the repo root
-	const setting = manifest.contributes.settings.find((s: { key: string }) => s.key === 'graphTheme')
-	assert.deepEqual(setting.enum, Object.keys(GRAPH_THEMES))
-	assert.equal(setting.default, 'vivid')
+	const setting = (key: string) => manifest.contributes.settings.find((s: { key: string }) => s.key === key)
+	assert.deepEqual(setting('panelTheme').enum, [...PANEL_THEMES])
+	assert.equal(setting('panelTheme').default, 'classic')
+	assert.deepEqual(setting('graphTheme').enum, ['auto', 'vivid', 'pastel', 'earth', 'colorblind'])
+	for (const name of setting('graphTheme').enum.slice(1)) assert.equal(resolveGraphTheme(name, 'tokyo', false), name)
+	assert.equal(parsePanelTheme('nope'), 'classic')
+	assert.equal(resolveGraphTheme('auto', 'classic', false), 'vivid')
+	assert.equal(resolveGraphTheme('auto', 'tokyo', true), 'tokyo')
+	assert.equal(resolveGraphTheme(undefined, 'clear-glass', true), 'clear-glass-light')
+	assert.equal(resolveGraphTheme('auto', 'clear-glass', false), 'clear-glass')
+})
+
+test('every panel theme but classic has styles, and none uses a gradient', () => {
+	const SKINS = fs.readFileSync('src/skins.ts', 'utf8')
+	for (const t of PANEL_THEMES) assert.equal(SKINS.includes(`[data-theme="${t}"]`), t !== 'classic', t)
+	assert.ok(!SKINS.includes('gradient('))
+	assert.match(SKINS, /\$\{b\} \.gl-banner \{ background: [^}]*var\(--orca-background\)\); \}/, 'glass lists scroll under the banner, so it must be solid')
 })
 
 test('setGraphTheme recolours lanes; flag beats env, unknown names fall back to vivid', () => {

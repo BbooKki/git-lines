@@ -6,7 +6,8 @@ import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { parseHeadDot, type HeadDot } from './core/head_dot'
-import { parseGraphTheme, themeColor, type GraphTheme } from './core/themes'
+import { parsePanelTheme, resolveGraphTheme, themeColor, type GraphTheme, type PanelTheme } from './core/themes'
+import { SKINS } from './skins'
 import { icon, type IconName } from './icons'
 
 const PAGE = 200
@@ -24,6 +25,8 @@ let dateHeaders = true
 let confirmSync = false
 let showPrs = true
 let graphTheme: GraphTheme = 'vivid'
+let panelTheme: PanelTheme = 'classic'
+let graphChoice: unknown = 'auto'
 const laneColor = (i: number) => (i < 0 ? '#8f9bb3' : themeColor(graphTheme, i))
 /** Accent for work in progress (the uncommitted row). */
 const WIP = '#fbbf24'
@@ -176,7 +179,7 @@ fetchBtn.classList.add('gl-collapsible-late'); pullBtn.classList.add('gl-collaps
 toolbar.append(
 	pickerOf(repoSelect, 'folder'), pickerOf(branchSelect, 'branch'),
 	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
-	filterBtn, arrowBtn, prBtn, remotesBtn, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn
+	h('div', { class: 'gl-view-cluster' }, filterBtn, arrowBtn, prBtn, remotesBtn), h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn
 )
 
 // ---------- data loading ----------
@@ -1434,15 +1437,19 @@ function setHeadDot(style: HeadDot): void {
 	headDot = style
 	if (state.data && !state.results) renderList()
 }
-function setGraphTheme(theme: GraphTheme): void {
-	if (theme === graphTheme) return
-	graphTheme = theme
+function applyTheme(): void {
+	document.body.dataset.theme = panelTheme
+	const lanes = resolveGraphTheme(graphChoice, panelTheme, document.documentElement.classList.contains('light'))
+	if (lanes === graphTheme) return
+	graphTheme = lanes
 	if (state.results) renderResults(); else if (state.data) renderList()
 }
 async function readSettings(): Promise<void> {
 	try {
 		setHeadArrow((await orca.settings.get('showHeadArrow')) !== false)
-		setGraphTheme(parseGraphTheme(await orca.settings.get('graphTheme')))
+		panelTheme = parsePanelTheme(await orca.settings.get('panelTheme'))
+		graphChoice = await orca.settings.get('graphTheme')
+		applyTheme()
 		setHeadDot(parseHeadDot(await orca.settings.get('headDotStyle')))
 		confirmSync = (await orca.settings.get('confirmPullPush')) === true
 		setShowPrs((await orca.settings.get('showPullRequests')) !== false)
@@ -1469,10 +1476,17 @@ arrowBtn.addEventListener('click', () => {
 	void orca.settings.set('showHeadArrow', headArrow).catch(() => undefined)
 })
 orca.settings.onDidChange(() => void readSettings())
+// Orca switched between light and dark: clear-glass has line colours for each.
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+// The glass themes let the list scroll under the controls, so it needs their current height (they wrap when narrow).
+const chromeSize = new ResizeObserver(() => {
+	root.style.setProperty('--chrome-h', `${toolbar.offsetHeight + filterBar.offsetHeight + banner.offsetHeight}px`)
+})
+for (const el of [toolbar, filterBar, banner]) chromeSize.observe(el)
 
 // ---------- start ----------
 const style = document.createElement('style')
-style.textContent = STYLES
+style.textContent = STYLES + SKINS
 document.head.append(style)
 list.append(h('div', { class: 'gl-empty' }, 'Loading repositories…'))
 document.body.append(root)
