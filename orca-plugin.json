@@ -2,9 +2,10 @@
   "manifestVersion": 2,
   "id": "git-lines",
   "name": "Git Lines",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "A commit graph for Orca: branches as colored lines, commit details, committing with a warning before risky commits, and quick actions.",
   "license": "MIT",
+  "icon": "assets/icon.png",
   "cover": {
     "path": "docs/images/panel.png",
     "alt": "Git Lines panel: a commit graph with coloured branch lines, labels and Fetch / Pull / Push"
