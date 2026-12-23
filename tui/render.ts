@@ -170,9 +170,11 @@ function renderRefPills(
 	// Remote labels share the lane colour (the ┆ border marks them as remote); important branches, the
 	// protected-branch patterns such as main, dev and release/*, are bold whether local or remote.
 	for (const b of locals) {
-		const strong = b === headBranch || isProtected(b, important)
-		const label = `[${truncateText(b, 22)}]`
-		pills.push(style(label, mode, fg(laneColor, mode), strong ? BOLD : ''))
+		const strong = isProtected(b, important)
+		const name = truncateText(b, 22)
+		// The checked-out branch is the only filled label, so HEAD stands out in a busy graph.
+		if (b === headBranch && mode !== 'none') pills.push(style(` ${name} `, mode, bg(laneColor, mode), fg('#0d1117', mode), BOLD))
+		else pills.push(style(`[${name}]`, mode, fg(laneColor, mode), strong ? BOLD : ''))
 	}
 	for (const r of remotes) {
 		const slash = r.indexOf('/')

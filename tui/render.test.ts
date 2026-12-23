@@ -408,6 +408,27 @@ test('the graph picture is used only when it leaves room for a subject', () => {
 	assert.equal(imageFits(30, 40), false)
 })
 
+test('the checked-out branch is the only filled label; without colour it keeps its brackets', () => {
+	const commit = (hash: string, parents: string[]) => ({ hash, parents, author: 'A', email: 'a@b.c', date: NOW_SEC, committed: NOW_SEC, subject: 'work' })
+	const page = {
+		commits: [commit('h1', ['h2']), commit('h2', [])],
+		refs: { heads: [{ name: 'dev', hash: 'h1' }, { name: 'main', hash: 'h1' }, { name: 'old', hash: 'h2' }], remotes: [{ name: 'origin/dev', hash: 'h1' }], tags: [] },
+		head: { hash: 'h1', branch: 'dev', upstream: null, ahead: 0, behind: 0 },
+		stashes: [],
+		uncommitted: 0
+	}
+	const view = (mode: 'none' | '256' | 'truecolor', selectedIndex = -1) => renderGraphView(page, { width: 120, selectedIndex, mode, now: NOW_MS }).lines.join('\n')
+	for (const mode of ['256', 'truecolor'] as const) {
+		assert.equal(view(mode).split('\x1b[48;').length - 1, 1, 'one filled label')
+		for (const selected of [-1, 0]) {
+			const out = view(mode, selected)
+			assert.ok(out.includes(`${bg(laneHex(0), mode)}${fg('#0d1117', mode)}\x1b[1m dev \x1b[0m`), out)
+			assert.ok(stripAnsi(out).includes(' dev  [main] ┆origin/dev┆'), stripAnsi(out))
+		}
+	}
+	assert.ok(view('none').includes('[dev] [main]'))
+})
+
 test('remote labels use the lane colour, not grey; important branches are bold, local or remote', () => {
 	const page = narrowPage()
 	page.refs = {
