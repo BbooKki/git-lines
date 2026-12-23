@@ -1,4 +1,4 @@
-// Image-mode graph renderer (OSC 1337 inline PNG) and terminal capability detection.
+// Image-mode graph renderer (inline PNG) and terminal capability detection.
 import { SIDE, type Row, type Segment } from '../src/core/graph.ts'
 import { parseGraphTheme, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from '../src/core/head_dot.ts'
@@ -21,24 +21,39 @@ export type GraphRowDescriptor =
 	| { kind: 'date'; passing: readonly Segment[]; uncommittedCol?: number }
 	| { kind: 'commit'; row: Row; isHead: boolean; isMerge: boolean; isSide: boolean; belowWip: boolean }
 
-const IMAGE_TERM_PROGRAMS = new Set(['Orca', 'iTerm.app', 'WezTerm', 'ghostty'])
+/** `auto` asks the terminal what it can draw. */
+export type GraphRequest = GraphMode | 'auto'
+
+/** How a picture is sent: iTerm2's OSC 1337, or the Kitty graphics protocol (Ghostty, kitty). */
+export type ImageProtocol = 'iterm' | 'kitty'
+
+const ITERM_PROGRAMS = new Set(['Orca', 'iTerm.app', 'WezTerm'])
 
 export function detectGraphMode(
 	args: readonly string[] = process.argv.slice(2),
 	env: Record<string, string | undefined> = process.env
-): GraphMode {
+): GraphRequest {
 	for (const a of args) {
 		if (a === '--graph=image') return 'image'
 		if (a === '--graph=text') return 'text'
 	}
 	const envGraph = (env.GIT_LINES_GRAPH ?? '').toLowerCase()
-	if (envGraph === 'image') return 'image'
-	if (envGraph === 'text') return 'text'
+	return envGraph === 'image' || envGraph === 'text' ? envGraph : 'auto'
+}
 
-	if (env.ORCA_TERMINAL_HANDLE) return 'image'
-	if (env.TERM_PROGRAM && IMAGE_TERM_PROGRAMS.has(env.TERM_PROGRAM)) return 'image'
-	if (env.TERM === 'xterm-kitty') return 'image'
-	return 'text'
+/** `kittyReply`: the terminal confirmed the Kitty protocol. Null means it cannot show pictures, so draw with text. */
+export function pickImageProtocol(
+	request: GraphRequest,
+	kittyReply: boolean,
+	env: Record<string, string | undefined> = process.env
+): ImageProtocol | null {
+	if (request === 'text') return null
+	// tmux and screen swallow pictures. TERM_PROGRAM beats the Orca handle, which other terminals can inherit.
+	const multiplexed = Boolean(env.TMUX || env.STY)
+	const known = env.TERM_PROGRAM ? ITERM_PROGRAMS.has(env.TERM_PROGRAM) : Boolean(env.ORCA_TERMINAL_HANDLE)
+	if (known && !multiplexed) return 'iterm'
+	if (kittyReply) return 'kitty'
+	return request === 'image' ? 'iterm' : null
 }
 
 /** `--head-dot=` wins over GIT_LINES_HEAD_DOT; anything unknown falls back to the default. */
@@ -79,27 +94,35 @@ export function parseCellSizeResponse(data: string, cols?: number, rows?: number
 	return null
 }
 
-/** Query terminal cell pixel dimensions via CSI 16 t (fallback CSI 14 t). */
-export function queryCellSize(timeoutMs = 150): Promise<CellSize | null> {
-	if (!process.stdin.isTTY || !process.stdout.isTTY) return Promise.resolve(null)
+export interface TerminalGraphics {
+	cell: CellSize | null
+	kitty: boolean
+}
+
+const KITTY_QUERY = '\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\'
+
+export function parseKittyReply(data: string): boolean {
+	return /\x1b_G[^;\x1b]*i=31[^;\x1b]*;OK\x1b\\/.test(data)
+}
+
+/** Asks for the cell size and Kitty picture support. Every terminal answers the last question, which ends the wait. */
+export function queryGraphics(timeoutMs = 300, env: Record<string, string | undefined> = process.env): Promise<TerminalGraphics> {
+	if (!process.stdin.isTTY || !process.stdout.isTTY) return Promise.resolve({ cell: null, kitty: false })
 	return new Promise((resolve) => {
 		let buf = ''
-		let done = false
-		const finish = (res: CellSize | null) => {
-			if (done) return
-			done = true
+		const finish = () => {
 			clearTimeout(timer)
 			process.stdin.off('data', onData)
-			resolve(res)
+			resolve({ cell: parseCellSizeResponse(buf, process.stdout.columns, process.stdout.rows), kitty: parseKittyReply(buf) })
 		}
 		const onData = (chunk: string) => {
 			buf += chunk
-			const parsed = parseCellSizeResponse(buf, process.stdout.columns, process.stdout.rows)
-			if (parsed) finish(parsed)
+			if (/\x1b\[\?[\d;]*c/.test(buf)) finish()
 		}
-		const timer = setTimeout(() => finish(null), timeoutMs)
+		const timer = setTimeout(finish, timeoutMs)
 		process.stdin.on('data', onData)
-		process.stdout.write('\x1b[16t\x1b[14t')
+		// Terminal.app prints the Kitty question as text.
+		process.stdout.write(`${env.TERM_PROGRAM === 'Apple_Terminal' ? '' : KITTY_QUERY}\x1b[16t\x1b[14t\x1b[c`)
 	})
 }
 
@@ -214,4 +237,18 @@ function drawHeadDot(canvas: Canvas, headDot: HeadDot, cx: number, cy: number, u
 /** Encode a PNG buffer as an iTerm2 / Orca OSC 1337 inline image escape sequence. */
 export function formatIterm2Image(png: Buffer, widthCells: number, heightCells: number): string {
 	return `\x1b]1337;File=inline=1;width=${widthCells};height=${heightCells};preserveAspectRatio=0:${png.toString('base64')}\x07`
+}
+
+/** Kitty pictures stay on screen until deleted, even when the text under them is rewritten. */
+export const KITTY_CLEAR = '\x1b_Ga=d,d=I,i=1,q=2\x1b\\'
+
+/** Encode a PNG buffer for the Kitty graphics protocol: 4096-byte chunks, no replies, cursor stays put. */
+export function formatKittyImage(png: Buffer, widthCells: number, heightCells: number): string {
+	const data = png.toString('base64')
+	let out = ''
+	for (let i = 0; i < data.length; i += 4096) {
+		const first = i === 0 ? `a=T,f=100,i=1,p=1,C=1,c=${widthCells},r=${heightCells},` : ''
+		out += `\x1b_G${first}q=2,m=${i + 4096 < data.length ? 1 : 0};${data.slice(i, i + 4096)}\x1b\\`
+	}
+	return out
 }

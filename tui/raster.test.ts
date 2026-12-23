@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inflateSync } from 'node:zlib'
 import { SIDE, layoutGraph } from '../src/core/graph.ts'
-import { detectGraphMode, detectHeadDot, formatIterm2Image, imageGraphCols, parseCellSizeResponse, renderGraphStripPng } from './image_graph.ts'
+import { detectGraphMode, detectHeadDot, formatIterm2Image, formatKittyImage, imageGraphCols, parseCellSizeResponse, parseKittyReply, pickImageProtocol, renderGraphStripPng } from './image_graph.ts'
 import { Canvas } from './raster.ts'
 import { renderGraphView } from './render.ts'
 
@@ -65,9 +65,7 @@ test('detectGraphMode and parseCellSizeResponse handle flags, env, and CSI repli
 	assert.equal(detectGraphMode(['--graph=image'], { TERM_PROGRAM: 'Apple_Terminal' }), 'image')
 	assert.equal(detectGraphMode(['--graph=text'], { TERM_PROGRAM: 'Orca', ORCA_TERMINAL_HANDLE: 'term_1' }), 'text')
 	assert.equal(detectGraphMode([], { GIT_LINES_GRAPH: 'image' }), 'image')
-	assert.equal(detectGraphMode([], { ORCA_TERMINAL_HANDLE: 'term_1' }), 'image')
-	assert.equal(detectGraphMode([], { TERM_PROGRAM: 'iTerm.app' }), 'image')
-	assert.equal(detectGraphMode([], { TERM_PROGRAM: 'Apple_Terminal', TERM: 'xterm-256color' }), 'text')
+	assert.equal(detectGraphMode([], { TERM_PROGRAM: 'iTerm.app' }), 'auto')
 
 	assert.deepEqual(parseCellSizeResponse('\x1b[6;18;9t'), { width: 9, height: 18 })
 	assert.deepEqual(parseCellSizeResponse('\x1b[4;540;900t', 100, 30), { width: 9, height: 18 })
@@ -155,4 +153,30 @@ test('the headDotStyle setting offers exactly the styles the code draws', () => 
 	const setting = manifest.contributes.settings.find((s: { key: string }) => s.key === 'headDotStyle')
 	assert.deepEqual(setting.enum, [...HEAD_DOTS])
 	assert.equal(setting.default, 'diamond')
+})
+
+test('pictures are sent only in a format the terminal understands, otherwise text', () => {
+	const pick = (env: Record<string, string>, kitty = false) => pickImageProtocol('auto', kitty, env)
+	assert.equal(pick({ TERM_PROGRAM: 'ghostty' }, true), 'kitty')
+	assert.equal(pick({ TERM_PROGRAM: 'ghostty', ORCA_TERMINAL_HANDLE: 'term_1' }, true), 'kitty')
+	assert.equal(pick({ TERM: 'xterm-kitty' }, true), 'kitty')
+	assert.equal(pick({ TERM_PROGRAM: 'ghostty' }), null)
+	assert.equal(pick({ TERM_PROGRAM: 'Orca', ORCA_TERMINAL_HANDLE: 'term_1' }), 'iterm')
+	assert.equal(pick({ ORCA_TERMINAL_HANDLE: 'term_1' }), 'iterm')
+	assert.equal(pick({ TERM_PROGRAM: 'iTerm.app' }), 'iterm')
+	assert.equal(pick({ TERM_PROGRAM: 'vscode', ORCA_TERMINAL_HANDLE: 'term_1' }), null)
+	assert.equal(pick({ TERM_PROGRAM: 'tmux', TMUX: '1', ORCA_TERMINAL_HANDLE: 'term_1' }), null)
+	assert.equal(pick({ TERM_PROGRAM: 'Apple_Terminal' }), null)
+	assert.equal(pickImageProtocol('text', true, { TERM_PROGRAM: 'iTerm.app' }), null)
+	assert.equal(pickImageProtocol('image', false, {}), 'iterm')
+})
+
+test('kitty protocol: reads the reply, and splits a picture into chunks that join back to the same data', () => {
+	assert.equal(parseKittyReply('\x1b[6;18;9t\x1b_Gi=31;OK\x1b\\\x1b[?62c'), true)
+	assert.equal(parseKittyReply('\x1b_Gi=31;EINVAL:bad\x1b\\'), false)
+	const png = Buffer.from(Array.from({ length: 9000 }, (_, i) => i % 251))
+	const parts = [...formatKittyImage(png, 6, 20).matchAll(/\x1b_G([^;]*);([^\x1b]*)\x1b\\/g)]
+	assert.ok(parts.length > 1 && parts.every((p) => p[2].length <= 4096))
+	assert.ok(parts[0][1].includes('c=6,r=20') && parts[0][1].endsWith('m=1') && parts.at(-1)?.[1].endsWith('m=0'))
+	assert.equal(parts.map((p) => p[2]).join(''), png.toString('base64'))
 })

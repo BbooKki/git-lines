@@ -72,8 +72,9 @@ The palette button changes the theme. For everything else, open Orca's **Setting
 
 ![Git Lines in a terminal](docs/images/terminal.png)
 
-The same graph in your terminal. In Orca, iTerm2, WezTerm and Ghostty it is drawn as a crisp picture; other
-terminals get box-drawing characters.
+The same graph in your terminal. In Orca, iTerm2, WezTerm, Ghostty and kitty it is drawn as a crisp picture; other
+terminals, and tmux, get box-drawing characters. The app asks the terminal what it can show; `--graph=text` or
+`--graph=image` decides for it.
 
 You don't need Orca for this one, only git and **Node.js 20 or newer**:
 

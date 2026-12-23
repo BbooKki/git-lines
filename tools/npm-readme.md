@@ -14,7 +14,7 @@ Run it inside any git repository, or pass a folder: `npx git-lines ~/projects/my
 - **Do:** commit, stage, stash, check out, branch, tag, merge, rebase, cherry-pick, revert, reset, fetch, pull, push
 - **Careful:** shows the exact command before it runs, warns before committing secrets or very large files, and never
   deletes or force-pushes protected branches such as `main`
-- Crisp drawn lines in iTerm2, WezTerm, Ghostty and Orca, box characters everywhere else; light and dark terminals
+- Crisp drawn lines in iTerm2, WezTerm, Ghostty, kitty and Orca, box characters everywhere else; light and dark terminals
 
 | Key | What it does |
 |---|---|

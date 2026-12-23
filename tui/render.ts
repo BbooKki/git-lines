@@ -7,7 +7,7 @@ import { UNCOMMITTED, type CommitInfo, type FileChange, type LogCommit, type Ref
 import { SIDE, layoutGraph, type Row } from '../src/core/graph.ts'
 import type { RepoPage } from '../src/core/runner.ts'
 import {
-	BADGE_PR_HEX, BAR_BG_HEX, BOLD, DIFF_ADD_HEX, DIFF_DEL_HEX, DIFF_HUNK_HEX, DIM, HEADER_HEX,
+	BADGE_PR_HEX, BOLD, DIFF_ADD_HEX, DIFF_DEL_HEX, DIFF_HUNK_HEX, DIM, HEADER_HEX,
 	LANE_HEX, MUTED_HEX, RESET, SEL_BG_HEX, STASH_HEX, TAG_HEX, TEXT_HEX, UNCOMMITTED_HEX, UNCOMMITTED_TEXT_HEX,
 	bg, fg, fitLine, padLeft, padRight, style, truncateText, visibleWidth, type ColorMode
 } from './ansi.ts'
@@ -519,7 +519,7 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text'): 
 	]
 	const lines = [
 		` ${style('Git Lines TUI — Keybindings', mode, fg(LANE_HEX[0], mode), BOLD)}`,
-		` ${style(`Graph mode: ${graphMode === 'image' ? 'image (OSC 1337)' : 'text (box-drawing)'}`, mode, fg(MUTED_HEX, mode))}`,
+		` ${style(`Graph mode: ${graphMode === 'image' ? 'image' : 'text (box-drawing)'}`, mode, fg(MUTED_HEX, mode))}`,
 		''
 	]
 	for (const [k, desc] of keys) {
@@ -569,16 +569,13 @@ export function renderHeaderBar(
 	// The remotes flag is the least important part: drop it before the repo/branch get cut.
 	let right = style(opts.remotes ? 'Remotes: ON' : 'Remotes: OFF', mode, fg(MUTED_HEX, mode))
 	if (visibleWidth(left) + 2 + visibleWidth(right) + 1 > width) right = ''
-	return renderBar(left, right, width, mode)
+	return renderBar(left, right, width)
 }
 
 /** A full-width bar: `left`, then `right` pushed to the right edge, clipped to `width`, on the bar background. */
-function renderBar(left: string, right: string, width: number, mode: ColorMode): string {
+function renderBar(left: string, right: string, width: number): string {
 	const used = visibleWidth(left) + visibleWidth(right) + 1
-	const bar = fitLine(`${left}${' '.repeat(Math.max(0, width - used))}${right} `, width)
-	if (mode === 'none') return bar
-	const barBg = bg(BAR_BG_HEX, mode)
-	return `${barBg}${bar.split(RESET).join(`${RESET}${barBg}`)}${RESET}`
+	return fitLine(`${left}${' '.repeat(Math.max(0, width - used))}${right} `, width)
 }
 
 export function renderActionMenuView(
@@ -690,7 +687,7 @@ export function renderFooterBar(
 	} else {
 		left = ` ${style(fitHints(FOOTER_HINTS[opts.view], room), mode, fg(MUTED_HEX, mode))}`
 	}
-	return renderBar(left, right, width, mode)
+	return renderBar(left, right, width)
 }
 
 /**

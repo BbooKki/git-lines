@@ -18,7 +18,7 @@ async function main(): Promise<void> {
 			'Options:\n' +
 			'  --snapshot           Print one rendered graph frame and exit (non-interactive)\n' +
 			'  --no-remotes         Start with remote branches hidden (press o to toggle)\n' +
-			'  --graph=image|text   Force image (OSC 1337) or text (box-drawing) graph\n' +
+			'  --graph=image|text   Force drawn lines or box-drawing characters (default: what the terminal can show)\n' +
 			'  --theme=NAME         Graph colors: vivid (default), pastel, earth, colorblind, midnight, tokyo,\n' +
 			'                       charcoal, clear-glass or frosted-glass\n' +
 			'  --head-dot=STYLE     Current commit dot: diamond (default), glow, rim or bullseye\n' +
@@ -55,7 +55,8 @@ async function main(): Promise<void> {
 		const repoName = root.split('/').pop() || root
 		if (process.stdin.isTTY && process.stdout.isTTY && mode !== 'none') {
 			process.stdin.setRawMode?.(true)
-			setLightBackground((await queryBackground()) === 'light')
+			const found = await queryBackground()
+			setLightBackground(found.tone === 'light', found.hex)
 			process.stdin.setRawMode?.(false)
 			process.stdin.pause()
 		} else {

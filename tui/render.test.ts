@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
 import {
-	contrast, detectColorMode, DIFF_ADD_HEX, DIFF_DEL_HEX, fg, fitLine, HEADER_HEX, MUTED_HEX, rgbTo256, setLightBackground, sliceCols, STASH_HEX,
+	contrast, detectColorMode, DIFF_ADD_HEX, DIFF_DEL_HEX, fg, fitLine, HEADER_HEX, MUTED_HEX, rgbTo256, setLightBackground, SEL_BG_HEX, bg, sliceCols, STASH_HEX,
 	stripAnsi, TAG_HEX, TEXT_HEX, textHex, truncateText, UNCOMMITTED_HEX, visibleWidth
 } from './ansi.ts'
 import { backgroundFromEnv, parseBackgroundReply } from './background.ts'
@@ -370,8 +370,8 @@ test('on a light terminal every text colour is readable, also on the selected ro
 })
 
 test('background reply: white and black, both endings, and silence', () => {
-	assert.equal(parseBackgroundReply('\x1b]11;rgb:ffff/ffff/ffff\x07'), 'light')
-	assert.equal(parseBackgroundReply('\x1b]11;rgb:1b/1b/26\x1b\\'), 'dark')
+	assert.equal(parseBackgroundReply('\x1b]11;rgb:ffff/ffff/ffff\x07')?.tone, 'light')
+	assert.equal(parseBackgroundReply('\x1b]11;rgb:1b/1b/26\x1b\\')?.tone, 'dark')
 	assert.equal(parseBackgroundReply('j'), null)
 	assert.equal(backgroundFromEnv({ COLORFGBG: '0;15' }), 'light')
 	assert.equal(backgroundFromEnv({}), 'dark')
@@ -529,4 +529,17 @@ test('frameUpdate rewrites only changed rows, and in picture mode starts right o
 	assert.equal(image, '\x1b[3;4H\x1b[K ROW TWO\x1b[5;1H\x1b[2Kfooter!', 'picture mode: body row rewritten from column 4, the graph cells (2-3) untouched')
 	assert.ok(!image.includes('row one') && !image.includes('header'), 'unchanged rows are not sent')
 	assert.equal(frameUpdate(prev, prev, { full: false, imageCols: 2, bodyRows: 3 }), '', 'nothing changed: nothing sent')
+})
+
+test('the selected row is visible on any terminal background, also with 256 colours', () => {
+	try {
+		// #212733 is Terminal.app's Clear Dark; the old fixed colour was #222732.
+		for (const [back, light] of [['#212733', false], ['#000000', false], ['#1a1b26', false], ['#282c34', false], ['#ffffff', true], ['#fdf6e3', true]] as const) {
+			setLightBackground(light, back)
+			const [r, g, b] = (/48;2;(\d+);(\d+);(\d+)m/.exec(bg(SEL_BG_HEX, 'truecolor')) ?? []).slice(1).map(Number)
+			const row = `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`
+			assert.ok(contrast(row, back) > 1.14, `${row} on ${back}: ${contrast(row, back)}`)
+			assert.ok(Number(/48;5;(\d+)m/.exec(bg(SEL_BG_HEX, '256'))?.[1]) >= 231)
+		}
+	} finally { setLightBackground(false) }
 })

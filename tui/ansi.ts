@@ -15,7 +15,6 @@ export const TEXT_HEX = '#e6edf3'
 export const MUTED_HEX = '#8b949e'
 export const HEADER_HEX = '#7d8590'
 export const SEL_BG_HEX = '#222732'
-export const BAR_BG_HEX = '#161b22'
 export const BADGE_PR_HEX = '#60a5fa'
 export const DIFF_ADD_HEX = '#3fb950'
 export const DIFF_DEL_HEX = '#f85149'
@@ -50,13 +49,21 @@ export function rgbTo256(r: number, g: number, b: number): number {
 	return 16 + 36 * to6(r) + 6 * to6(g) + to6(b)
 }
 
-/** Text and bar colours on a light terminal; every other text colour is darkened until it is readable. */
-const LIGHT_HEX: Record<string, string> = { [TEXT_HEX]: '#1f2328', [SEL_BG_HEX]: '#dde5ef', [BAR_BG_HEX]: '#eceff4' }
+/** Text and selection colours on a light terminal; every other text colour is darkened until it is readable. */
+const LIGHT_HEX: Record<string, string> = { [TEXT_HEX]: '#1f2328', [SEL_BG_HEX]: '#dde5ef' }
 let lightBackground = false
+let selectedRowHex: string | null = null
 const darkened = new Map<string, string>()
 /** One background per process, asked from the terminal at startup. */
-export function setLightBackground(light: boolean): void {
+export function setLightBackground(light: boolean, hex: string | null = null): void {
 	lightBackground = light
+	// A fixed colour can equal the terminal's own background and vanish, so the selected row is tinted from it.
+	selectedRowHex = hex && mixHex(hex, light ? '#2f6fdb' : '#8fb4ff', light ? 0.13 : 0.18)
+}
+
+function mixHex(from: string, to: string, share: number): string {
+	const b = parseHex(to)
+	return `#${parseHex(from).map((v, i) => Math.round(v + (b[i] - v) * share).toString(16).padStart(2, '0')).join('')}`
 }
 
 export function contrast(a: string, b: string): number {
@@ -91,7 +98,10 @@ export function fg(hex: string, mode: ColorMode): string {
 
 export function bg(hex: string, mode: ColorMode): string {
 	if (mode === 'none') return ''
-	const [r, g, b] = parseHex((lightBackground && LIGHT_HEX[hex]) || hex)
+	const isRow = hex === SEL_BG_HEX && selectedRowHex
+	let [r, g, b] = parseHex(isRow || (lightBackground && LIGHT_HEX[hex]) || hex)
+	// The 256-colour cube has no dark tints; its greys do.
+	if (isRow && mode === '256') r = g = b = Math.round((r + g + b) / 3)
 	if (mode === 'truecolor') return `\x1b[48;2;${r};${g};${b}m`
 	return `\x1b[48;5;${rgbTo256(r, g, b)}m`
 }

@@ -12,8 +12,8 @@ import { buildActionMenu, buildQuickButtons, type MenuEntry, type QuickButton } 
 import { setLightBackground, detectColorMode, fitLine, sliceCols, type ColorMode } from './ansi.ts'
 import { queryBackground } from './background.ts'
 import {
-	detectGraphMode, formatIterm2Image, imageGraphCols, queryCellSize, renderGraphStripPng,
-	type CellSize, type GraphMode
+	KITTY_CLEAR, detectGraphMode, formatIterm2Image, formatKittyImage, imageGraphCols, pickImageProtocol, queryGraphics,
+	renderGraphStripPng, type CellSize, type GraphMode, type GraphRequest, type ImageProtocol
 } from './image_graph.ts'
 import {
 	buildItems, highlightRow, renderActionMenuView, renderButtonBar, renderConfirmView, renderDetailsView, renderDiffView,
@@ -29,6 +29,8 @@ interface DetailsState {
 	files: FileChange[]
 	selectedFile: number
 	scroll: number
+	/** The wheel moved the page, so it no longer follows the selected file. */
+	wheeled?: boolean
 }
 
 interface DiffState {
@@ -171,8 +173,8 @@ export function parseInputKeys(chunk: string): string[] {
 				i = j + 1
 				continue
 			}
-		} else if (next === ']') {
-			// A late reply to a terminal query (OSC): never keys.
+		} else if (next === ']' || next === '_') {
+			// A late reply to a terminal query (OSC or APC): never keys.
 			const end = /\x07|\x1b\\/.exec(chunk.slice(i + 2))
 			i = end ? i + 2 + end.index + end[0].length : chunk.length
 			continue
@@ -227,7 +229,7 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 
 export async function runTui(
 	repo: string,
-	requestedGraphMode: GraphMode = detectGraphMode(),
+	requestedGraphMode: GraphRequest = detectGraphMode(),
 	opts: { remotes?: boolean; headDot?: HeadDot } = {}
 ): Promise<void> {
 	if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -235,7 +237,7 @@ export async function runTui(
 	}
 
 	const state = createInitialState(repo)
-	state.graphMode = requestedGraphMode
+	let protocol: ImageProtocol | null = null
 	state.remotes = opts.remotes ?? true
 	let cleanedUp = false
 
@@ -260,6 +262,7 @@ export async function runTui(
 		process.stdin.off('data', onData)
 		if (process.stdin.setRawMode) process.stdin.setRawMode(false)
 		process.stdin.pause()
+		if (protocol === 'kitty') process.stdout.write(KITTY_CLEAR)
 		process.stdout.write('\x1b[?7h\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l')
 	}
 
@@ -308,8 +311,10 @@ export async function runTui(
 		) {
 			return `\x1b[2;2H${ic.seq}`
 		}
-		const png = renderGraphStripPng(visibleRows, out.graphWidth, out.graphCols, state.cellSize, 2, opts.headDot)
-		const seq = formatIterm2Image(png, out.graphCols, visibleRows.length)
+		// Ghostty and kitty report real screen pixels, so big cells are already sharp without doubling.
+		const scale = protocol === 'kitty' && cellH >= 28 ? 1 : 2
+		const png = renderGraphStripPng(visibleRows, out.graphWidth, out.graphCols, state.cellSize, scale, opts.headDot)
+		const seq = (protocol === 'kitty' ? formatKittyImage : formatIterm2Image)(png, out.graphCols, visibleRows.length)
 		state.imageStripCache = { page, scroll, bodyHeight, remotes: state.remotes, cellW, cellH, seq }
 		return `\x1b[2;2H${seq}`
 	}
@@ -401,7 +406,9 @@ export async function runTui(
 			})
 			bodyLines = out.lines
 			const selLine = out.fileEntries[state.details.selectedFile]?.lineIndex ?? 0
-			state.details.scroll = keepInView(state.details.scroll, selLine, bodyHeight, bodyLines.length)
+			state.details.scroll = state.details.wheeled
+				? clampScroll(state.details.scroll, bodyLines.length, bodyHeight)
+				: keepInView(state.details.scroll, selLine, bodyHeight, bodyLines.length)
 			scroll = state.details.scroll
 		} else if (state.view === 'diff' && state.diff) {
 			const f = state.diff.files[state.diff.fileIndex]
@@ -481,7 +488,9 @@ export async function runTui(
 
 		const frameLines = [header, ...visibleBody.slice(0, bodyHeight), ...(bar?.lines ?? []), footer].slice(0, height).map((l) => fitLine(l, width))
 		const full = forceFullRedraw || !lastFrame || imageOverlay !== lastOverlay
-		process.stdout.write(frameUpdate(lastFrame, frameLines, { full, imageCols, bodyRows: bodyHeight }) + (full ? imageOverlay : ''))
+		const update = frameUpdate(lastFrame, frameLines, { full, imageCols, bodyRows: bodyHeight }) + (full ? imageOverlay : '')
+		// ?2026: the old picture goes and the new one comes in a single frame, so it never blinks.
+		process.stdout.write(full && protocol === 'kitty' ? `\x1b[?2026h${KITTY_CLEAR}${update}\x1b[?2026l` : update)
 		lastFrame = frameLines
 		lastOverlay = imageOverlay
 		forceFullRedraw = false
@@ -1006,8 +1015,11 @@ export async function runTui(
 			const btn = buttonBar?.buttons.find((b) => b.key === key)
 			if (btn) { await pressButton(btn); return false }
 			const maxFile = Math.max(0, state.details.files.length - 1)
-			if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') state.details.selectedFile = Math.min(maxFile, state.details.selectedFile + 1)
-			else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') state.details.selectedFile = Math.max(0, state.details.selectedFile - 1)
+			state.details.wheeled = key.startsWith('wheel')
+			if (key === 'wheel-down') state.details.scroll++
+			else if (key === 'wheel-up') state.details.scroll = Math.max(0, state.details.scroll - 1)
+			else if (key === 'j' || key === '\x1b[B') state.details.selectedFile = Math.min(maxFile, state.details.selectedFile + 1)
+			else if (key === 'k' || key === '\x1b[A') state.details.selectedFile = Math.max(0, state.details.selectedFile - 1)
 			else if (key === 'g') state.details.selectedFile = 0
 			else if (key === 'G') state.details.selectedFile = maxFile
 			else if (key === 'a') { openActionsMenu('details'); return false }
@@ -1022,14 +1034,30 @@ export async function runTui(
 
 		// Graph view
 		const maxItem = Math.max(0, state.items.length - 1)
-		if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') {
+		if (key === 'wheel-down' || key === 'wheel-up') {
+			const out = state.graphCache?.output
+			if (!out) return false
+			const bodyHeight = Math.max(1, (process.stdout.rows ?? 30) - 2)
+			const scroll = clampScroll(state.graphScroll + (key === 'wheel-down' ? 1 : -1), out.lines.length, bodyHeight)
+			if (scroll === state.graphScroll) return false
+			state.graphScroll = scroll
+			// The list moves; the selection only follows when it would leave the window.
+			const line = (i: number) => out.itemLineMap[i] ?? 0
+			while (state.selected < maxItem && line(state.selected) < scroll) state.selected++
+			while (state.selected > 0 && line(state.selected) >= scroll + bodyHeight) state.selected--
+			if (state.page?.more && !state.loading && state.searchQuery === null && scroll + bodyHeight >= out.lines.length - 5) {
+				state.pageSize += PAGE_STEP
+				await reload()
+				return false
+			}
+		} else if (key === 'j' || key === '\x1b[B') {
 			state.selected = Math.min(maxItem, state.selected + 1)
 			if (state.page?.more && !state.loading && state.searchQuery === null && state.selected >= state.items.length - 5) {
 				state.pageSize += PAGE_STEP
 				await reload()
 				return false
 			}
-		} else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') {
+		} else if (key === 'k' || key === '\x1b[A') {
 			state.selected = Math.max(0, state.selected - 1)
 		} else if (key === '\x1b[6~') {
 			state.selected = Math.min(maxItem, state.selected + pageJump)
@@ -1116,12 +1144,15 @@ export async function runTui(
 	process.stdin.setEncoding('utf8')
 
 	const background = queryBackground()
-	if (state.graphMode === 'image') {
-		state.cellSize = await queryCellSize(150)
-		if (!state.cellSize) state.graphMode = 'text'
+	if (requestedGraphMode !== 'text') {
+		const graphics = await queryGraphics()
+		state.cellSize = graphics.cell
+		protocol = graphics.cell && pickImageProtocol(requestedGraphMode, graphics.kitty)
+		if (protocol) state.graphMode = 'image'
 	}
 
-	setLightBackground((await background) === 'light')
+	const { tone, hex } = await background
+	setLightBackground(tone === 'light', hex)
 
 	process.stdin.on('data', onData)
 	process.stdout.on('resize', onResize)
