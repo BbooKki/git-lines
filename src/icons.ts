@@ -3,6 +3,8 @@
 const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
 
 export const ICONS = {
+	palette: ['M12 4a8 8 0 1 0 0 16c1.3 0 1.9-.9 1.6-1.9-.4-1.3.4-2.4 1.8-2.4h1.8A2.8 2.8 0 0 0 20 12.9A8.3 8.3 0 0 0 12 4z', circle(8.2, 11.5, .7), circle(11, 8, .7), circle(15.3, 9, .7)],
+	check: ['M5.5 12.5l4.2 4.2 8.8-9.2'],
 	search: [circle(11, 11, 6.5), 'M20 20l-4.2-4.2'],
 	// Fetch: a cloud with an arrow coming down out of it (download only, unlike pull's arrow into a tray).
 	fetch: ['M7.5 16.5H7a4.25 4.25 0 0 1-.5-8.47A5.75 5.75 0 0 1 17.6 8.4a4.1 4.1 0 0 1 .4 8.1h-.5', 'M12 11.5v9', 'M9 17.5l3 3 3-3'],

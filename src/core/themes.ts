@@ -26,6 +26,17 @@ export function parsePanelTheme(value: unknown): PanelTheme {
 	return PANEL_THEMES.find((t) => t === value) ?? 'classic'
 }
 
+export const APPEARANCES = ['auto', 'light', 'dark'] as const
+export type Appearance = (typeof APPEARANCES)[number]
+export function parseAppearance(value: unknown): Appearance {
+	return APPEARANCES.find((a) => a === value) ?? 'auto'
+}
+
+export const hasLight = (panel: PanelTheme): boolean => panel === 'classic' || panel === 'clear-glass'
+export function isLight(panel: PanelTheme, appearance: Appearance, orcaLight: boolean): boolean {
+	return hasLight(panel) && (appearance === 'auto' ? orcaLight : appearance === 'light')
+}
+
 /** The lane colours to draw: the person's "Graph colors" choice, or on auto the ones made for the panel theme. */
 export function resolveGraphTheme(choice: unknown, panel: PanelTheme, light: boolean): GraphTheme {
 	if (typeof choice === 'string' && Object.hasOwn(GRAPH_THEMES, choice)) return choice as GraphTheme

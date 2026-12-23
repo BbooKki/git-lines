@@ -233,7 +233,9 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-link { background: none; border: 0; padding: 0; color: var(--orca-primary); cursor: pointer; font-family: var(--orca-font-mono); font-size: 11.5px; }
 .gl-link:hover { text-decoration: underline; }
 
-.gl-status { flex: none; padding: 3px 8px; color: var(--orca-muted-foreground); font-size: 11.5px; border-top: 1px solid var(--orca-border); }
+.gl-status { flex: none; display: flex; align-items: center; gap: 8px; padding: 3px 8px; color: var(--orca-muted-foreground); font-size: 11.5px; border-top: 1px solid var(--orca-border); }
+.gl-status-text { flex: 1; min-width: 0; }
+.gl-btn.gl-theme-btn { width: 22px; height: 18px; margin: -1px 0; padding: 0; border-radius: 5px; }
 .gl-status-updated { transition: color .6s ease; }
 .gl-status-updated.gl-flash { color: var(--orca-primary); transition: none; }
 /* A thin bar under the toolbar while a refresh runs. */
@@ -250,6 +252,11 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-menu-note { float: right; margin-left: 12px; margin-top: 2px; }
 .gl-menu-item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 6px 10px; border-radius: 5px; cursor: pointer; }
 .gl-menu-item:hover { background: var(--orca-accent); color: var(--orca-accent-foreground); }
+.gl-menu-choice { display: flex; align-items: center; gap: 8px; }
+.gl-menu-check { flex: none; width: 13px; color: var(--orca-primary); }
+.gl-menu-item:hover .gl-menu-check { color: inherit; }
+.gl-menu-value { margin-left: auto; padding-left: 16px; color: var(--orca-muted-foreground); }
+.gl-menu-item:hover .gl-menu-value { color: inherit; }
 .gl-menu-sep { height: 1px; margin: 4px 2px; background: var(--orca-border); }
 
 .gl-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }

@@ -1,5 +1,5 @@
 // Panel themes. Each one only replaces Orca's colour variables and a few shapes, under body[data-theme=…],
-// so `classic` (no rules here) always looks exactly like styles.ts. No gradients: depth comes from edges, blur and shadow.
+// so `classic` looks exactly like styles.ts, unless it is set to light or dark against Orca's own mode (data-forced). No gradients: depth comes from edges, blur and shadow.
 import type { PanelTheme } from './core/themes'
 
 interface Colors {
@@ -7,17 +7,25 @@ interface Colors {
 	accent: string; onAccent: string; selected: string; hover: string
 }
 
-const colors = (theme: PanelTheme, scheme: 'dark' | 'light', c: Colors, root = 'html') => `
-${root} body[data-theme="${theme}"] { color-scheme: ${scheme};
+const colors = (theme: PanelTheme, scheme: 'dark' | 'light', c: Colors, when = '') => `
+html body[data-theme="${theme}"]${when} { color-scheme: ${scheme};
 	--orca-background: ${c.bg}; --orca-card: ${c.card}; --orca-popover: ${c.card}; --orca-secondary: ${c.raised}; --orca-accent: ${c.raised};
 	--orca-foreground: ${c.fg}; --orca-card-foreground: ${c.fg}; --orca-popover-foreground: ${c.fg}; --orca-secondary-foreground: ${c.fg}; --orca-accent-foreground: ${c.fg};
 	--orca-muted-foreground: ${c.muted}; --orca-border: ${c.border}; --orca-input: ${c.border};
 	--orca-primary: ${c.accent}; --orca-ring: ${c.accent}; --orca-primary-foreground: ${c.onAccent}; }
-${root} body[data-theme="${theme}"] .gl { --fg-strong: ${c.strong}; --warn-text: color-mix(in srgb, var(--warn) ${scheme === 'light' ? 38 : 80}%, ${c.strong}); }
-${root} body[data-theme="${theme}"] input::placeholder { color: ${c.muted}; opacity: 1; }
-${root} body[data-theme="${theme}"] .gl-row:not(.gl-row-uncommitted):hover { --row-bg: ${c.hover}; }
-${root} body[data-theme="${theme}"] .gl-row.gl-row-selected, ${root} body[data-theme="${theme}"] .gl-row.gl-row-selected:hover { --row-bg: ${c.selected}; }
+html body[data-theme="${theme}"]${when} .gl { --fg-strong: ${c.strong}; --warn-text: color-mix(in srgb, var(--warn) ${scheme === 'light' ? 38 : 80}%, ${c.strong}); }
+html body[data-theme="${theme}"]${when} input::placeholder { color: ${c.muted}; opacity: 1; }
+html body[data-theme="${theme}"]${when} .gl-row:not(.gl-row-uncommitted):hover { --row-bg: ${c.hover}; }
+html body[data-theme="${theme}"]${when} .gl-row.gl-row-selected, html body[data-theme="${theme}"]${when} .gl-row.gl-row-selected:hover { --row-bg: ${c.selected}; }
 `
+
+const classic = colors('classic', 'light', {
+	bg: '#fafafa', card: '#ffffff', raised: '#eeeeef', fg: '#33343a', strong: '#212226', muted: '#6c6e76', border: '#dcdce0',
+	accent: '#2f6fe0', onAccent: '#ffffff', selected: '#dae4f6', hover: '#f0f0f1'
+}, '[data-forced="light"]') + colors('classic', 'dark', {
+	bg: '#1b1b26', card: '#20202c', raised: '#2a2a38', fg: '#c8cbe0', strong: '#e9eaf3', muted: '#8489a8', border: '#30303f',
+	accent: '#60a5fa', onAccent: '#14141c', selected: '#262f46', hover: '#24242f'
+}, '[data-forced="dark"]')
 
 const midnight = colors('midnight', 'dark', {
 	bg: '#0b0b0c', card: '#131315', raised: '#1c1c1f', fg: '#d6d6da', strong: '#f4f4f6', muted: '#96969f', border: '#222226',
@@ -90,9 +98,9 @@ const clear = colors('clear-glass', 'dark', {
 }) + colors('clear-glass', 'light', {
 	bg: '#f3f4f6', card: '#ffffff', raised: '#e6e8ec', fg: '#2c2e34', strong: '#17181c', muted: '#666a73', border: '#d9dce1',
 	accent: '#1f6fe5', onAccent: '#ffffff', selected: '#e1e5eb', hover: '#eaecf0'
-}, 'html.light') + glass('clear-glass') + `
+}, '[data-scheme="light"]') + glass('clear-glass') + `
 ${CLEAR} { --glass: #ffffff14; --glass-hover: #ffffff1c; --edge: #ffffff2e; --rim: #ffffff52; --drop: #00000052; }
-html.light ${CLEAR} { --glass: #ffffffa6; --glass-hover: #0000000d; --edge: #ffffff; --rim: #ffffff; --drop: #1c253324; }
+${CLEAR}[data-scheme="light"] { --glass: #ffffffa6; --glass-hover: #0000000d; --edge: #ffffff; --rim: #ffffff; --drop: #1c253324; }
 /* A light veil behind the capsules, so commits passing between them are blurred too, not cut into fragments. */
 ${CLEAR} .gl-toolbar { padding: 9px 12px 8px; gap: 7px; }
 ${CLEAR} .gl-filterbar { padding: 0 14px 10px; background: none; }
@@ -131,4 +139,4 @@ ${FROST} .gl-toolbar .gl-btn:not(.gl-btn-ghost):hover { background: #ffffff1f; }
 ${FROST} .gl-row { border-radius: 6px; }
 `
 
-export const SKINS = midnight + tokyo + charcoal + clear + frosted
+export const SKINS = classic + midnight + tokyo + charcoal + clear + frosted

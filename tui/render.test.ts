@@ -1,4 +1,4 @@
-import { GRAPH_THEMES, PANEL_THEMES, parsePanelTheme, resolveGraphTheme } from '../src/core/themes.ts'
+import { APPEARANCES, GRAPH_THEMES, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme } from '../src/core/themes.ts'
 import { detectGraphTheme } from './image_graph.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -427,6 +427,17 @@ test('theme settings offer only names the code knows, and auto follows the panel
 	assert.equal(resolveGraphTheme('auto', 'tokyo', true), 'tokyo')
 	assert.equal(resolveGraphTheme(undefined, 'clear-glass', true), 'clear-glass-light')
 	assert.equal(resolveGraphTheme('auto', 'clear-glass', false), 'clear-glass')
+})
+
+test('light or dark: auto follows Orca, a choice wins, dark-only themes stay dark', () => {
+	const manifest = JSON.parse(fs.readFileSync('orca-plugin.json', 'utf8'))
+	assert.deepEqual(manifest.contributes.settings.find((s: { key: string }) => s.key === 'panelAppearance').enum, [...APPEARANCES])
+	assert.equal(parseAppearance(undefined), 'auto')
+	assert.equal(isLight('classic', 'auto', true), true)
+	assert.equal(isLight('classic', 'auto', false), false)
+	assert.equal(isLight('clear-glass', 'light', false), true)
+	assert.equal(isLight('classic', 'dark', true), false)
+	assert.equal(isLight('tokyo', 'light', true), false)
 })
 
 test('line colours made for a panel theme are easy to tell apart', () => {

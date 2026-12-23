@@ -6,7 +6,7 @@ import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from './core/head_dot'
-import { parsePanelTheme, resolveGraphTheme, themeColor, type GraphTheme, type PanelTheme } from './core/themes'
+import { APPEARANCES, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
 import { SKINS } from './skins'
 import { icon, type IconName } from './icons'
 
@@ -27,6 +27,7 @@ let showPrs = true
 let graphTheme: GraphTheme = 'vivid'
 let panelTheme: PanelTheme = 'classic'
 let graphChoice: unknown = 'auto'
+let appearance: Appearance = 'auto'
 const laneColor = (i: number) => (i < 0 ? '#8f9bb3' : themeColor(graphTheme, i))
 /** Accent for work in progress (the uncommitted row). */
 const WIP = '#fbbf24'
@@ -132,10 +133,13 @@ const root = h('div', { class: 'gl' })
 const toolbar = h('div', { class: 'gl-toolbar' })
 const list = h('div', { class: 'gl-list', tabindex: 0 })
 const banner = h('div', { class: 'gl-banner', hidden: true })
-const status = h('div', { class: 'gl-status' })
+const status = h('span', { class: 'gl-status-text' })
+const themeBtn = btn('', { icon: 'palette', variant: 'ghost', size: 'sm', title: 'Change the theme' })
+themeBtn.classList.add('gl-theme-btn')
+themeBtn.setAttribute('aria-haspopup', 'menu')
 const filterBar = h('div', { class: 'gl-filterbar', hidden: true, role: 'group', 'aria-label': 'History filters' })
 const loadBar = h('div', { class: 'gl-loadbar', hidden: true, role: 'progressbar', 'aria-label': 'Refreshing' })
-root.append(toolbar, filterBar, loadBar, banner, list, status)
+root.append(toolbar, filterBar, loadBar, banner, list, h('div', { class: 'gl-status' }, status, themeBtn))
 
 const repoSelect = h('select', { class: 'gl-select', title: 'Repository', 'aria-label': 'Repository' })
 const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 'aria-label': 'Branches shown' })
@@ -923,6 +927,37 @@ function openMenu(x: number, y: number, items: MenuItem[]): void {
 	menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - box.height - 4))}px`
 }
 
+/** Stays open after a pick, so themes can be compared; anchored by its bottom edge just above the button. */
+function openThemeMenu(focus?: number): void {
+	closeMenu()
+	const el = h('div', { class: 'gl-menu gl-theme-menu', role: 'menu', 'aria-label': 'Theme' })
+	const add = (i: number, attrs: Attrs, run: () => void, ...content: (Node | string | null)[]) => {
+		const item = h('button', { class: 'gl-menu-item gl-menu-choice', type: 'button', ...attrs }, ...content)
+		item.addEventListener('click', (e) => { e.stopPropagation(); run(); applyTheme(); openThemeMenu(i) })
+		el.append(item)
+	}
+	PANEL_THEMES.forEach((name, i) => add(i, { role: 'menuitemradio', 'aria-checked': name === panelTheme ? 'true' : 'false' }, () => {
+		panelTheme = name
+		void orca.settings.set('panelTheme', name).catch(() => undefined)
+	}, h('span', { class: 'gl-menu-check' }, name === panelTheme ? icon('check', 13) : null), name))
+	el.append(h('div', { class: 'gl-menu-sep' }))
+	const fixed = !hasLight(panelTheme)
+	add(PANEL_THEMES.length, { role: 'menuitem', disabled: fixed, title: fixed ? 'This theme is always dark' : 'auto follows Orca' }, () => {
+		appearance = APPEARANCES[(APPEARANCES.indexOf(appearance) + 1) % APPEARANCES.length]
+		void orca.settings.set('panelAppearance', appearance).catch(() => undefined)
+	}, h('span', { class: 'gl-menu-check' }), 'Light or dark', h('span', { class: 'gl-menu-value' }, fixed ? 'dark' : appearance))
+	root.append(el)
+	menu = el
+	const at = themeBtn.getBoundingClientRect(), box = el.getBoundingClientRect()
+	el.style.left = `${Math.max(4, at.right - box.width)}px`
+	el.style.top = `${Math.max(4, at.top - box.height - 4)}px`
+	if (focus !== undefined) el.querySelectorAll<HTMLElement>('.gl-menu-item')[focus]?.focus()
+}
+themeBtn.addEventListener('click', (e) => {
+	e.stopPropagation()
+	if (menu?.classList.contains('gl-theme-menu')) closeMenu(); else openThemeMenu()
+})
+
 function rowMenu(commit: DisplayCommit, x: number, y: number, clickedRef: { name: string; kind: string } | null): void {
 	const data = state.data as LoadOutput
 	const copy = (label: string, text: string): MenuItem => ({ label, run: () => void runAction(orca.plugin.request('lanes.copy', { text }), 'Copied') })
@@ -1439,8 +1474,13 @@ function setHeadDot(style: HeadDot): void {
 	if (state.data && !state.results) renderList()
 }
 function applyTheme(): void {
-	document.body.dataset.theme = panelTheme
-	const lanes = resolveGraphTheme(graphChoice, panelTheme, document.documentElement.classList.contains('light'))
+	const orcaLight = document.documentElement.classList.contains('light')
+	const light = isLight(panelTheme, appearance, orcaLight)
+	const data = document.body.dataset
+	data.theme = panelTheme
+	data.scheme = light ? 'light' : 'dark'
+	if (panelTheme === 'classic' && light !== orcaLight) data.forced = data.scheme; else delete data.forced
+	const lanes = resolveGraphTheme(graphChoice, panelTheme, light)
 	if (lanes === graphTheme) return
 	graphTheme = lanes
 	if (state.results) renderResults(); else if (state.data) renderList()
@@ -1449,6 +1489,7 @@ async function readSettings(): Promise<void> {
 	try {
 		setHeadArrow((await orca.settings.get('showHeadArrow')) !== false)
 		panelTheme = parsePanelTheme(await orca.settings.get('panelTheme'))
+		appearance = parseAppearance(await orca.settings.get('panelAppearance'))
 		graphChoice = await orca.settings.get('graphTheme')
 		applyTheme()
 		setHeadDot(parseHeadDot(await orca.settings.get('headDotStyle')))
