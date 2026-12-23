@@ -99,13 +99,19 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 
 /* ---- list ---- */
 .gl-list { flex: 1; overflow: auto; outline: none; scroll-padding-top: 52px; }
-.gl-colhead { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: auto minmax(0, 1fr) 110px 74px 62px; align-items: center;
+.gl-colhead { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: auto minmax(0, 1fr) var(--w-author, 110px) var(--w-date, 74px) var(--w-hash, 62px); align-items: center;
 	height: 26px; padding-right: 8px; background: color-mix(in srgb, var(--orca-card) 60%, var(--orca-background));
 	border-bottom: 1px solid var(--orca-border); font-size: 11.5px; font-weight: 600; color: var(--orca-muted-foreground); user-select: none; white-space: nowrap; }
 .gl-colhead > div { height: 100%; display: flex; align-items: center; overflow: hidden; }
 .gl-colhead > .gl-cell-hash { font-family: inherit; opacity: 1; }
 .gl-colhead > .gl-cell-graph { justify-content: center; }
 .gl-colhead > .gl-cell-msg { padding-left: 8px; }
+/* The edge between two titles: a wide invisible handle with a thin line in it. */
+.gl-grip { position: absolute; z-index: 1; top: 0; bottom: 0; left: -5px; width: 11px; cursor: col-resize; touch-action: none; }
+.gl-grip-graph { grid-column: 2; } .gl-grip-author { grid-column: 3; } .gl-grip-date { grid-column: 4; } .gl-grip-hash { grid-column: 5; }
+.gl-grip::after { content: ''; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 1px; border-radius: 1px; background: color-mix(in srgb, var(--orca-foreground) 14%, transparent); transition: background-color .12s ease; }
+.gl-grip:hover::after, .gl-resizing .gl-grip:active::after { left: 4px; width: 2px; background: var(--orca-primary); }
+.gl-resizing, .gl-resizing * { cursor: col-resize !important; user-select: none !important; }
 .gl-group { position: sticky; top: 26px; z-index: 2; display: flex; align-items: stretch; height: 24px; background: var(--orca-background);
 	font-size: 10.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--orca-muted-foreground); user-select: none; }
 .gl-group-graph { position: relative; flex: none; height: auto; }
@@ -114,12 +120,27 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-group-label { flex: 1; display: flex; align-items: center; box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--orca-border) 60%, transparent); }
 .gl-badge { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11.5px; font-weight: 500; line-height: 1;
 	color: var(--fg-strong); background: color-mix(in srgb, var(--orca-primary) 22%, transparent); }
-.gl-row { --row-bg: var(--orca-background); display: grid; grid-template-columns: auto minmax(0, 1fr) 110px 74px 62px; align-items: center;
+.gl-row { --row-bg: var(--orca-background); display: grid; grid-template-columns: auto minmax(0, 1fr) var(--w-author, 110px) var(--w-date, 74px) var(--w-hash, 62px); align-items: center;
 	height: 26px; padding-right: 8px; cursor: default; white-space: nowrap; background: var(--row-bg); transition: background-color .08s ease; }
 .gl-row:hover { --row-bg: color-mix(in srgb, var(--orca-foreground) 5%, var(--orca-background)); }
-.gl-row-selected, .gl-row-selected:hover { --row-bg: color-mix(in srgb, var(--orca-primary) 16%, var(--orca-background)); }
-.gl-row-cursor { outline: 1.5px solid var(--orca-ring); outline-offset: -1.5px; }
-.gl-cell-graph { display: flex; height: 26px; }
+/* One card for a row and its details, in every theme (--card*). It starts right of the graph, so the branch lines pass
+   beside it, never through its edge. */
+.gl { --card: color-mix(in srgb, var(--orca-card) 75%, var(--orca-background)); --card-edge: var(--orca-border); --card-shadow: inset 0 0 0 1px var(--card-edge); --card-r: 15px; --card-right: 6px; }
+.gl-row { position: relative; }
+.gl-list .gl-row.gl-row-selected, .gl-list .gl-row.gl-row-selected:hover { --row-bg: var(--orca-background); z-index: 1; background: none; }
+.gl-x-body::before { content: ''; position: absolute; z-index: -1; background: var(--card); box-shadow: var(--card-shadow); }
+.gl-list .gl-group:has(+ .gl-row-selected) .gl-group-label { box-shadow: none; }
+/* The card reaches 3px into the heading above it: keep the heading's background off that strip. */
+.gl-list .gl-group:has(+ .gl-row-selected) { background: none; }
+.gl-group:has(+ .gl-row-selected)::before { content: ''; position: absolute; inset: 0 0 3px; z-index: -1; background: var(--orca-background); }
+.gl-x-sliding .gl-x-cols { height: 100%; min-height: 0; padding-bottom: 0; overflow: hidden; } .gl-x-sliding { pointer-events: none; }
+.gl-x-folding { height: 0; margin: 0 !important; overflow: hidden; pointer-events: none; } .gl-x-folding > :not(.gl-cell-graph) { display: none; }
+/* A little higher than its row and closer on the left, so labels sit evenly in its corner without the row moving. */
+.gl-x-body::before { inset: -29px var(--card-right) 0 -8px; border-radius: var(--card-r); }
+.gl-row-cursor::after { content: ''; position: absolute; inset: 0 var(--card-right) 0 calc(var(--graph-w) - 8px); border: 1.5px solid var(--orca-ring); border-radius: min(13px, var(--card-r)); pointer-events: none; }
+.gl-cell-graph { display: flex; height: 26px; width: var(--graph-w) !important; overflow-x: clip; }
+.gl-head-arrow { transform: translateX(calc(var(--graph-cut, 0px) - 5px)); } .gl-no-arrow .gl-head-arrow { display: none; }
+.gl-graph-slim .gl-colhead > .gl-cell-graph { font-size: 0; }
 .gl-graph { display: block; overflow: visible; }
 .gl-cell-msg { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
 .gl-subject { overflow: hidden; text-overflow: ellipsis; color: var(--fg-strong); }
@@ -158,17 +179,30 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-more-row { display: flex; justify-content: center; padding: 10px; }
 .gl-empty { padding: 24px 16px; color: var(--orca-muted-foreground); text-align: center; }
 
-.gl-expand { position: relative; margin-bottom: var(--whole, 0px); display: flex; align-items: stretch; background: color-mix(in srgb, var(--orca-card) 75%, var(--orca-background)); color: var(--orca-card-foreground);
-	border-bottom: 1px solid var(--orca-border); box-shadow: inset 0 6px 8px -8px rgba(0,0,0,.45); }
+.gl-expand { position: relative; margin-bottom: calc(10px + var(--whole, 0px)); display: flex; align-items: stretch; color: var(--orca-card-foreground); }
+.gl-x-graph svg { height: calc(100% + 11px) !important; }
 .gl-expand .gl-cell-graph { height: auto; flex: none; position: relative; }
 .gl-x-graph svg { position: absolute; top: 0; left: 0; height: 100%; }
-.gl-x-body { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; padding: 12px 40px 14px 4px; }
-@container (max-width: 760px) { .gl-x-body { grid-template-columns: minmax(0, 1fr); } }
+.gl-x-body { flex: 1; min-width: 0; position: relative; z-index: 0; }
+/* Shorter than its content: text and files scroll on their own side by side, together when stacked. */
+.gl-x-limited :is(.gl-x-info, .gl-x-files) { max-height: calc(var(--x-h) - 24px); padding-right: 8px; overflow: hidden auto; }
+/* The inner scrollbars show only while the mouse is there. */
+.gl-x-limited :is(.gl-x-cols, .gl-x-info, .gl-x-files) { scrollbar-color: transparent transparent; }
+.gl-x-limited :is(.gl-x-cols, .gl-x-info, .gl-x-files):hover { scrollbar-color: color-mix(in srgb, var(--orca-foreground) 18%, transparent) transparent; }
+.gl-x-limited .gl-x-info { margin-left: -6px; padding-left: 6px; }
+.gl-x-limited :is(.gl-x-info, .gl-x-files) > * { flex: none; }
+.gl-x-grip { position: absolute; z-index: 2; left: 0; right: 0; bottom: -5px; height: 12px; cursor: ns-resize; touch-action: none; }
+.gl-x-grip::after { content: ''; position: absolute; left: 50%; bottom: 7px; width: 34px; height: 3px; margin-left: -17px; border-radius: 2px; background: color-mix(in srgb, var(--orca-foreground) 20%, transparent); transition: background-color .12s ease, width .12s ease, margin-left .12s ease; }
+.gl-x-grip:hover::after, .gl-resizing-y .gl-x-grip::after { width: 56px; margin-left: -28px; background: var(--orca-primary); }
+.gl-resizing-y, .gl-resizing-y * { cursor: ns-resize !important; user-select: none !important; }
+.gl-x-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; padding: 8px 40px 14px 0; }
+/* Below the text the list may use the room the close button needs beside it. */
+@container (max-width: 760px) { .gl-x-cols { grid-template-columns: minmax(0, 1fr); } .gl-x-limited .gl-x-cols { max-height: var(--x-h); overflow: hidden auto; } .gl-x-limited :is(.gl-x-info, .gl-x-files) { max-height: none; padding-right: 0; overflow: visible; } .gl-x-files { margin-right: -26px; } }
 .gl-x-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .gl-x-title { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; color: var(--fg-strong); }
 .gl-x-meta { color: var(--orca-muted-foreground); font-size: 12.5px; }
-.gl-x-msg { margin: 4px 0 0; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--orca-foreground) 5%, transparent); border: 1px solid color-mix(in srgb, var(--orca-border) 70%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.45; color: var(--fg-strong); max-height: 220px; overflow: auto; }
-.gl-x-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 8px; margin-top: 2px; border-top: 1px solid color-mix(in srgb, var(--orca-border) 70%, transparent); }
+.gl-x-msg { margin: 4px 0 0; padding: 2px 0 2px 11px; border-left: 2px solid color-mix(in srgb, var(--orca-foreground) 18%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.45; color: var(--orca-foreground); max-height: 220px; overflow: auto; }
+.gl-x-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 6px; margin-top: 2px; }
 .gl-commit { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
 .gl-commit-msg { width: 100%; min-height: 48px; max-height: 180px; padding: 7px 9px; resize: none; border: 1px solid var(--orca-input); border-radius: 6px;
 	background: var(--orca-background); color: var(--fg-strong); font: inherit; line-height: 1.45; }
@@ -196,27 +230,36 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: color-mix(in srgb, var(--orca-foreground) 6%, transparent); }
 .gl-seg .gl-btn-sm { height: 20px; padding: 0 8px; font-size: 11.5px; }
 .gl-x-tree { display: flex; flex-direction: column; gap: 1px; }
-.gl-dir { display: flex; align-items: center; gap: 5px; height: 24px; padding-right: 6px; border-radius: 5px; cursor: pointer; color: var(--orca-muted-foreground); user-select: none; }
+.gl-dir { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px; border-radius: 5px; cursor: pointer; color: var(--orca-muted-foreground); user-select: none; }
 .gl-dir:hover { background: var(--hover); color: var(--orca-foreground); }
-.gl-dir-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.gl-dir-name { flex: 0 1 auto; min-width: 0; color: var(--orca-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.gl-dir-parent { color: var(--orca-muted-foreground); font-weight: 400; }
+.gl-dir-count { flex: none; min-width: 17px; height: 16px; padding: 0 5px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 500; line-height: 1;
+	color: var(--orca-muted-foreground); background: color-mix(in srgb, var(--orca-foreground) 8%, transparent); }
+/* A thin line from the folder down shows what is inside it. */
+.gl-dir-files { margin-left: 11px; padding-left: 9px; border-left: 1px solid color-mix(in srgb, var(--orca-foreground) 11%, transparent); }
 .gl-dir-chev { display: inline-flex; transform: rotate(-90deg); transition: transform .12s ease; }
 .gl-dir-chev.gl-open { transform: none; }
 .gl-x-close { position: absolute; top: 8px; right: 8px; }
-.gl-file { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px 0 6px; border-radius: 5px; white-space: nowrap; }
+.gl-file { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 6px; border-radius: 5px; white-space: nowrap; }
 .gl-file-link { cursor: pointer; }
 .gl-file-link:hover { background: var(--hover); }
 .gl-file[aria-expanded="true"] { background: color-mix(in srgb, var(--orca-primary) 14%, transparent); }
-.gl-st { flex: none; width: 15px; text-align: center; font-family: var(--orca-font-mono); font-weight: 600; font-size: 11.5px; }
-.gl-st-A, .gl-st-U { color: #3fb27f; } .gl-st-M, .gl-st-T { color: #fbbf24; } .gl-st-D { color: #ef6f6c; } .gl-st-R, .gl-st-C { color: #4f8ff7; }
-.gl-file-name { flex: none; color: var(--fg-strong); }
+.gl-st { --st: var(--orca-muted-foreground); flex: none; width: 17px; height: 17px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 600; line-height: 1; color: var(--st); background: color-mix(in srgb, var(--st) 17%, transparent); }
+.gl-st-A, .gl-st-U { --st: #3fb27f; } .gl-st-M, .gl-st-T { --st: var(--warn-text); } .gl-st-D { --st: #ef6f6c; } .gl-st-R, .gl-st-C { --st: #4f8ff7; }
+.gl-file-name { flex: 0 1 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; color: var(--fg-strong); }
+.gl-file-ext { color: var(--orca-muted-foreground); }
 .gl-file-dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--orca-muted-foreground); }
 .gl-staged { flex: none; font-size: 10.5px; padding: 0 5px; border-radius: 4px; color: #3fb27f; border: 1px solid color-mix(in srgb, #3fb27f 50%, transparent); }
 .gl-file-tools { flex: none; display: inline-flex; gap: 1px; opacity: .55; transition: opacity .12s ease; }
 .gl-file:hover .gl-file-tools, .gl-file:focus-within .gl-file-tools { opacity: 1; }
 .gl-file-tool.gl-btn-sm { width: 22px; height: 22px; }
-.gl-file-stat { flex: none; display: flex; gap: 6px; font-family: var(--orca-font-mono); font-size: 11.5px; }
+.gl-x-count { flex: none; white-space: nowrap; }
+.gl-x-total { flex: none; display: flex; gap: 7px; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+/* Fixed columns, so the numbers of all files line up. */
+.gl-file-stat { flex: none; display: grid; grid-template-columns: repeat(2, minmax(34px, auto)); gap: 4px; text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .gl-add { color: #3fb27f; } .gl-del { color: #ef6f6c; }
-.gl-diff { margin: 2px 0 6px 21px; max-height: 360px; overflow: auto; border: 1px solid var(--orca-border); border-radius: 6px;
+.gl-diff { margin: 3px 0 8px 0; max-height: 360px; overflow: auto; border: 1px solid var(--orca-border); border-radius: 6px;
 	background: var(--orca-background); font-family: var(--orca-font-mono); font-size: 11.5px; line-height: 1.5; }
 .gl-diff-error { padding: 6px 8px; color: #ef6f6c; font-family: inherit; }
 .gl-dl { display: flex; white-space: pre; min-width: max-content; }
@@ -298,8 +341,8 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 	font-size: 10.5px; font-weight: 600; line-height: 1; background: var(--orca-primary); color: var(--orca-primary-foreground, #fff); }
 .gl-count:empty { display: none; }
 /* Sidebars prioritise the description: hash first, then author, then date. All remain in commit details. */
-@container (max-width: 900px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 100px 70px; } .gl-cell-hash { display: none !important; } }
-@container (max-width: 680px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 68px; } .gl-cell-author { display: none !important; } }
+@container (max-width: 900px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) var(--w-author, 100px) var(--w-date, 70px); } .gl-cell-hash, .gl-grip-hash { display: none !important; } }
+@container (max-width: 680px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) var(--w-date, 68px); } .gl-cell-author, .gl-grip-author { display: none !important; } .gl-grip-date { grid-column: 3; } }
 /* Labels shrink, remote ones first, so the message keeps about a third of the column. Short names stay whole. */
 @container (max-width: 680px) { .gl-pill { flex: 0 1 auto; min-width: min(calc(var(--chars) * 1ch + 27px), 76px); max-width: 60%; }
 	.gl-name-key { font-size: 0; } .gl-name-key:not(:has(+ .gl-name-key))::after { content: '…'; font-size: 11.5px; } .gl-name-more { display: none; }
@@ -307,7 +350,8 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 /* A remote label that repeats the local branch beside it becomes a titled icon; remote-only branches keep their name. */
 @container (max-width: 900px) { .gl-pill-repeat .gl-pill-text { display: none; } .gl-pill-repeat:has(> .gl-ico) { gap: 0; padding: 0 5px; } }
 @container (max-width: 440px) { .gl-status-count { display: none; } .gl-status-text > .gl-status-branch::before { display: none; } }
+@container (max-width: 460px) { .gl-x-count > span { display: none; } .gl-dir-files { margin-left: 8px; padding-left: 4px; } .gl-file { gap: 6px; } .gl-file-stat { grid-template-columns: repeat(2, minmax(28px, auto)); gap: 2px; } }
 @container (max-width: 460px) { .gl-name-folder, .gl-name-words { display: none; } .gl-pill:has(.gl-name-key) { flex: none; min-width: 0; } }
 @container (max-width: 520px) { .gl-x-fhint { visibility: hidden; } }
-@container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr); } .gl-cell-date { display: none !important; } }
+@container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr); } .gl-cell-date, .gl-grip-date { display: none !important; } }
 `

@@ -25,6 +25,8 @@ shows the exact command before it runs.
   merge, rebase, push, pull, fetch; a banner to abort a merge or rebase stopped on conflicts
 - **Keyboard:** `↑↓` or `j k` move, `Enter` opens and closes a commit, `Esc` closes, `/` searches; with a commit open,
   moving steps through the details
+- **Height of an open commit:** drag its bottom edge to make it shorter; double-click the edge to show everything
+- **Column widths:** drag the edge between two column titles; double-click it to reset
 - **Fetch / Pull / Push** with ahead / behind counts on the buttons; Pull and Push are one click when it is safe
 - **Auto fetch:** new remote commits appear when you switch to the panel and every 20 minutes while it is open
 - **Protected branches:** no delete, rename or force push from the panel

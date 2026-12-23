@@ -466,6 +466,73 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 	)
 }
 
+// ---------- column widths: drag a title's edge, double-click it to reset ----------
+type Column = 'graph' | 'author' | 'date' | 'hash'
+const COLUMN_MIN: Record<Column, number> = { graph: LANE_W + 6, author: 44, date: 44, hash: 48 }
+const MESSAGE_MIN = 120
+let columnWidths: Partial<Record<Column, number>> = {}
+let graphNatural = 0
+/** The graph can be made narrower than its lanes (the outer ones are cut off), never wider. */
+function layoutColumns(natural = graphNatural): void {
+	graphNatural = natural
+	// Whole lanes only, so the edge never runs through a dot.
+	const wanted = columnWidths.graph ?? natural
+	const graph = wanted >= natural ? natural : Math.max(1, Math.round((wanted - 6) / LANE_W)) * LANE_W + 6
+	list.style.setProperty('--graph-w', `${graph}px`)
+	list.style.setProperty('--graph-cut', `${graph - natural}px`)
+	for (const c of ['author', 'date', 'hash'] as const) {
+		if (columnWidths[c]) list.style.setProperty(`--w-${c}`, `${columnWidths[c]}px`); else list.style.removeProperty(`--w-${c}`)
+	}
+	const head = state.rows[state.commits.findIndex((c) => c.hash === state.data?.head.hash)]
+	const lanes = head ? Math.max(head.col, ...head.segments.flatMap((x) => [x.fromCol, x.toCol])) + 1 : 0
+	list.classList.toggle('gl-no-arrow', graph < natural && graph < lanes * LANE_W + 4 + ARROW_GAP)
+	list.classList.toggle('gl-graph-slim', graph < 48)
+}
+function grip(column: Column): HTMLElement {
+	const el = h('i', { class: `gl-grip gl-grip-${column}`, title: 'Drag to resize, double-click to reset' })
+	const save = () => void orca.storage.set('columnWidths', columnWidths as Record<string, number>).catch(() => undefined)
+	el.addEventListener('dblclick', () => { delete columnWidths[column]; layoutColumns(); save() })
+	el.addEventListener('pointerdown', (e) => {
+		if (e.button !== 0) return
+		e.preventDefault()
+		const widthOf = (cls: string) => list.querySelector<HTMLElement>(`.gl-colhead > .gl-cell-${cls}`)?.offsetWidth ?? 0
+		const x = e.clientX, start = widthOf(column)
+		const most = Math.min(start + widthOf('msg') - MESSAGE_MIN, column === 'graph' ? graphNatural : Infinity)
+		let moved = false
+		const move = (m: PointerEvent) => {
+			const dx = m.clientX - x
+			if (!moved && Math.abs(dx) < 3) return
+			moved = true
+			document.body.classList.add('gl-resizing')
+			columnWidths[column] = Math.round(Math.max(COLUMN_MIN[column], Math.min(most, start + (column === 'graph' ? dx : -dx))))
+			layoutColumns()
+		}
+		const end = () => {
+			window.removeEventListener('pointermove', move)
+			window.removeEventListener('pointerup', end)
+			window.removeEventListener('pointercancel', end)
+			document.body.classList.remove('gl-resizing')
+			if (!moved) return
+			// As wide as it gets: follow the graph again when it gains or loses lanes.
+			if (column === 'graph' && (columnWidths.graph ?? 0) >= graphNatural) delete columnWidths.graph
+			save()
+		}
+		window.addEventListener('pointermove', move)
+		window.addEventListener('pointerup', end)
+		window.addEventListener('pointercancel', end)
+	})
+	return el
+}
+async function readColumnWidths(): Promise<void> {
+	const saved = await orca.storage.get('columnWidths').catch(() => null)
+	if (!saved || typeof saved !== 'object') return
+	for (const c of Object.keys(COLUMN_MIN) as Column[]) {
+		const w = (saved as Record<string, unknown>)[c]
+		if (typeof w === 'number' && w >= COLUMN_MIN[c] && w < 2000) columnWidths[c] = w
+	}
+	layoutColumns()
+}
+
 /** Column titles, in the same grid as the rows so each title sits over its column. */
 function columnHeader(graphWidth: number): HTMLElement {
 	return h('div', { class: 'gl-colhead', role: 'row' },
@@ -473,7 +540,8 @@ function columnHeader(graphWidth: number): HTMLElement {
 		h('div', { class: 'gl-cell-msg', role: 'columnheader' }, 'Description'),
 		h('div', { class: 'gl-cell-author', role: 'columnheader' }, 'Author'),
 		h('div', { class: 'gl-cell-date', role: 'columnheader' }, 'Date'),
-		h('div', { class: 'gl-cell-hash', role: 'columnheader' }, 'Commit'))
+		h('div', { class: 'gl-cell-hash', role: 'columnheader' }, 'Commit'),
+		grip('graph'), grip('author'), grip('date'), grip('hash'))
 }
 
 function renderList(): void {
@@ -500,7 +568,7 @@ function renderList(): void {
 	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, 'No commits yet.'))
 	const anchor = scrollAnchor()
 	const caret = keepCaret()
-	list.style.setProperty('--graph-w', `${graphPx()}px`)
+	layoutColumns(graphPx())
 	list.replaceChildren(...rows)
 	// Put the open details back before restoring the scroll: without them the list is shorter for a moment
 	// and the browser clamps scrollTop, which made the view jump on every refresh.
@@ -551,7 +619,7 @@ function renderResults(): void {
 	}
 	const what = describeSearch()
 	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, `No commits match ${what}.`))
-	list.style.setProperty('--graph-w', `${LANE_W + 8}px`)
+	layoutColumns(LANE_W + 8)
 	list.replaceChildren(...rows)
 	markCursor()
 	status.textContent = `${results.length}${state.resultsTruncated ? '+' : ''} result${results.length === 1 && !state.resultsTruncated ? '' : 's'} for ${what} · ${state.query ? 'Esc to clear search' : 'Clear filters to see the graph'}`
@@ -602,19 +670,34 @@ const openDiffs = new Set<string>()
 /** The last diff shown per open file, so a refresh redraws it at once instead of after a fetch. */
 const diffCache = new Map<string, { diff: string; truncated: boolean } | { error: string }>()
 
-function closeDetails(): void {
-	expansion?.remove()
+const OPEN_MS = 180
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+/** The card grows out of its row, or folds back into it. */
+function slide(box: HTMLElement, open: boolean): Animation {
+	const full = { height: `${box.offsetHeight}px`, marginBottom: getComputedStyle(box).marginBottom, opacity: 1 }
+	const none = { height: '0px', marginBottom: '0px', opacity: 0 }
+	box.classList.add('gl-x-sliding')
+	const a = box.animate(open ? [none, full] : [full, none], { duration: open ? OPEN_MS : 130, easing: 'cubic-bezier(.2, .7, .2, 1)', fill: open ? 'none' : 'forwards' })
+	a.onfinish = () => box.classList.remove('gl-x-sliding')
+	return a
+}
+function closeDetails(smooth = false): void {
+	const box = expansion
+	const rows = [...list.querySelectorAll('.gl-row-selected')]
+	const gone = () => { box?.remove(); for (const r of rows) if ((r as HTMLElement).dataset.hash !== state.selected) r.classList.remove('gl-row-selected') }
 	expansion = null
+	innerScroll = { hash: '', tops: {} }
 	state.selected = null
 	state.details = null
 	openDiffs.clear()
 	diffCache.clear()
-	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
+	if (smooth && box?.isConnected && !calm.matches) slide(box, false).finished.then(gone, gone)
+	else gone()
 }
 
-async function showDetails(hash: string, refresh = false): Promise<void> {
+async function showDetails(hash: string, refresh = false, smooth = false): Promise<void> {
 	if (!state.repo) return
-	if (!refresh && state.selected === hash && expansion) { closeDetails(); return }
+	if (!refresh && state.selected === hash && expansion) { closeDetails(smooth); return }
 	if (!refresh) { openDiffs.clear(); diffCache.clear() }
 	state.selected = hash
 	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
@@ -624,7 +707,7 @@ async function showDetails(hash: string, refresh = false): Promise<void> {
 	if (!r || state.selected !== hash) return
 	if ('error' in r) { toast(r.error, true); return }
 	state.details = r
-	renderDetails(hash, r)
+	renderDetails(hash, r, smooth && !calm.matches)
 }
 
 /** Lanes that continue below the selected row, drawn through the expansion so the graph stays whole. */
@@ -648,12 +731,71 @@ const wholePixels = new ResizeObserver(([entry]) => {
 	box.style.setProperty('--whole', `${Math.ceil(height) - height}px`)
 })
 
-function renderDetails(hash: string, d: DetailsOutput): void {
+// ---------- height of the open commit: drag its bottom edge, double-click to reset ----------
+/** Where the text inside it is scrolled to: a refresh rebuilds the box. */
+let innerScroll: { hash: string; tops: Record<string, number> } = { hash: '', tops: {} }
+list.addEventListener('scroll', (e) => {
+	const el = e.target as HTMLElement
+	if (el !== list && /^gl-x-(cols|info|files)$/.test(el.className)) innerScroll.tops[el.className] = el.scrollTop
+}, true)
+const HEIGHT_MIN = 110
+/** The most an open commit may take; a shorter one stays as short as it is. Null: always all of it. */
+let detailsHeight: number | null = null
+function limitHeight(box: HTMLElement): void {
+	box.classList.toggle('gl-x-limited', detailsHeight !== null)
+	if (detailsHeight !== null) box.style.setProperty('--x-h', `${detailsHeight}px`)
+}
+function heightGrip(): HTMLElement {
+	const el = h('div', { class: 'gl-x-grip', title: 'Drag to change the height, double-click to show everything' })
+	const save = () => void orca.storage.set('detailsHeight', detailsHeight).catch(() => undefined)
+	const apply = () => { if (expansion) limitHeight(expansion) }
+	el.addEventListener('click', (e) => e.stopPropagation())
+	el.addEventListener('dblclick', () => { detailsHeight = null; apply(); save() })
+	el.addEventListener('pointerdown', (e) => {
+		if (e.button !== 0 || !expansion) return
+		e.preventDefault()
+		const cols = () => expansion?.querySelector<HTMLElement>('.gl-x-cols')
+		const start = cols()?.offsetHeight ?? 0
+		const y = e.clientY + list.scrollTop
+		expansion.classList.remove('gl-x-limited')
+		const full = cols()?.offsetHeight ?? 0
+		apply()
+		let moved = false
+		const move = (m: PointerEvent) => {
+			const dy = m.clientY + list.scrollTop - y
+			if (!moved && Math.abs(dy) < 3) return
+			moved = true
+			document.body.classList.add('gl-resizing-y')
+			const wanted = Math.round(Math.max(HEIGHT_MIN, start + dy))
+			detailsHeight = wanted >= full - 4 ? null : wanted
+			apply()
+		}
+		const end = () => {
+			window.removeEventListener('pointermove', move)
+			window.removeEventListener('pointerup', end)
+			window.removeEventListener('pointercancel', end)
+			document.body.classList.remove('gl-resizing-y')
+			if (moved) save()
+		}
+		window.addEventListener('pointermove', move)
+		window.addEventListener('pointerup', end)
+		window.addEventListener('pointercancel', end)
+	})
+	return el
+}
+async function readDetailsHeight(): Promise<void> {
+	const saved = await orca.storage.get('detailsHeight').catch(() => null)
+	if (typeof saved !== 'number' || saved < HEIGHT_MIN || saved > 5000) return
+	detailsHeight = saved
+	if (expansion) limitHeight(expansion)
+}
+
+function renderDetails(hash: string, d: DetailsOutput, smooth = false): void {
 	const rowEl = list.querySelector<HTMLElement>(`.gl-row[data-hash="${CSS.escape(hash)}"]`)
 	if (!rowEl) return
 	const uncommitted = hash === UNCOMMITTED
 	const commit = state.commits.find((c) => c.hash === hash) as DisplayCommit
-	const close = btn('', { icon: 'close', variant: 'ghost', size: 'sm', title: 'Close details', onClick: closeDetails })
+	const close = btn('', { icon: 'close', variant: 'ghost', size: 'sm', title: 'Close details', onClick: () => closeDetails(true) })
 	close.classList.add('gl-x-close')
 
 	const stashActions = () => actionBar([[
@@ -720,16 +862,31 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 
 	const box = h('div', { class: 'gl-expand', 'data-for': hash },
 		h('div', { class: 'gl-cell-graph gl-x-graph', style: `width:${state.results ? LANE_W + 8 : graphPx()}px` }, passThrough(hash) as unknown as Node),
-		h('div', { class: 'gl-x-body' }, info, files),
+		h('div', { class: 'gl-x-body' }, h('div', { class: 'gl-x-cols' }, info, files), heightGrip()),
 		close)
+	limitHeight(box)
+	if (innerScroll.hash !== hash) innerScroll = { hash, tops: {} }
 	const anchor = scrollAnchor()
 	const caret = keepCaret()
-	expansion?.remove()
+	const rowTop = rowEl.getBoundingClientRect().top
+	const opening = expansion?.dataset.for !== hash
+	const old = smooth && opening && expansion?.isConnected ? { box: expansion, after: expansion.previousElementSibling } : null
+	list.querySelectorAll('.gl-expand').forEach((x) => x.remove())
 	expansion = box
 	rowEl.after(box)
 	wholePixels.disconnect()
-	wholePixels.observe(box, { box: 'border-box' })
-	restoreScroll(anchor)
+	const settle = () => { if (box.isConnected) wholePixels.observe(box, { box: 'border-box' }) }
+	if (smooth && opening) slide(box, true).finished.then(settle, settle); else settle()
+	for (const [cls, top] of Object.entries(innerScroll.tops)) (box.querySelector(`.${cls}`) as HTMLElement).scrollTop = top
+	// The row that was clicked stays under the mouse, even when a commit above it closes.
+	if (opening) list.scrollTop += rowEl.getBoundingClientRect().top - rowTop; else restoreScroll(anchor)
+	const jump = rowTop - rowEl.getBoundingClientRect().top
+	if (old && jump > 1) {
+		// Not enough list above to scroll back: fold the old card away instead of letting the row jump.
+		old.box.classList.add('gl-x-folding')
+		old.after?.after(old.box)
+		old.box.animate([{ height: `${jump}px` }, { height: '0px' }], { duration: OPEN_MS, easing: 'cubic-bezier(.2, .7, .2, 1)' }).finished.then(() => old.box.remove(), () => old.box.remove())
+	}
 	caret()
 }
 
@@ -880,8 +1037,8 @@ function filesPanel(hash: string, files: FileChange[]): HTMLElement {
 	const treeBtn = btn('Tree', { variant: 'ghost', size: 'sm', onClick: () => { fileView = 'tree'; draw() } })
 	const listBtn = btn('List', { variant: 'ghost', size: 'sm', onClick: () => { fileView = 'list'; draw() } })
 	const head = h('div', { class: 'gl-x-fhead' },
-		h('span', { class: 'gl-strong' }, `${files.length} file${files.length === 1 ? '' : 's'} changed`),
-		add || del ? h('span', { class: 'gl-file-stat' }, h('span', { class: 'gl-add' }, `+${add}`), h('span', { class: 'gl-del' }, `−${del}`)) : null,
+		h('span', { class: 'gl-strong gl-x-count' }, countFiles(files.length), h('span', {}, ' changed')),
+		add || del ? h('span', { class: 'gl-x-total' }, add ? h('span', { class: 'gl-add' }, `+${add}`) : null, del ? h('span', { class: 'gl-del' }, `−${del}`) : null) : null,
 		h('span', { class: 'gl-x-fhint' }, 'click a file for its diff'),
 		h('span', { class: 'gl-seg' }, treeBtn, listBtn))
 	draw()
@@ -894,10 +1051,11 @@ function treeRows(hash: string, nodes: FileTree<FileChange>[], depth: number): H
 		if (n.kind === 'file') { out.push(fileRow(hash, n.file, false, depth)); continue }
 		const key = `${hash}:${n.path}`
 		const open = !collapsedDirs.has(key)
-		const row = h('div', { class: 'gl-dir', style: `padding-left:${6 + depth * 14}px`, 'aria-expanded': String(open), role: 'button', tabindex: 0, title: n.path },
+		const slash = n.name.lastIndexOf('/') + 1
+		const row = h('div', { class: 'gl-dir', 'aria-expanded': String(open), role: 'button', tabindex: 0, title: n.path },
 			h('span', { class: `gl-dir-chev${open ? ' gl-open' : ''}` }, icon('chevron', 11)),
-			icon('folder', 13), h('span', { class: 'gl-dir-name' }, n.name), h('span', { class: 'gl-muted' }, String(n.count)))
-		const children = h('div', { hidden: !open }, ...treeRows(hash, n.children, depth + 1))
+			icon('folder', 13), h('span', { class: 'gl-dir-name' }, slash ? h('span', { class: 'gl-dir-parent' }, n.name.slice(0, slash)) : null, n.name.slice(slash)), h('span', { class: 'gl-dir-count' }, String(n.count)))
+		const children = h('div', { class: 'gl-dir-files', hidden: !open }, ...treeRows(hash, n.children, depth + 1))
 		row.addEventListener('click', (e) => {
 			e.stopPropagation()
 			if (collapsedDirs.has(key)) collapsedDirs.delete(key); else collapsedDirs.add(key)
@@ -917,6 +1075,8 @@ function actionBar(groups: HTMLElement[][], danger: HTMLElement[] = []): HTMLEle
 		...groups.map((g) => h('div', { class: 'gl-btn-cluster' }, ...g)),
 		danger.length ? h('div', { class: 'gl-btn-cluster gl-btn-cluster-end' }, ...danger) : null)
 }
+
+const STATUS_NAME: Record<string, string> = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C: 'Copied', U: 'New, not tracked yet', T: 'Type changed' }
 
 function fileRow(hash: string, f: FileChange, showDir = true, depth = 0): HTMLElement {
 	const uncommitted = hash === UNCOMMITTED
@@ -938,15 +1098,17 @@ function fileRow(hash: string, f: FileChange, showDir = true, depth = 0): HTMLEl
 			build: () => ({ kind: 'discardFile', path: f.path, untracked: f.status === 'U' })
 		}), true)
 	}
-	const el = h('div', { class: 'gl-file gl-file-link', style: `padding-left:${6 + depth * 14}px`, title: f.oldPath ? `${f.oldPath} → ${f.path}` : f.path, 'aria-expanded': openDiffs.has(key) ? 'true' : 'false' },
-		h('span', { class: `gl-st gl-st-${f.status}` }, f.status),
-		h('span', { class: 'gl-file-name' }, name),
+	const dot = name.lastIndexOf('.')
+	const stem = dot > 0 ? name.slice(0, dot) : name
+	const el = h('div', { class: 'gl-file gl-file-link', title: f.oldPath ? `${f.oldPath} → ${f.path}` : f.path, 'aria-expanded': openDiffs.has(key) ? 'true' : 'false' },
+		h('span', { class: `gl-st gl-st-${f.status}`, title: STATUS_NAME[f.status] ?? f.status }, f.status),
+		h('span', { class: 'gl-file-name' }, stem, h('span', { class: 'gl-file-ext' }, name.slice(stem.length))),
 		h('span', { class: 'gl-file-dir' }, showDir ? dir : (f.oldPath ? `← ${f.oldPath.split('/').pop()}` : '')),
 		uncommitted && f.staged ? h('span', { class: 'gl-staged', title: 'Staged' }, 'staged') : null,
 		h('span', { class: 'gl-file-tools' }, ...tools),
 		h('span', { class: 'gl-file-stat' },
-			f.additions !== null ? h('span', { class: 'gl-add' }, `+${f.additions}`) : null,
-			f.deletions !== null ? h('span', { class: 'gl-del' }, `−${f.deletions}`) : null))
+			h('span', { class: 'gl-add' }, f.additions ? `+${f.additions}` : ''),
+			h('span', { class: 'gl-del' }, f.deletions ? `−${f.deletions}` : '')))
 	const wrap = h('div', {}, el)
 	const view = (r: { diff: string; truncated: boolean } | { error: string }) =>
 		'error' in r ? h('div', { class: 'gl-diff gl-diff-error' }, r.error) : diffView(r.diff, r.truncated)
@@ -1438,7 +1600,7 @@ list.addEventListener('click', (e) => {
 	const row = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')
 	if (!row?.dataset.hash) return
 	cursor = row.dataset.hash
-	void showDetails(row.dataset.hash)
+	void showDetails(row.dataset.hash, false, true)
 })
 list.addEventListener('dblclick', (e) => {
 	const pill = (e.target as HTMLElement).closest<HTMLElement>('.gl-pill')
@@ -1495,7 +1657,7 @@ document.addEventListener('keydown', (e) => {
 	if (e.key === 'ArrowDown' || e.code === 'KeyJ') moveCursor(1)
 	else if (e.key === 'ArrowUp' || e.code === 'KeyK') moveCursor(-1)
 	else if (e.key === 'Enter' && cursor) { clearTimeout(stepTimer); void openAtCursor() }
-	else if (e.key === 'Escape' && expansion) { clearTimeout(stepTimer); closeDetails() }
+	else if (e.key === 'Escape' && expansion) { clearTimeout(stepTimer); closeDetails(true) }
 	else if (e.key === '/' || e.code === 'Slash') searchBox.focus()
 	else return
 	e.preventDefault()
@@ -1698,3 +1860,5 @@ list.append(h('div', { class: 'gl-empty' }, 'Loading repositories…'))
 document.body.append(root)
 if (lastWorkspace === null) void loadRepos()
 void readSettings()
+void readColumnWidths()
+void readDetailsHeight()
