@@ -91,7 +91,7 @@ ${b} .gl-menu-item, ${b} .gl-suggest-item { border-radius: 9px; }
 }
 
 const CLEAR = 'body[data-theme="clear-glass"]'
-const SHAPES = `${CLEAR} .gl-toolbar :is(.gl-picker, .gl-search-wrap, .gl-btn-cluster, .gl-view-cluster), ${CLEAR} .gl-toolbar > .gl-btn, ${CLEAR} .gl-filterbar :is(.gl-picker, .gl-search-wrap)`
+const SHAPES = `${CLEAR} .gl-toolbar :is(.gl-picker, .gl-search-wrap, .gl-btn-cluster, .gl-view-cluster), ${CLEAR} .gl-sync > .gl-btn, ${CLEAR} .gl-filterbar :is(.gl-picker, .gl-search-wrap)`
 const clear = colors('clear-glass', 'dark', {
 	bg: '#17181b', card: '#202226', raised: '#2c2e33', fg: '#dcdde1', strong: '#f3f4f6', muted: '#92959d', border: '#303238',
 	accent: '#6ea8fe', onAccent: '#10131a', selected: '#282a30', hover: '#1e1f23'
@@ -102,13 +102,15 @@ const clear = colors('clear-glass', 'dark', {
 ${CLEAR} { --glass: #ffffff14; --glass-hover: #ffffff1c; --edge: #ffffff2e; --rim: #ffffff52; --drop: #00000052; }
 ${CLEAR}[data-scheme="light"] { --glass: #ffffffa6; --glass-hover: #0000000d; --edge: #ffffff; --rim: #ffffff; --drop: #1c253324; }
 /* A light veil behind the capsules, so commits passing between them are blurred too, not cut into fragments. */
-${CLEAR} .gl-toolbar { padding: 9px 12px 8px; gap: 7px; }
+${CLEAR} .gl-toolbar { padding: 9px 10px 8px; gap: 6px; }
+${CLEAR} .gl-toolbar > .gl-search-wrap { flex-basis: 100px; }
+${CLEAR} .gl-sync .gl-btn-cluster > .gl-btn { padding: 0 9px; }
 ${CLEAR} .gl-filterbar { padding: 0 14px 10px; background: none; }
 ${CLEAR} :is(.gl-toolbar, .gl-filterbar)::before { content: ''; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--orca-background) 62%, transparent); backdrop-filter: blur(10px) saturate(1.4); }
 ${SHAPES} { height: 30px; border: 0; border-radius: 15px; background: var(--glass);
 	box-shadow: inset 0 0 0 .5px var(--edge), inset 0 1px 0 var(--rim), 0 3px 12px var(--drop), 0 1px 2px var(--drop); }
-${CLEAR} .gl-toolbar > .gl-btn-icon { width: 30px; padding: 0; }
-${CLEAR} .gl-toolbar > .gl-btn { color: var(--orca-foreground); }
+${CLEAR} .gl-sync > .gl-btn-icon { width: 30px; padding: 0; }
+${CLEAR} .gl-sync > .gl-btn { color: var(--orca-foreground); }
 ${CLEAR} :is(.gl-btn-cluster, .gl-view-cluster) { display: inline-flex; flex: none; flex-wrap: nowrap; align-items: center; gap: 1px; padding: 2px; }
 ${CLEAR} :is(.gl-btn-cluster, .gl-view-cluster) > .gl-btn { height: 24px; border-color: transparent; border-radius: 12px; background: none; }
 ${CLEAR} .gl-toolbar :is(.gl-btn-cluster, .gl-view-cluster) > .gl-btn:hover { background: var(--glass-hover); }

@@ -52,6 +52,9 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-busy .gl-ico { animation: gl-spin 1s linear infinite; }
 @keyframes gl-spin { to { transform: rotate(360deg); } }
 .gl-btn-cluster { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+/* Wraps as one, so Refresh never sits on a line alone. */
+.gl-sync { display: flex; flex: none; align-items: center; gap: 6px; }
+.gl-sync > .gl-btn-cluster { flex-wrap: nowrap; }
 /* Only the glass themes draw this group as one shape. */
 .gl-view-cluster { display: contents; }
 /* Groups line up from the left in reading order and are separated by extra space (not a divider, which

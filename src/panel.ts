@@ -183,7 +183,7 @@ fetchBtn.classList.add('gl-collapsible-late'); pullBtn.classList.add('gl-collaps
 toolbar.append(
 	pickerOf(repoSelect, 'folder'), pickerOf(branchSelect, 'branch'),
 	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
-	h('div', { class: 'gl-view-cluster' }, filterBtn, arrowBtn, prBtn, remotesBtn), h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn
+	h('div', { class: 'gl-view-cluster' }, filterBtn, arrowBtn, prBtn, remotesBtn), h('div', { class: 'gl-sync' }, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn)
 )
 
 // ---------- data loading ----------
