@@ -8,6 +8,23 @@ shows the exact command before it runs.
 
 ![Git Lines panel in Orca](docs/images/panel.png)
 
+## Install with AI
+
+Copy this into Claude Code, Codex, Cursor or any AI agent that can run commands on your computer:
+
+```text
+Install Git Lines (https://github.com/BbooKki/git-lines) for me. Reply in my language.
+
+1. Ask me which one I want: the terminal app, the Orca panel, or both. Offer the Orca panel only if the `orca` command exists.
+2. Terminal app: check that git and Node.js 20 or newer are installed. If something is missing, tell me and ask before installing it.
+   Then run `npm install -g git-lines` and check it with `git-lines --version`. If it fails on permissions, don't use sudo; explain my options.
+3. Orca panel: run `orca plugin install BbooKki/git-lines`. It stops and lists the access the plugin asks for.
+   Show me that list, and run the approval command it prints only after I say yes.
+4. Don't open `git-lines` yourself: it is a full-screen app. Tell me how to start it, and that Ghostty or iTerm2 draws the sharpest graph.
+```
+
+Prefer to do it yourself? See [Orca panel](#install) or [Terminal app](#terminal-app).
+
 ## Orca panel
 
 - **Graph:** every branch as a coloured line, with merges and forks drawn as rounded curves; your checked-out
