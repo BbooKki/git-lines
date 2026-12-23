@@ -9,6 +9,9 @@ import { backgroundFromEnv, queryBackground } from './background.ts'
 import { runTui } from './app.ts'
 import { detectGraphMode, detectGraphTheme, detectHeadDot } from './image_graph.ts'
 import { renderGraphView, renderHeaderBar, setGraphTheme } from './render.ts'
+import { findUpdate, updateCacheFile, updateCommand } from './update_check.ts'
+
+const ownVersion = (): string => JSON.parse(fs.readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).version
 
 async function main(): Promise<void> {
 	const args = process.argv.slice(2)
@@ -29,7 +32,7 @@ async function main(): Promise<void> {
 	}
 
 	if (args.includes('--version') || args.includes('-v')) {
-		process.stdout.write(`${JSON.parse(fs.readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).version}\n`)
+		process.stdout.write(`${ownVersion()}\n`)
 		return
 	}
 
@@ -79,7 +82,9 @@ async function main(): Promise<void> {
 		return
 	}
 
-	await runTui(root, detectGraphMode(args), { remotes, headDot: detectHeadDot(args) })
+	const command = updateCommand(fileURLToPath(import.meta.url))
+	const update = command ? findUpdate(ownVersion(), command, updateCacheFile()) : undefined
+	await runTui(root, detectGraphMode(args), { remotes, headDot: detectHeadDot(args), update })
 }
 
 void main()

@@ -1,6 +1,8 @@
 // Minimal Node.js globals/modules for type-checking tui/ without @types/node.
 declare function setTimeout(fn: () => void, ms: number): unknown
 declare function clearTimeout(id: unknown): void
+declare function fetch(url: string, options?: { signal?: unknown }): Promise<{ ok: boolean; json(): Promise<unknown> }>
+declare const AbortSignal: { timeout(ms: number): unknown }
 
 interface Buffer extends Uint8Array {
 	toString(encoding?: 'base64' | 'utf8' | 'ascii'): string
@@ -97,7 +99,7 @@ declare module 'node:fs' {
 }
 
 declare module 'node:os' {
-	const os: { tmpdir(): string }
+	const os: { tmpdir(): string; homedir(): string }
 	export default os
 }
 

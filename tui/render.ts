@@ -13,6 +13,7 @@ import {
 } from './ansi.ts'
 import type { MenuEntry, QuickButton } from './actions_menu.ts'
 import type { GraphMode, GraphRowDescriptor } from './image_graph.ts'
+import type { Update } from './update_check.ts'
 
 export interface ListItem {
 	kind: 'uncommitted' | 'commit'
@@ -309,10 +310,10 @@ export function renderGraphView(
 		const mi = mergeInfo(c.subject)
 		let subjectStyled: string
 		if (mi) {
-			const badge = style(mi.badge, mode, fg(BADGE_PR_HEX, mode), BOLD)
-			const branchWidth = Math.max(4, availSubject - (mi.badge.length + 1))
+			const badge = style(truncateText(mi.badge, availSubject), mode, fg(BADGE_PR_HEX, mode), BOLD)
+			const branchWidth = availSubject - (mi.badge.length + 1)
 			const branchText = style(truncateText(mi.branch, branchWidth), mode, fg(MUTED_HEX, mode), DIM)
-			subjectStyled = `${badge} ${branchText}`
+			subjectStyled = branchWidth > 0 ? `${badge} ${branchText}` : badge
 		} else {
 			subjectStyled = style(truncateText(c.subject, availSubject), mode, fg(TEXT_HEX, mode))
 		}
@@ -496,12 +497,13 @@ export function renderDiffView(
 	return lines
 }
 
-export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text'): string[] {
+export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text', update: Update | null = null): string[] {
 	const keys: [string, string][] = [
 		['↑ / k, ↓ / j', 'Move selection / scroll'],
 		['PgUp / PgDn', 'Page up / down'],
 		['g / G', 'Jump to top / bottom'],
 		['Enter', 'Open commit details / file diff'],
+		['click', 'Select a commit; click it again to open it'],
 		['d', 'Open inline diff for selected commit or file'],
 		['h', 'Jump to your current commit (HEAD)'],
 		['b', 'Show only this branch / all branches'],
@@ -520,6 +522,7 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text'): 
 	const lines = [
 		` ${style('Git Lines TUI — Keybindings', mode, fg(LANE_HEX[0], mode), BOLD)}`,
 		` ${style(`Graph mode: ${graphMode === 'image' ? 'image' : 'text (box-drawing)'}`, mode, fg(MUTED_HEX, mode))}`,
+		...(update ? [` ${style(`${update.version} is out. To update: ${update.command}`, mode, fg(TEXT_HEX, mode))}`] : []),
 		''
 	]
 	for (const [k, desc] of keys) {

@@ -543,3 +543,13 @@ test('the selected row is visible on any terminal background, also with 256 colo
 		}
 	} finally { setLightBackground(false) }
 })
+
+test('a merge with a long pull request number keeps the author, time and hash columns in line', () => {
+	const page = narrowPage()
+	page.commits[0].subject = 'Merge pull request #12845 from org/feature/very-long-branch-name-here'
+	for (let width = 30; width <= 120; width++) {
+		const { lines, itemLineMap } = renderGraphView(page, { width, selectedIndex: -1, mode: 'truecolor', now: NOW_MS })
+		const ends = itemLineMap.slice(1).map((i) => stripAnsi(lines[i])).filter((l) => /(\d)\1{6}\s*$/.test(l)).map((l) => visibleWidth(l.trimEnd()))
+		assert.equal(new Set(ends).size <= 1, true, `width ${width}: rows end at ${ends.join(', ')}`)
+	}
+})

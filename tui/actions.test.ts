@@ -236,8 +236,8 @@ test('commit in the terminal: first button on uncommitted changes, and the confi
 // The app needs a terminal, so the child's pipes pose as one.
 const FAKE_TTY = `data:text/javascript,${encodeURIComponent('process.stdin.isTTY = true; Object.assign(process.stdout, { isTTY: true, columns: 120, rows: 30 })')}`
 
-/** Runs the app on `repo`, sends `keys`, opens the selected commit and returns the screen output after that. */
-async function openAfterKeys(repo: string, keys: string): Promise<string> {
+/** Runs the app on `repo`, sends `keys`, opens a commit with `open` and returns the screen output after that. */
+async function openAfterKeys(repo: string, keys: string, open = '\r'): Promise<string> {
 	const child = spawn(process.execPath, ['--import', FAKE_TTY, fileURLToPath(new URL('./cli.ts', import.meta.url)), repo, '--graph=text'])
 	let out = ''
 	child.stdout.on('data', (d: unknown) => { out += String(d) })
@@ -250,7 +250,7 @@ async function openAfterKeys(repo: string, keys: string): Promise<string> {
 		child.stdin.write(keys)
 		await new Promise<void>((r) => { setTimeout(r, 200) })
 		out = ''
-		child.stdin.write('\r')
+		child.stdin.write(open)
 		await until('Message body')
 		return stripAnsi(out)
 	} finally {
@@ -258,11 +258,17 @@ async function openAfterKeys(repo: string, keys: string): Promise<string> {
 	}
 }
 
-test('the wheel moves the selected commit, one step per turn, like the arrow keys', async () => {
-	const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'gitlines-wheel-'))
+/** 20 commits, newest first: the header is row 1, the date row 2 and commit-20 row 3. */
+function twentyCommits(): string {
+	const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'gitlines-mouse-'))
 	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { cwd: repo })
 	git('init', '-q')
 	for (let i = 1; i <= 20; i++) git('commit', '-q', '--allow-empty', '-m', `commit-${String(i).padStart(2, '0')}`, '-m', `Message body ${i}.`)
+	return repo
+}
+
+test('the wheel moves the selected commit, one step per turn, like the arrow keys', async () => {
+	const repo = twentyCommits()
 	const down = '\x1b[<65;5;5M'
 	const up = '\x1b[<64;5;5M'
 	const [wheel, arrows, back] = await Promise.all([
@@ -272,4 +278,17 @@ test('the wheel moves the selected commit, one step per turn, like the arrow key
 	assert.match(arrows, /Message body 17\./)
 	assert.match(wheel, /Message body 17\./)
 	assert.match(back, /Message body 19\./)
+})
+
+test('a click selects a commit, a second click opens it, and a click beside the list does nothing', async () => {
+	const repo = twentyCommits()
+	const click = (row: number) => `\x1b[<0;30;${row}M\x1b[<0;30;${row}m`
+	const [selected, opened, header, date, below] = await Promise.all([
+		openAfterKeys(repo, click(6)), openAfterKeys(repo, click(6), click(6)),
+		openAfterKeys(repo, click(1)), openAfterKeys(repo, click(2)), openAfterKeys(repo, click(30))
+	])
+	fs.rmSync(repo, { recursive: true, force: true })
+	assert.match(selected, /Message body 17\./)
+	assert.match(opened, /Message body 17\./)
+	for (const out of [header, date, below]) assert.match(out, /Message body 20\./)
 })

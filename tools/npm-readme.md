@@ -20,12 +20,16 @@ Run it inside any git repository, or pass a folder: `npx git-lines ~/projects/my
 |---|---|
 | `↑↓` / `j k` | Move |
 | `Enter` / `d` | Commit details / diff |
+| Click | Select a commit; click it again to open it |
 | `a` | All actions |
 | `c` | Commit (on uncommitted changes, after `Enter`) |
 | `/` | Search |
 | `b` / `o` | This branch only / show or hide remote branches |
 | `f` / `r` | Fetch / refresh |
 | `?` / `q` | Help / quit |
+
+To update: `npm i -g git-lines@latest`. The app asks npm at most once a day whether a new version is out and shows it in
+the bottom bar; it sends nothing about you or your project. `GIT_LINES_NO_UPDATE_CHECK=1` turns it off.
 
 There is also a panel for [Orca](https://orca.dev/plugins/bbookki/git-lines). More, and all options:
 [github.com/BbooKki/git-lines](https://github.com/BbooKki/git-lines). MIT licence.

@@ -20,6 +20,7 @@ import {
 	renderFooterBar, renderGraphView, renderHeaderBar, renderHelpView, renderInputPromptView,
 	type ButtonBarOutput, type GraphViewOutput, type ListItem
 } from './render.ts'
+import type { Update } from './update_check.ts'
 
 type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'actions' | 'confirm' | 'prompt'
 
@@ -230,7 +231,7 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 export async function runTui(
 	repo: string,
 	requestedGraphMode: GraphRequest = detectGraphMode(),
-	opts: { remotes?: boolean; headDot?: HeadDot } = {}
+	opts: { remotes?: boolean; headDot?: HeadDot; update?: Promise<Update | null> } = {}
 ): Promise<void> {
 	if (!process.stdin.isTTY || !process.stdout.isTTY) {
 		throw new Error('git-lines TUI requires an interactive terminal (TTY).')
@@ -240,6 +241,7 @@ export async function runTui(
 	let protocol: ImageProtocol | null = null
 	state.remotes = opts.remotes ?? true
 	let cleanedUp = false
+	let newVersion: Update | null = null
 
 	// A change that arrives mid-reload, mid-search or outside the graph is kept and replayed by render().
 	let missedChange = false
@@ -385,7 +387,7 @@ export async function runTui(
 		} else if (state.loading && !state.page) {
 			bodyLines = [' Loading repository…']
 		} else if (state.view === 'help') {
-			bodyLines = renderHelpView(state.mode, state.graphMode === 'image' && state.cellSize ? 'image' : 'text')
+			bodyLines = renderHelpView(state.mode, state.graphMode === 'image' && state.cellSize ? 'image' : 'text', newVersion)
 			scroll = clampScroll(state.helpScroll, bodyLines.length, bodyHeight)
 			state.helpScroll = scroll
 		} else if (state.view === 'confirm' && state.confirm) {
@@ -464,6 +466,7 @@ export async function runTui(
 			}
 			const where = headHint(scroll, bodyHeight)
 			if (where) statusText = `${where} · ${statusText}`
+			if (newVersion) statusText = `${updateText(newVersion, width)} · ${statusText}`
 		} else if (!statusText && state.view === 'details' && state.details) {
 			statusText = `${state.details.files.length} files`
 		} else if (!statusText && state.view === 'diff' && state.diff) {
@@ -920,8 +923,13 @@ export async function runTui(
 			const [x, y] = key.slice(6).split(';').map(Number)
 			const hit = state.view === 'details' ? buttonBar?.hits.find((h) => h.row === y && x >= h.start && x <= h.end) : undefined
 			const b = hit && buttonBar ? buttonBar.buttons[hit.index] : undefined
-			if (b) await pressButton(b)
-			return false
+			if (b) { await pressButton(b); return false }
+			if (state.view !== 'graph' || y < 2 || y > (process.stdout.rows ?? 30) - 1) return false
+			const item = state.graphCache?.output.itemLineMap.indexOf(state.graphScroll + y - 2) ?? -1
+			if (item < 0) return false
+			if (item === state.selected) { await openDetails(); return false }
+			state.selected = item
+			return true
 		}
 
 		if (key === 'q') { cleanup(); process.exit(0) }
@@ -1147,6 +1155,13 @@ export async function runTui(
 	// Start on your commit even when other people's newer commits pushed it past the first page.
 	if (headIndex() < 0 && state.page?.more && state.searchQuery === null) await jumpToHead()
 	void watcher.watch(repo)
+	newVersion = await opts.update ?? null
+	if (newVersion && !cleanedUp) render()
+}
+
+/** Narrow windows get only the version; the help screen always has the command. */
+function updateText(update: Update, width: number): string {
+	return width >= 110 ? `${update.version} is out · ${update.command}` : `${update.version} is out`
 }
 
 function clampScroll(scroll: number, totalLines: number, viewHeight: number): number {

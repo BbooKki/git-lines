@@ -97,6 +97,7 @@ adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge
 | `b` | This branch only / all branches |
 | `o` | Show / hide remote branches (shown by default; `--no-remotes` starts with them hidden) |
 | `Enter` / `d` | Commit details / diff |
+| Click | Select a commit; click it again to open it |
 | `c` | Commit, after `Enter` on uncommitted changes; warns about secrets and very large files first |
 | `a` | Git actions, each with the exact command and a confirmation |
 | `/` | Search message, author or hash |
@@ -105,6 +106,10 @@ adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge
 
 In commit details, a row of buttons (stage, discard, stash, checkout, cherry-pick, revert, reset…) runs with its key
 or a mouse click.
+
+When a new version is out, the bottom bar says so. For this the app asks npm for the latest version at most once a day
+and sends nothing about you or your project. Set `GIT_LINES_NO_UPDATE_CHECK=1` to turn it off. To update:
+`npm i -g git-lines@latest`.
 
 ## Using another tool?
 
