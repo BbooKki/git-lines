@@ -8,7 +8,7 @@ import { SIDE, layoutGraph, type Row } from '../src/core/graph.ts'
 import type { RepoPage } from '../src/core/runner.ts'
 import {
 	BADGE_PR_HEX, BAR_BG_HEX, BOLD, DIFF_ADD_HEX, DIFF_DEL_HEX, DIFF_HUNK_HEX, DIM, HEADER_HEX,
-	LANE_HEX, MUTED_HEX, RESET, SEL_BG_HEX, STASH_HEX, TAG_HEX, TEXT_HEX, UNCOMMITTED_HEX,
+	LANE_HEX, MUTED_HEX, RESET, SEL_BG_HEX, STASH_HEX, TAG_HEX, TEXT_HEX, UNCOMMITTED_HEX, UNCOMMITTED_TEXT_HEX,
 	bg, fg, fitLine, padLeft, padRight, style, truncateText, visibleWidth, type ColorMode
 } from './ansi.ts'
 import type { MenuEntry, QuickButton } from './actions_menu.ts'
@@ -248,8 +248,10 @@ export function renderGraphView(
 			const graphCol = blankGraph
 				? ' '.repeat(graphCols)
 				: padRight(style('◌', mode, fg(UNCOMMITTED_HEX, mode), BOLD), graphCols)
-			const label = `Uncommitted changes (${page.uncommitted} file${page.uncommitted === 1 ? '' : 's'})`
-			const rowText = ` ${graphCol}  ${style(truncateText(label, Math.max(1, width - graphCols - 4)), mode, fg(UNCOMMITTED_HEX, mode), BOLD)}`
+			const room = Math.max(1, width - graphCols - 4)
+			const label = truncateText('Uncommitted changes', room)
+			const count = truncateText(` (${page.uncommitted} file${page.uncommitted === 1 ? '' : 's'})`, room - visibleWidth(label))
+			const rowText = ` ${graphCol}  ${style(label, mode, fg(UNCOMMITTED_TEXT_HEX, mode))}${style(count, mode, fg(MUTED_HEX, mode))}`
 			lines.push(highlightRow(rowText, width, isSelected, mode))
 			continue
 		}

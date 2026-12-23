@@ -1,0 +1,25 @@
+name: Support for another tool
+description: Ask for Git Lines inside OpenCode, Pi or another tool
+title: "Support: "
+body:
+  - type: markdown
+    attributes:
+      value: Please check the [pinned poll](https://github.com/BbooKki/git-lines/issues/1) first. If your tool is there, a 👍 on its comment is enough.
+  - type: input
+    id: tool
+    attributes:
+      label: Which tool, and which version?
+      placeholder: OpenCode 2.1
+    validations:
+      required: true
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like to see inside it?
+      placeholder: The graph in the sidebar, or a full screen I can open with a command
+    validations:
+      required: true
+  - type: textarea
+    id: gap
+    attributes:
+      label: What does running git-lines in a second tab not solve for you?

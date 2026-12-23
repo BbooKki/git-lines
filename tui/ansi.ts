@@ -8,6 +8,7 @@ export type ColorMode = 'truecolor' | '256' | 'none'
 export const LANE_HEX = GRAPH_THEMES.vivid
 
 export const UNCOMMITTED_HEX = '#fbbf24'
+export const UNCOMMITTED_TEXT_HEX = '#d9b96a'
 export const TAG_HEX = '#b6c2d1'
 export const STASH_HEX = '#8f9bb3'
 export const TEXT_HEX = '#e6edf3'

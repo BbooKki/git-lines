@@ -93,6 +93,11 @@ adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge
 In commit details, a row of buttons (stage, discard, stash, checkout, cherry-pick, revert, reset…) runs with its key
 or a mouse click.
 
+## Using another tool?
+
+The terminal app works next to OpenCode, Pi, Codex, Claude Code and others: run `git-lines` in a second tab.
+Want it built in? [Vote for your tool or suggest one](https://github.com/BbooKki/git-lines/issues/1).
+
 ## Develop
 
     orca plugin dev watch . --check --shot .orca/shots
