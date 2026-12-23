@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { authorSuggestions, buildFileTree, dateGroup, escapeRegex, looksLikeHash, mergeInfo, shortTime } from './core/format'
+import { authorSuggestions, buildFileTree, dateGroup, escapeRegex, looksLikeHash, mergeInfo, repeatsLocalBranch, shortTime } from './core/format'
 
 test('merge subjects become a badge and the merged branch', () => {
 	assert.deepEqual(mergeInfo('Merge pull request #174 from acme/fix/APP-1360-offline-nonfatal'), { badge: 'PR #174', branch: 'fix/APP-1360-offline-nonfatal' })
@@ -68,4 +68,12 @@ test('author suggestions merge case-only spellings, match anywhere, rank prefix 
 	assert.deepEqual(authorSuggestions(authors, '  '), [], 'nothing typed: no list')
 	assert.deepEqual(authorSuggestions(authors, 'lee'), [], 'an exact match needs no suggestion')
 	assert.equal(authorSuggestions(Array.from({ length: 20 }, (_, i) => `a${i}`), 'a').length, 8)
+})
+
+test('only a remote label with its local branch on the same commit counts as a repeat', () => {
+	const local = [{ kind: 'head', name: 'fix/date' }, { kind: 'tag', name: 'v1' }]
+	assert.equal(repeatsLocalBranch('origin/fix/date', local), true)
+	assert.equal(repeatsLocalBranch('origin/release-notes', local), false)
+	assert.equal(repeatsLocalBranch('origin/v1', local), false, 'a tag is not a local branch')
+	assert.equal(repeatsLocalBranch('origin/fix/date', [{ kind: 'head', name: 'date' }]), false, 'only the remote name is dropped')
 })

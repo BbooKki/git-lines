@@ -108,8 +108,8 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-group-graph svg { position: absolute; inset: 0; height: 100%; }
 /* The divider runs under the label only, never across the lanes. */
 .gl-group-label { flex: 1; display: flex; align-items: center; box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--orca-border) 60%, transparent); }
-.gl-badge { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11.5px; font-weight: 600; line-height: 1;
-	color: var(--fg-strong); background: color-mix(in srgb, var(--orca-primary) 30%, transparent); }
+.gl-badge { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11.5px; font-weight: 500; line-height: 1;
+	color: var(--fg-strong); background: color-mix(in srgb, var(--orca-primary) 22%, transparent); }
 .gl-row { --row-bg: var(--orca-background); display: grid; grid-template-columns: auto minmax(0, 1fr) 110px 74px 62px; align-items: center;
 	height: 26px; padding-right: 8px; cursor: default; white-space: nowrap; background: var(--row-bg); transition: background-color .08s ease; }
 .gl-row:hover { --row-bg: color-mix(in srgb, var(--orca-foreground) 5%, var(--orca-background)); }
@@ -126,9 +126,9 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-row-stash .gl-subject { color: var(--orca-muted-foreground); }
 .gl-btn-attn { border-color: color-mix(in srgb, var(--orca-primary) 55%, var(--orca-border)); color: var(--orca-foreground); }
 .gl-btn-attn .gl-ico { color: var(--orca-primary); opacity: 1; }
-.gl-cell-author, .gl-cell-date, .gl-cell-hash { overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--orca-muted-foreground) 55%, var(--orca-foreground)); padding-left: 8px; }
+.gl-cell-author, .gl-cell-date, .gl-cell-hash { overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--orca-muted-foreground) 72%, var(--orca-foreground)); padding-left: 8px; }
 .gl-cell-date { font-variant-numeric: tabular-nums; }
-.gl-cell-hash { font-family: var(--orca-font-mono); font-size: 11.5px; opacity: .85; }
+.gl-cell-hash { font-family: var(--orca-font-mono); font-size: 11.5px; opacity: .9; }
 
 .gl-pill { flex: none; display: inline-flex; align-items: center; justify-content: center; max-width: 220px;
 	padding: 0 7px; height: 18px; line-height: 1; border-radius: 9px; font-size: 11.5px; border: 1px solid var(--lane); cursor: default; }
@@ -142,12 +142,12 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 /* Text is centred on capital height, so lowercase names (dev, main) sat ~1px low; half a pixel up balances both. */
 .gl-pill-text { transform: translateY(-1px); }
 @media (min-resolution: 2dppx) { .gl-pill-text { transform: translateY(-0.5px); } }
-/* Local branches: a soft wash of the lane colour, a softened border and lane-tinted text (easy on the eyes). */
-.gl-pill-head { background: color-mix(in srgb, var(--lane) 16%, transparent); border-color: color-mix(in srgb, var(--lane) 55%, transparent); color: color-mix(in srgb, var(--lane) 45%, var(--fg-strong)); }
+/* Only the checked-out branch is loud. Other refs preserve their meaning without competing with the message. */
+.gl-pill-head { background: color-mix(in srgb, var(--lane) 10%, transparent); border-color: color-mix(in srgb, var(--lane) 34%, transparent); color: color-mix(in srgb, var(--lane) 32%, var(--fg-strong)); }
 .gl-pill-current { background: color-mix(in srgb, var(--lane) 24%, transparent); border: 1.5px solid color-mix(in srgb, var(--lane) 80%, transparent); color: color-mix(in srgb, var(--lane) 35%, var(--fg-strong)); font-weight: 600; gap: 5px; }
 .gl-pill-current::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--lane); }
 /* Remote: dashed border, text in the lane colour (lifted towards white so it stays readable). */
-.gl-pill-remote { border-style: dashed; border-color: color-mix(in srgb, var(--lane) 50%, transparent); color: color-mix(in srgb, var(--lane) 50%, var(--orca-muted-foreground)); background: transparent; }
+.gl-pill-remote { max-width: 180px; border-style: dashed; border-color: color-mix(in srgb, var(--lane) 32%, transparent); color: color-mix(in srgb, var(--lane) 32%, var(--orca-muted-foreground)); background: transparent; }
 .gl-pill-tag { border-color: color-mix(in srgb, var(--orca-foreground) 30%, transparent); color: color-mix(in srgb, var(--orca-muted-foreground) 40%, var(--orca-foreground)); border-radius: 3px; }
 
 .gl-more-row { display: flex; justify-content: center; padding: 10px; }
@@ -270,7 +270,10 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-count { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
 	font-size: 10.5px; font-weight: 600; line-height: 1; background: var(--orca-primary); color: var(--orca-primary-foreground, #fff); }
 .gl-count:empty { display: none; }
-/* Narrow sidebar: drop author, then hash. */
-@container (max-width: 640px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 70px 62px; } .gl-cell-author { display: none !important; } }
-@container (max-width: 460px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 64px; } .gl-cell-hash { display: none !important; } .gl-pill { max-width: 38%; } }
+/* Sidebars prioritise the description: hash first, then author, then date. All remain in commit details. */
+@container (max-width: 900px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 100px 70px; } .gl-cell-hash { display: none !important; } }
+@container (max-width: 680px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 68px; } .gl-cell-author { display: none !important; } }
+/* A remote label that repeats the local branch beside it becomes a titled icon; remote-only branches keep their name. */
+@container (max-width: 900px) { .gl-pill-repeat .gl-pill-text { display: none; } .gl-pill-repeat:has(> .gl-ico) { gap: 0; padding: 0 5px; } }
+@container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr); } .gl-cell-date { display: none !important; } .gl-pill { max-width: 44%; } }
 `

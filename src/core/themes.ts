@@ -5,7 +5,7 @@ export const GRAPH_THEMES = {
 	earth: ['#7fb3cf', '#b9553a', '#93a84f', '#3f8273', '#e0b78c', '#94659a'],
 	// Every pair stays apart under protan and deutan vision; re-measure before changing a colour.
 	colorblind: ['#0bcba5', '#c981f8', '#b63e20', '#317181', '#b69820', '#8134f4'],
-	midnight: ['#8ab8ff', '#ff8a8a', '#c4a5ff', '#ffb38a', '#f09ad8', '#7fe0b5'],
+	midnight: ['#93a7c4', '#cc8b8a', '#ba95c5', '#d9b480', '#5daeae', '#99c191'],
 	tokyo: ['#7aa2f7', '#f7768e', '#bb9af7', '#ff9e64', '#41a6b5', '#9ece6a'],
 	charcoal: ['#5ea1ff', '#fc5fa3', '#fd8f3f', '#67b7a4', '#d0a8ff', '#a5e075'],
 	'clear-glass': ['#6ea8fe', '#e08ca6', '#ad97e6', '#74c5a5', '#cf8ad2', '#e3a673'],

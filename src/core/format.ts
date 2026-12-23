@@ -7,6 +7,11 @@ export interface MergeInfo {
 	branch: string
 }
 
+/** `origin/dev` beside a local `dev` on the same commit adds nothing, so narrow panels may shrink it to an icon. */
+export function repeatsLocalBranch(remote: string, refsOnCommit: { kind: string; name: string }[]): boolean {
+	return refsOnCommit.some((r) => r.kind === 'head' && remote.endsWith(`/${r.name}`) && !remote.slice(0, -r.name.length - 1).includes('/'))
+}
+
 /** Recognises the merge subjects GitHub, Bitbucket and plain git (and GitLab's "Merge branch") write. */
 export function mergeInfo(subject: string): MergeInfo | null {
 	let m = /^Merge pull request #(\d+) from (\S+)/.exec(subject) // GitHub

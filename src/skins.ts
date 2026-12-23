@@ -20,8 +20,8 @@ ${root} body[data-theme="${theme}"] .gl-row.gl-row-selected, ${root} body[data-t
 `
 
 const midnight = colors('midnight', 'dark', {
-	bg: '#0b0b0c', card: '#131315', raised: '#1c1c1f', fg: '#d6d6da', strong: '#f4f4f6', muted: '#8a8a93', border: '#222226',
-	accent: '#8ab8ff', onAccent: '#0b0b0c', selected: '#1d1f24', hover: '#141416'
+	bg: '#0b0b0c', card: '#131315', raised: '#1c1c1f', fg: '#d6d6da', strong: '#f4f4f6', muted: '#96969f', border: '#222226',
+	accent: '#93a7c4', onAccent: '#0b0b0c', selected: '#1d1f24', hover: '#141416'
 }) + `
 body[data-theme="midnight"] .gl-colhead { background: var(--orca-background); }
 body[data-theme="midnight"] .gl-row-selected { box-shadow: inset 2px 0 0 var(--orca-primary); }
@@ -30,11 +30,11 @@ body[data-theme="midnight"] .gl-toolbar .gl-btn:not(.gl-btn-ghost):hover { backg
 `
 
 const tokyo = colors('tokyo', 'dark', {
-	bg: '#1a1b26', card: '#16161e', raised: '#292e42', fg: '#a9b1d6', strong: '#c8d3f5', muted: '#737aa2', border: '#2a2e42',
-	accent: '#7aa2f7', onAccent: '#16161e', selected: '#283457', hover: '#1f2231'
+	bg: '#171925', card: '#12141f', raised: '#252b44', fg: '#b1bddf', strong: '#d3ddfa', muted: '#8891b5', border: '#2f3550',
+	accent: '#7aa2f7', onAccent: '#16161e', selected: '#283457', hover: '#20243a'
 }) + `
 body[data-theme="tokyo"] .gl { --danger: #f7768e; --ok: #9ece6a; }
-body[data-theme="tokyo"] .gl-toolbar, body[data-theme="tokyo"] .gl-filterbar, body[data-theme="tokyo"] .gl-colhead, body[data-theme="tokyo"] .gl-status { background: #16161e; }
+body[data-theme="tokyo"] .gl-toolbar, body[data-theme="tokyo"] .gl-filterbar, body[data-theme="tokyo"] .gl-colhead, body[data-theme="tokyo"] .gl-status { background: #12141f; }
 body[data-theme="tokyo"] .gl-row-selected { box-shadow: inset 2px 0 0 var(--orca-primary); }
 body[data-theme="tokyo"] .gl-group-label { color: #bb9af7; }
 body[data-theme="tokyo"] .gl-row .gl-cell-date { color: #7fb4d6; }
@@ -72,9 +72,9 @@ ${b} .gl-group-label { box-shadow: none; text-transform: none; letter-spacing: 0
 ${b} .gl-row { border-radius: 9px; }
 ${b} .gl-expand { border: 0; border-radius: 12px; box-shadow: none; background: var(--orca-card); }
 ${b} .gl-pill { border: 0; padding: 0 8px; }
-${b} .gl-pill-head { background: color-mix(in srgb, var(--lane) 18%, transparent); }
+${b} .gl-pill-head { background: color-mix(in srgb, var(--lane) 12%, transparent); }
 ${b} .gl-pill-current { background: color-mix(in srgb, var(--lane) 28%, transparent); }
-${b} .gl-pill-remote, ${b} .gl-pill-tag { background: color-mix(in srgb, var(--orca-foreground) 8%, transparent); color: color-mix(in srgb, var(--orca-foreground) 72%, var(--orca-background)); }
+${b} .gl-pill-remote, ${b} .gl-pill-tag { background: color-mix(in srgb, var(--orca-foreground) 5%, transparent); color: color-mix(in srgb, var(--orca-foreground) 72%, var(--orca-background)); }
 ${b} .gl-pill-tag { border-radius: 5px; }
 ${b} .gl-status { border: 0; padding: 5px 18px 7px; }
 ${b} .gl-menu, ${b} .gl-dialog, ${b} .gl-suggest { border-radius: 14px; }
@@ -94,15 +94,15 @@ const clear = colors('clear-glass', 'dark', {
 ${CLEAR} { --glass: #ffffff14; --glass-hover: #ffffff1c; --edge: #ffffff2e; --rim: #ffffff52; --drop: #00000052; }
 html.light ${CLEAR} { --glass: #ffffffa6; --glass-hover: #0000000d; --edge: #ffffff; --rim: #ffffff; --drop: #1c253324; }
 /* A light veil behind the capsules, so commits passing between them are blurred too, not cut into fragments. */
-${CLEAR} .gl-toolbar { padding: 12px 14px 10px; gap: 8px; }
+${CLEAR} .gl-toolbar { padding: 9px 12px 8px; gap: 7px; }
 ${CLEAR} .gl-filterbar { padding: 0 14px 10px; background: none; }
 ${CLEAR} :is(.gl-toolbar, .gl-filterbar)::before { content: ''; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--orca-background) 62%, transparent); backdrop-filter: blur(10px) saturate(1.4); }
-${SHAPES} { height: 34px; border: 0; border-radius: 17px; background: var(--glass);
-	box-shadow: inset 0 0 0 .5px var(--edge), inset 0 1px 0 var(--rim), 0 6px 18px var(--drop), 0 1px 2px var(--drop); }
-${CLEAR} .gl-toolbar > .gl-btn-icon { width: 34px; padding: 0; }
+${SHAPES} { height: 30px; border: 0; border-radius: 15px; background: var(--glass);
+	box-shadow: inset 0 0 0 .5px var(--edge), inset 0 1px 0 var(--rim), 0 3px 12px var(--drop), 0 1px 2px var(--drop); }
+${CLEAR} .gl-toolbar > .gl-btn-icon { width: 30px; padding: 0; }
 ${CLEAR} .gl-toolbar > .gl-btn { color: var(--orca-foreground); }
-${CLEAR} :is(.gl-btn-cluster, .gl-view-cluster) { display: inline-flex; flex: none; flex-wrap: nowrap; align-items: center; gap: 1px; padding: 3px; }
-${CLEAR} :is(.gl-btn-cluster, .gl-view-cluster) > .gl-btn { border-color: transparent; border-radius: 14px; background: none; }
+${CLEAR} :is(.gl-btn-cluster, .gl-view-cluster) { display: inline-flex; flex: none; flex-wrap: nowrap; align-items: center; gap: 1px; padding: 2px; }
+${CLEAR} :is(.gl-btn-cluster, .gl-view-cluster) > .gl-btn { height: 24px; border-color: transparent; border-radius: 12px; background: none; }
 ${CLEAR} .gl-toolbar :is(.gl-btn-cluster, .gl-view-cluster) > .gl-btn:hover { background: var(--glass-hover); }
 ${CLEAR} .gl-view-cluster > .gl-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--orca-primary) 18%, transparent); }
 ${CLEAR} .gl-x-actions .gl-btn-cluster { flex-wrap: wrap; gap: 4px; padding: 0; }

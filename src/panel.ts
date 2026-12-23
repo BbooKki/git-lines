@@ -3,7 +3,7 @@ import { SIDE, layoutGraph, type Row } from './core/graph'
 import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
-import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from './core/format'
+import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { parseHeadDot, type HeadDot } from './core/head_dot'
 import { parsePanelTheme, resolveGraphTheme, themeColor, type GraphTheme, type PanelTheme } from './core/themes'
@@ -423,10 +423,11 @@ function messageCell(commit: DisplayCommit, pills: HTMLElement[]): HTMLElement {
 function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLElement {
 	const data = state.data as LoadOutput
 	const refMap = refsByCommit(data.refs)
-	const pills = (refMap.get(commit.hash) ?? []).map((ref) => {
+	const refs = refMap.get(commit.hash) ?? []
+	const pills = refs.map((ref) => {
 		const current = ref.kind === 'head' && ref.name === data.head.branch
 		return h('span', {
-			class: `gl-pill gl-pill-${ref.kind}${current ? ' gl-pill-current' : ''}`,
+			class: `gl-pill gl-pill-${ref.kind}${current ? ' gl-pill-current' : ''}${ref.kind === 'remote' && repeatsLocalBranch(ref.name, refs) ? ' gl-pill-repeat' : ''}`,
 			style: `--lane:${laneColor(laneIndex)}`,
 			title: ref.kind === 'tag' ? `Tag ${ref.name}` : ref.kind === 'remote' ? `Remote branch ${ref.name}` : current ? `${ref.name} (checked out)` : `Branch ${ref.name}`,
 			'data-ref': ref.name, 'data-kind': ref.kind

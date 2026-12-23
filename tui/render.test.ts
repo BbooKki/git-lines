@@ -429,6 +429,21 @@ test('theme settings offer only names the code knows, and auto follows the panel
 	assert.equal(resolveGraphTheme('auto', 'clear-glass', false), 'clear-glass')
 })
 
+test('line colours made for a panel theme are easy to tell apart', () => {
+	const oklab = (hex: string) => {
+		const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+		const [l, m, s] = [0.4122 * r + 0.5363 * g + 0.0515 * b, 0.2119 * r + 0.6807 * g + 0.1074 * b, 0.0883 * r + 0.2817 * g + 0.63 * b].map(Math.cbrt)
+		return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s]
+	}
+	for (const name of ['midnight', 'tokyo', 'charcoal', 'clear-glass', 'clear-glass-light', 'frosted-glass'] as const) {
+		const lab = GRAPH_THEMES[name].map(oklab)
+		lab.forEach((a, i) => lab.slice(i + 1).forEach((b, j) => {
+			const distance = 100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+			assert.ok(distance > 6, `${name}: lines ${i} and ${i + j + 1} are only ${distance.toFixed(1)} apart`)
+		}))
+	}
+})
+
 test('every panel theme but classic has styles, and none uses a gradient', () => {
 	const SKINS = fs.readFileSync('src/skins.ts', 'utf8')
 	for (const t of PANEL_THEMES) assert.equal(SKINS.includes(`[data-theme="${t}"]`), t !== 'classic', t)
