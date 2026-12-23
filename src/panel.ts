@@ -494,6 +494,7 @@ function renderList(): void {
 	if (state.selected && state.details && state.commits.some((c) => c.hash === state.selected)) renderDetails(state.selected, state.details)
 	restoreScroll(anchor)
 	caret()
+	markCursor()
 	const n = data.commits.length
 	const sync = data.head.upstream ? ` · ${data.head.ahead || data.head.behind ? `↑${data.head.ahead} ↓${data.head.behind}` : 'in sync with'} ${data.head.upstream}` : data.head.branch ? ' · not pushed yet' : ''
 	statusText = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}${sync}`
@@ -530,6 +531,7 @@ function renderResults(): void {
 	const what = describeSearch()
 	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, `No commits match ${what}.`))
 	list.replaceChildren(...rows)
+	markCursor()
 	status.textContent = `${results.length}${state.resultsTruncated ? '+' : ''} result${results.length === 1 && !state.resultsTruncated ? '' : 's'} for ${what} · ${state.query ? 'Esc to clear search' : 'Clear filters to see the graph'}`
 }
 
@@ -571,6 +573,8 @@ async function runSearch(): Promise<void> {
 }
 
 // ---------- details: an expansion right under the clicked row ----------
+/** The row the keyboard is on. */
+let cursor: string | null = null
 let expansion: HTMLElement | null = null
 const openDiffs = new Set<string>()
 /** The last diff shown per open file, so a refresh redraws it at once instead of after a fetch. */
@@ -1401,7 +1405,9 @@ function toast(text: string, error = false): void {
 // ---------- events ----------
 list.addEventListener('click', (e) => {
 	const row = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')
-	if (row?.dataset.hash) void showDetails(row.dataset.hash)
+	if (!row?.dataset.hash) return
+	cursor = row.dataset.hash
+	void showDetails(row.dataset.hash)
 })
 list.addEventListener('dblclick', (e) => {
 	const pill = (e.target as HTMLElement).closest<HTMLElement>('.gl-pill')
@@ -1416,7 +1422,53 @@ list.addEventListener('contextmenu', (e) => {
 	if (commit) rowMenu(commit, e.clientX, e.clientY, pill ? { name: pill.dataset.ref as string, kind: pill.dataset.kind as string } : null)
 })
 document.addEventListener('click', (e) => { if (menu && !menu.contains(e.target as Node)) closeMenu() })
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu() })
+
+// ---------- keyboard ----------
+let stepTimer: ReturnType<typeof setTimeout> | undefined
+const rowOf = (hash: string | null) => (hash ? list.querySelector<HTMLElement>(`.gl-row[data-hash="${CSS.escape(hash)}"]`) : null)
+/** The outline shows only while the keyboard is in use; a click takes it away. */
+function markCursor(): void {
+	list.querySelectorAll('.gl-row-cursor').forEach((r) => r.classList.remove('gl-row-cursor'))
+	if (list.classList.contains('gl-keys')) rowOf(cursor)?.classList.add('gl-row-cursor')
+}
+async function openAtCursor(): Promise<void> {
+	if (!cursor) return
+	const hash = cursor
+	await showDetails(hash)
+	if (state.selected !== hash) return
+	expansion?.scrollIntoView({ block: 'nearest' })
+	rowOf(hash)?.scrollIntoView({ block: 'nearest' })
+}
+function moveCursor(step: 1 | -1): void {
+	const rows = [...list.querySelectorAll<HTMLElement>('.gl-row')]
+	if (!rows.length) return
+	const top = list.getBoundingClientRect().top + parseFloat(getComputedStyle(list).scrollPaddingTop || '0')
+	const at = rows.findIndex((r) => r.dataset.hash === (cursor ?? state.selected))
+	const firstShown = list.scrollTop > 0 ? rows.find((r) => r.getBoundingClientRect().top >= top - 1) : undefined
+	const next = at < 0 ? firstShown ?? rows[0] : rows[Math.max(0, Math.min(rows.length - 1, at + step))]
+	cursor = next.dataset.hash as string
+	list.classList.add('gl-keys')
+	list.focus({ preventScroll: true })
+	markCursor()
+	next.scrollIntoView({ block: 'nearest' })
+	clearTimeout(stepTimer)
+	// With details open, stepping shows the next commit's, once you pause on it.
+	if (expansion && state.selected !== cursor) stepTimer = setTimeout(() => { if (expansion && state.selected !== cursor) void openAtCursor() }, 120)
+}
+list.addEventListener('mousedown', () => { list.classList.remove('gl-keys'); markCursor() })
+document.addEventListener('keydown', (e) => {
+	if (e.key === 'Escape' && menu) { closeMenu(); return }
+	// Boxes, buttons, menus and dialogs keep their own keys.
+	if (e.defaultPrevented || menu || e.metaKey || e.ctrlKey || e.altKey || (e.target !== list && e.target !== document.body) || document.querySelector('.gl-backdrop')) return
+	// By position (code), so they also work while a Korean or other layout is on.
+	if (e.key === 'ArrowDown' || e.code === 'KeyJ') moveCursor(1)
+	else if (e.key === 'ArrowUp' || e.code === 'KeyK') moveCursor(-1)
+	else if (e.key === 'Enter' && cursor) { clearTimeout(stepTimer); void openAtCursor() }
+	else if (e.key === 'Escape' && expansion) { clearTimeout(stepTimer); closeDetails() }
+	else if (e.key === '/' || e.code === 'Slash') searchBox.focus()
+	else return
+	e.preventDefault()
+})
 window.addEventListener('blur', closeMenu)
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined

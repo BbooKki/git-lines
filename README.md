@@ -23,6 +23,8 @@ shows the exact command before it runs.
 - **Uncommitted changes:** stage, unstage, discard per file; stash, discard all, clean
 - **Actions with a command preview:** check out, branch, tag, cherry-pick, revert, reset (soft / mixed / hard),
   merge, rebase, push, pull, fetch; a banner to abort a merge or rebase stopped on conflicts
+- **Keyboard:** `↑↓` or `j k` move, `Enter` opens and closes a commit, `Esc` closes, `/` searches; with a commit open,
+  moving steps through the details
 - **Fetch / Pull / Push** with ahead / behind counts on the buttons; Pull and Push are one click when it is safe
 - **Auto fetch:** new remote commits appear when you switch to the panel and every 20 minutes while it is open
 - **Protected branches:** no delete, rename or force push from the panel

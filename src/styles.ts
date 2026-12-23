@@ -98,7 +98,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-check { display: inline-flex; align-items: center; gap: 6px; color: var(--orca-foreground); user-select: none; }
 
 /* ---- list ---- */
-.gl-list { flex: 1; overflow: auto; outline: none; }
+.gl-list { flex: 1; overflow: auto; outline: none; scroll-padding-top: 52px; }
 .gl-colhead { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: auto minmax(0, 1fr) 110px 74px 62px; align-items: center;
 	height: 26px; padding-right: 8px; background: color-mix(in srgb, var(--orca-card) 60%, var(--orca-background));
 	border-bottom: 1px solid var(--orca-border); font-size: 11.5px; font-weight: 600; color: var(--orca-muted-foreground); user-select: none; white-space: nowrap; }
@@ -118,6 +118,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 	height: 26px; padding-right: 8px; cursor: default; white-space: nowrap; background: var(--row-bg); transition: background-color .08s ease; }
 .gl-row:hover { --row-bg: color-mix(in srgb, var(--orca-foreground) 5%, var(--orca-background)); }
 .gl-row-selected, .gl-row-selected:hover { --row-bg: color-mix(in srgb, var(--orca-primary) 16%, var(--orca-background)); }
+.gl-row-cursor { outline: 1.5px solid var(--orca-ring); outline-offset: -1.5px; }
 .gl-cell-graph { display: flex; height: 26px; }
 .gl-graph { display: block; overflow: visible; }
 .gl-cell-msg { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
