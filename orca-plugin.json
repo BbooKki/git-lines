@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-lines",
   "name": "Git Lines",
-  "version": "0.7.4",
+  "version": "0.8.0",
   "description": "A commit graph for Orca: branches as colored lines, commit details, uncommitted changes and quick actions.",
   "license": "MIT",
   "cover": {
@@ -17,8 +17,13 @@
     },
     {
       "path": "docs/images/terminal.png",
-      "alt": "The gitlines terminal app",
-      "caption": "Terminal app (gitlines): the same graph in your terminal"
+      "alt": "The git-lines terminal app",
+      "caption": "Terminal app (git-lines): the same graph in your terminal"
+    },
+    {
+      "path": "docs/images/themes.png",
+      "alt": "The Git Lines panel in all six themes, two of them also in light mode",
+      "caption": "Six themes; classic and clear-glass also come in light"
     }
   ],
   "engines": {

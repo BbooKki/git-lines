@@ -34,6 +34,8 @@ Orca shows what the plugin asks for (read your workspaces, keep its own settings
 
 ### Themes
 
+![The six themes, with classic and clear-glass also in light](docs/images/themes.png)
+
 `classic` follows your Orca theme. `midnight`, `tokyo`, `charcoal`, `clear-glass` and `frosted-glass` change the whole panel. Try them
 with the palette button at the bottom right of the panel. `classic` and `clear-glass` also come in white: set **Light or dark** there
 to `light`, or leave it on `auto` to match Orca. The line colours match the theme unless you choose others under **Graph colors**.
@@ -73,7 +75,8 @@ To change the graph colours, pass `--theme=NAME` or set `GIT_LINES_THEME`: `vivi
 `pastel`, `earth`, `colorblind`, or the line colours of a panel theme (`midnight`, `tokyo`, `charcoal`, `clear-glass`,
 `frosted-glass`). To change how your
 current commit is drawn, pass `--head-dot=diamond|glow|rim|bullseye` or set `GIT_LINES_HEAD_DOT`
-(for example in `~/.zshrc`). Box-drawing mode shows `◆` (`◇` for a merge) for `diamond` and `◉` for the others.
+(for example in `~/.zshrc`). The app asks the terminal for its background colour and
+adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge) for `diamond` and `◉` for the others.
 
 | Key | What it does |
 |---|---|
