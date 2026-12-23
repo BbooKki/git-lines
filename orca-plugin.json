@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-lines",
   "name": "Git Lines",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "A commit graph for Orca: branches as colored lines, commit details, committing with a warning before risky commits, and quick actions.",
   "license": "MIT",
   "cover": {

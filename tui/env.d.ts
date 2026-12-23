@@ -103,3 +103,10 @@ declare module 'node:path' {
 	}
 	export default path
 }
+
+declare class URL { constructor(url: string, base?: string) }
+interface ImportMeta { url: string }
+
+declare module 'node:url' {
+	export function fileURLToPath(url: URL): string
+}

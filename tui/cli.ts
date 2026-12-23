@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Git Lines TUI CLI entrypoint.
+import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { loadRepo, repoRoot } from '../src/core/runner.ts'
 import { setLightBackground, detectColorMode, fitLine } from './ansi.ts'
 import { backgroundFromEnv, queryBackground } from './background.ts'
@@ -20,8 +22,14 @@ async function main(): Promise<void> {
 			'  --theme=NAME         Graph colors: vivid (default), pastel, earth, colorblind, midnight, tokyo,\n' +
 			'                       charcoal, clear-glass or frosted-glass\n' +
 			'  --head-dot=STYLE     Current commit dot: diamond (default), glow, rim or bullseye\n' +
+			'  -v, --version        Print the version\n' +
 			'  -h, --help           Show this help\n'
 		)
+		return
+	}
+
+	if (args.includes('--version') || args.includes('-v')) {
+		process.stdout.write(`${JSON.parse(fs.readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).version}\n`)
 		return
 	}
 

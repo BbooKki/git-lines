@@ -1,10 +1,11 @@
 // Interactive terminal controller for Git Lines (TUI v2: browser + actions).
 import type { HeadDot } from '../src/core/head_dot.ts'
 import path from 'node:path'
-import { DEFAULT_PROTECTED, describe, isDestructive, protectionProblem, validate, type Action } from '../src/core/actions.ts'
+import { DEFAULT_PROTECTED, describe, isDestructive, isProtected, protectionProblem, validate, type Action } from '../src/core/actions.ts'
+import type { CommitRisk } from '../src/core/commit_check.ts'
 import type { CommitInfo, FileChange } from '../src/core/git.ts'
 import {
-	RepoWatcher, checkAction, checkoutRef, commitDetails, createBranch, fetchAll, fileDiff, loadRepo, runAction, searchCommits,
+	RepoWatcher, checkAction, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, loadRepo, runAction, searchCommits, uncommittedFiles,
 	type RepoPage
 } from '../src/core/runner.ts'
 import { buildActionMenu, buildQuickButtons, type MenuEntry, type QuickButton } from './actions_menu.ts'
@@ -52,12 +53,15 @@ type PendingOp =
 	| { kind: 'checkoutRef'; ref: string; remote: boolean }
 	| { kind: 'createBranch'; name: string; at: string; checkout: boolean }
 	| { kind: 'fetchAll' }
+	| { kind: 'commit'; message: string; all: boolean; accepted: CommitRisk[] }
 
 interface ConfirmState {
 	title: string
 	command: string
 	destructive: boolean
 	blockedReason: string | null
+	/** What to look at before saying yes. */
+	warnings?: string[]
 	op: PendingOp
 	returnTo: ViewMode
 }
@@ -640,6 +644,33 @@ export async function runTui(
 		render()
 	}
 
+	/** Says exactly what the commit will include, and what looks risky in it. */
+	const openConfirmForCommit = async (message: string, returnTo: ViewMode): Promise<string | null> => {
+		const r = await uncommittedFiles(state.repo)
+		if ('error' in r) return r.error
+		if (!r.files.length) return 'There is nothing to commit.'
+		const staged = r.files.filter((f) => f.staged).length
+		if (!staged && state.page?.inProgress) return `Stage the files for this ${state.page.inProgress} first.`
+		const risks = await commitRisks(state.repo, r.files)
+		const branch = state.page?.head.branch
+		const left = staged ? r.files.filter((f) => f.unstaged).length : 0
+		const count = (n: number) => `${n} file${n === 1 ? '' : 's'}`
+		const warnings = risks.map((x) => `${x.path} ${x.reason}`)
+		if (branch && isProtected(branch, state.page?.protected ?? DEFAULT_PROTECTED)) warnings.push(`${branch} is a protected branch`)
+		if (!branch) warnings.push('You are not on a branch: this commit is easy to lose')
+		state.confirm = {
+			title: staged ? `Commit ${count(staged)} that ${staged === 1 ? 'is' : 'are'} staged${left ? ` (${left} not staged, left out)` : ''}` : `Commit all ${count(r.files.length)} (nothing is staged)`,
+			command: `${staged ? '' : 'git add -A && '}git commit -m ${JSON.stringify(message)}`,
+			destructive: false,
+			blockedReason: null,
+			warnings,
+			op: { kind: 'commit', message, all: !staged, accepted: risks },
+			returnTo
+		}
+		state.view = 'confirm'
+		return null
+	}
+
 	const executeConfirm = async () => {
 		const c = state.confirm
 		if (!c || c.blockedReason) return
@@ -654,6 +685,18 @@ export async function runTui(
 			res = await checkoutRef(state.repo, c.op.ref, c.op.remote)
 		} else if (c.op.kind === 'createBranch') {
 			res = await createBranch(state.repo, c.op.name, c.op.at, c.op.checkout)
+		} else if (c.op.kind === 'commit') {
+			watcher.quietUntil = Date.now() + 600_000 // hooks can take a while
+			const done = await commitChanges({ repo: state.repo, message: c.op.message, all: c.op.all, accepted: c.op.accepted })
+			watcher.quietUntil = Date.now() + 1200
+			if (done.risks) {
+				await openConfirmForCommit(c.op.message, c.returnTo)
+				state.loading = false
+				state.error = 'Not committed yet: check the new warning first.'
+				render()
+				return
+			}
+			res = done
 		} else {
 			res = await fetchAll(state.repo)
 		}
@@ -676,6 +719,12 @@ export async function runTui(
 		if (!p) return
 		const val = p.value.trim()
 		const e = p.entry
+		if (e.promptKind === 'commit') {
+			const problem = val ? await openConfirmForCommit(val, p.returnTo) : 'Write a commit message first.'
+			if (problem) p.error = problem; else state.prompt = null
+			render()
+			return
+		}
 		if (e.promptKind === 'createBranch') {
 			if (!val || val.startsWith('-') || /\s/.test(val)) {
 				p.error = 'Enter a valid branch name (no spaces or leading -).'
@@ -747,6 +796,7 @@ export async function runTui(
 				createBranch: ['Create branch', 'New branch name:'],
 				createTag: ['Create tag', 'New tag name:'],
 				renameBranch: [`Rename branch ${entry.ref ?? ''}`, 'New branch name:'],
+				commit: ['Commit', `Commit message${state.page?.head.branch ? ` for ${state.page.head.branch}` : ''}:`],
 				stash: ['Stash changes', 'Optional stash message (leave empty for default):'],
 				stashBranch: [`Create branch from ${entry.ref ?? ''}`, 'New branch name:']
 			}

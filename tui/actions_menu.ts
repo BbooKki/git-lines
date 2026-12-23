@@ -20,7 +20,7 @@ export type MenuEntry =
 		kind: 'prompt'
 		label: string
 		group: string
-		promptKind: 'createBranch' | 'createTag' | 'renameBranch' | 'stash' | 'stashBranch'
+		promptKind: 'createBranch' | 'createTag' | 'renameBranch' | 'stash' | 'stashBranch' | 'commit'
 		defaultValue?: string
 		ref?: string
 		hash?: string
@@ -93,6 +93,14 @@ export function buildActionMenu(ctx: ActionMenuContext): MenuEntry[] {
 
 	// Working tree actions (when on Uncommitted row)
 	if (ctx.item?.kind === 'uncommitted') {
+		entries.push({
+			kind: 'prompt',
+			group: 'Working Tree',
+			label: 'Commit…',
+			promptKind: 'commit',
+			destructive: false,
+			blocked: null
+		})
 		entries.push({
 			kind: 'prompt',
 			group: 'Working Tree',
@@ -264,6 +272,7 @@ export function buildQuickButtons(entries: readonly MenuEntry[], item: ListItem 
 		entries.find((e) => e.kind === 'prompt' && e.promptKind === kind)
 
 	if (item?.kind === 'uncommitted') {
+		add('c', 'Commit…', byPrompt('commit'))
 		add('s', 'Stage', byAction('stage'))
 		add('u', 'Unstage', byAction('unstage'))
 		add('x', 'Discard file', byAction('discardFile'))

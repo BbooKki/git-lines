@@ -75,10 +75,12 @@ The palette button changes the theme. For everything else, open Orca's **Setting
 The same graph in your terminal. In Orca, iTerm2, WezTerm and Ghostty it is drawn as a crisp picture; other
 terminals get box-drawing characters.
 
-Requires **Node.js 22.18 or newer** (it runs the `.ts` files directly; no dependencies).
+You don't need Orca for this one, only git and **Node.js 20 or newer**:
 
-    node tui/cli.ts [path]          # run from a clone of this repo
-    npm link && git-lines [path]    # or install it as the `git-lines` command
+    npx git-lines [path]            # try it
+    npm install -g git-lines        # keep it as the `git-lines` command
+
+To run it from a clone of this repo instead: `node tui/cli.ts [path]` (Node.js 22.18 or newer).
 
 To change the graph colours, pass `--theme=NAME` or set `GIT_LINES_THEME`: `vivid`,
 `pastel`, `earth`, `colorblind`, or the line colours of a panel theme (`midnight`, `tokyo`, `charcoal`, `clear-glass`,
@@ -94,6 +96,7 @@ adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge
 | `b` | This branch only / all branches |
 | `o` | Show / hide remote branches (shown by default; `--no-remotes` starts with them hidden) |
 | `Enter` / `d` | Commit details / diff |
+| `c` | Commit, after `Enter` on uncommitted changes; warns about secrets and very large files first |
 | `a` | Git actions, each with the exact command and a confirmation |
 | `/` | Search message, author or hash |
 | `f` / `r` | Fetch / refresh |
@@ -112,6 +115,7 @@ Want it built in? [Vote for your tool or suggest one](https://github.com/BbooKki
     orca plugin dev watch . --check --shot .orca/shots
     orca plugin test .
     node --test tui/*.test.ts
+    node tools/npm.mjs               # build the npm package into npm-dist/
 
 `src/core/` holds the shared modules (`graph.ts`, `git.ts`, `actions.ts`, `format.ts`, `runner.ts`) used by both the
 Orca plugin (`src/worker.ts`, `src/panel.ts`) and the terminal app (`tui/`).

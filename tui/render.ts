@@ -614,7 +614,7 @@ export function renderActionMenuView(
 }
 
 export function renderConfirmView(
-	opts: { title: string; command: string; destructive: boolean; blockedReason: string | null },
+	opts: { title: string; command: string; destructive: boolean; blockedReason: string | null; warnings?: string[] },
 	width: number,
 	mode: ColorMode
 ): string[] {
@@ -642,6 +642,8 @@ export function renderConfirmView(
 		lines.push(` ${style('This discards or deletes work and cannot be undone.', mode, fg(DIFF_DEL_HEX, mode))}`)
 		lines.push('')
 	}
+	for (const w of opts.warnings ?? []) lines.push(` ${style(truncateText(`! ${w}`, Math.max(20, width - 4)), mode, fg(UNCOMMITTED_HEX, mode))}`)
+	if (opts.warnings?.length) lines.push('')
 	lines.push(` ${style('Press y or Enter to run, n or Esc to cancel.', mode, fg(TEXT_HEX, mode))}`)
 	return lines
 }

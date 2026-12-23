@@ -146,7 +146,7 @@ test('uncommitted buttons: stage, discard file, stash all, discard all, more; al
 	const item = { kind: 'uncommitted' as const, hash: UNCOMMITTED }
 	const entries = buildActionMenu({ ...baseCtx, item, file: { path: 'README.md', status: 'M', additions: 3, deletions: 0, unstaged: true, staged: false }, refs: { heads: [], remotes: [], tags: [] } })
 	const buttons = buildQuickButtons(entries, item)
-	assert.deepEqual(buttons.map((b) => `${b.key}:${b.label}`), ['s:Stage', 'x:Discard file', 'S:Stash all…', 'X:Discard all', 'a:More…'])
+	assert.deepEqual(buttons.map((b) => `${b.key}:${b.label}`), ['c:Commit…', 's:Stage', 'x:Discard file', 'S:Stash all…', 'X:Discard all', 'a:More…'])
 	for (const b of buttons) if (b.entry) assert.ok(entries.includes(b.entry), `${b.label} reuses the menu entry`)
 	assert.equal(buttons.find((b) => b.key === 'X')?.entry?.destructive, true)
 })
@@ -221,4 +221,13 @@ test('throwaway repo: history filters by author, path and search text', async ()
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true })
 	}
+})
+
+test('commit in the terminal: first button on uncommitted changes, and the confirm screen shows its warnings', () => {
+	const entries = buildActionMenu({ item: { kind: 'uncommitted', hash: UNCOMMITTED }, file: null, headBranch: 'dev', remotes: [], refs: { heads: [], remotes: [], tags: [] }, stashes: [], inProgress: null })
+	const [first] = buildQuickButtons(entries, { kind: 'uncommitted', hash: UNCOMMITTED })
+	assert.equal(first.key, 'c')
+	assert.equal(first.entry?.kind === 'prompt' && first.entry.promptKind, 'commit')
+	const view = renderConfirmView({ title: 'Commit', command: 'git commit', destructive: false, blockedReason: null, warnings: ['.env looks like a secrets file'] }, 80, 'none').join('\n')
+	assert.ok(view.includes('! .env looks like a secrets file'))
 })
