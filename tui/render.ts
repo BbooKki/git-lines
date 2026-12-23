@@ -43,7 +43,11 @@ export function setGraphTheme(theme: GraphTheme): void {
 	graphTheme = theme
 }
 
+/** Colour index for the line from the uncommitted changes down to the commit they are based on. */
+export const WIP = -2
+
 export function laneHex(colorIndex: number): string {
+	if (colorIndex === WIP) return UNCOMMITTED_HEX
 	if (colorIndex === SIDE) return STASH_HEX
 	return themeColor(graphTheme, colorIndex)
 }
@@ -67,7 +71,7 @@ export function renderGraphNode(
 	const n = graphChars(graphWidth)
 	const cells: { ch: string; hex: string; bold?: boolean }[] = Array.from({ length: n }, () => ({ ch: ' ', hex: '' }))
 	const at = (col: number) => col * 2
-	const vertical = (color: number) => (color === SIDE ? '┆' : '│')
+	const vertical = (color: number) => (color < 0 ? '┆' : '│')
 
 	// 1. Lanes passing straight through this row.
 	for (const s of row.segments) {
@@ -132,17 +136,15 @@ function buildRefIndex(refs: RefInfo): {
 	return { heads: index(refs.heads), remotes: index(refs.remotes), tags: index(refs.tags) }
 }
 
-function renderDateGroupPrefix(row: Row, graphWidth: number, mode: ColorMode, uncommittedCol?: number): string {
+function renderDateGroupPrefix(row: Row, graphWidth: number, mode: ColorMode): string {
 	const w = Math.max(graphWidth, 1)
 	const cells: string[] = []
 	for (let c = 0; c < w; c++) {
 		if (c > 0) cells.push(' ')
 		const incoming = row.segments.find((s) => s.fromY === 'top' && s.fromCol === c)
 		if (incoming) {
-			const ch = incoming.color === SIDE ? '┆' : '│'
+			const ch = incoming.color < 0 ? '┆' : '│'
 			cells.push(style(ch, mode, fg(laneHex(incoming.color), mode)))
-		} else if (uncommittedCol === c) {
-			cells.push(style('┆', mode, fg(UNCOMMITTED_HEX, mode)))
 		} else {
 			cells.push(' ')
 		}
@@ -232,7 +234,16 @@ export function renderGraphView(
 		parents: c.parents,
 		side: stashHashes.has(c.hash)
 	}))
-	const layout = layoutGraph(graphCommits)
+	// Uncommitted changes belong to HEAD, which can be far below other branches' newer commits.
+	const base = page.uncommitted > 0 ? page.head.hash : null
+	const layout = layoutGraph(base ? [{ hash: UNCOMMITTED, parents: [base], side: false }, ...graphCommits] : graphCommits)
+	if (base) {
+		layout.rows.shift()
+		const headRow = graphCommits.findIndex((c) => c.hash === base)
+		for (const row of headRow < 0 ? layout.rows : layout.rows.slice(0, headRow + 1)) {
+			row.segments = row.segments.map((s) => (s.fromCol === 0 && s.fromY === 'top' ? { ...s, color: WIP } : s))
+		}
+	}
 	const graphWidth = Math.max(layout.width, 1)
 	const graphCols = opts.graphColsOverride ?? graphChars(graphWidth) // characters the graph column takes
 
@@ -245,7 +256,7 @@ export function renderGraphView(
 
 		if (item.kind === 'uncommitted') {
 			itemLineMap.push(lines.length)
-			rowDescriptors.push({ kind: 'uncommitted' })
+			rowDescriptors.push({ kind: 'uncommitted', linked: base !== null })
 			const graphCol = blankGraph
 				? ' '.repeat(graphCols)
 				: padRight(style('◌', mode, fg(UNCOMMITTED_HEX, mode), BOLD), graphCols)
@@ -265,12 +276,11 @@ export function renderGraphView(
 			const group = dateGroup(c.committed, nowMs).toUpperCase()
 			if (group !== lastGroup) {
 				lastGroup = group
-				const uncommittedCol = page.uncommitted > 0 && commitIdx === 1 ? 0 : undefined
 				const passing = row.segments.filter((s) => s.fromY === 'top')
-				rowDescriptors.push({ kind: 'date', passing, uncommittedCol })
+				rowDescriptors.push({ kind: 'date', passing })
 				const prefix = blankGraph
 					? ' '.repeat(graphCols)
-					: renderDateGroupPrefix(row, graphWidth, mode, uncommittedCol)
+					: renderDateGroupPrefix(row, graphWidth, mode)
 				lines.push(` ${prefix}  ${style(group, mode, fg(HEADER_HEX, mode), BOLD)}`)
 			}
 		}
@@ -280,8 +290,7 @@ export function renderGraphView(
 		const isHead = page.head.hash === c.hash
 		const isMerge = c.parents.length > 1
 		const isSide = row.color === SIDE
-		const belowWip = page.uncommitted > 0 && commitIdx === 1
-		rowDescriptors.push({ kind: 'commit', row, isHead, isMerge, isSide, belowWip })
+		rowDescriptors.push({ kind: 'commit', row, isHead, isMerge, isSide })
 		const hex = laneHex(row.color)
 
 		const graphStr = blankGraph

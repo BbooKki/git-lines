@@ -107,6 +107,8 @@ adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge
 In commit details, a row of buttons (stage, discard, stash, checkout, cherry-pick, revert, reset…) runs with its key
 or a mouse click.
 
+Wheel or clicks not working in Mac Terminal? Turn on **View → Allow Mouse Reporting** (Cmd+R switches it).
+
 When a new version is out, the bottom bar says so. For this the app asks npm for the latest version at most once a day
 and sends nothing about you or your project. Set `GIT_LINES_NO_UPDATE_CHECK=1` to turn it off. To update:
 `npm i -g git-lines@latest`.

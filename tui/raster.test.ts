@@ -141,7 +141,7 @@ test('detectHeadDot: flag beats env, unknown values fall back to diamond', () =>
 
 test('every head dot style draws its own picture, and merges differ except with glow', () => {
 	const strip = (style: HeadDot, isMerge: boolean) => renderGraphStripPng(
-		[{ kind: 'commit', row: { col: 0, color: 0, segments: [] }, isHead: true, isMerge, isSide: false, belowWip: false }],
+		[{ kind: 'commit', row: { col: 0, color: 0, segments: [] }, isHead: true, isMerge, isSide: false }],
 		1, 4, { width: 9, height: 18 }, 2, style
 	).toString('base64')
 	assert.equal(new Set(HEAD_DOTS.map((d) => strip(d, false))).size, HEAD_DOTS.length)

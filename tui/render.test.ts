@@ -144,7 +144,7 @@ test('graph view shows uncommitted row and stash square', () => {
 			}
 		],
 		refs: { heads: [], remotes: [], tags: [] },
-		head: { hash: null, branch: 'dev', upstream: null, ahead: 0, behind: 0 },
+		head: { hash: 'bbbb222000000000000000000000000000000000', branch: 'dev', upstream: null, ahead: 0, behind: 0 },
 		stashes: [{ ref: 'stash@{0}', hash: 'aaaa111000000000000000000000000000000000', base: 'bbbb222', message: 'WIP', created: NOW_SEC - 60 }],
 		uncommitted: 3
 	}
@@ -552,4 +552,22 @@ test('a merge with a long pull request number keeps the author, time and hash co
 		const ends = itemLineMap.slice(1).map((i) => stripAnsi(lines[i])).filter((l) => /(\d)\1{6}\s*$/.test(l)).map((l) => visibleWidth(l.trimEnd()))
 		assert.equal(new Set(ends).size <= 1, true, `width ${width}: rows end at ${ends.join(', ')}`)
 	}
+})
+
+test('the uncommitted line runs down to your commit, not to a newer commit of another branch', () => {
+	const page = narrowPage()
+	const [merge, second, side, root] = page.commits
+	page.commits = [{ ...merge, parents: [second.hash], subject: 'other work' }, second, side, root]
+	page.head.hash = side.hash
+	const graph = () => {
+		const { lines, itemLineMap } = renderGraphView(page, { width: 100, selectedIndex: -1, mode: 'none', now: NOW_MS })
+		return itemLineMap.map((i) => lines[i].slice(1, 4))
+	}
+	assert.deepEqual(graph(), ['◌  ', '┆ ●', '┆ ●', '◆ │', '●─╯'])
+	page.head.hash = merge.hash
+	assert.deepEqual(graph(), ['◌  ', '◆  ', '●  ', '│ ●', '●─╯'])
+	page.head.hash = 'e'.repeat(40) // older than the loaded commits
+	assert.deepEqual(graph().slice(0, 2), ['◌  ', '┆ ●'])
+	page.head.hash = null as unknown as string // no commit yet
+	assert.deepEqual(graph().slice(0, 2), ['◌  ', '●  '])
 })

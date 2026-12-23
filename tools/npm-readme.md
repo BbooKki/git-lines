@@ -28,6 +28,8 @@ Run it inside any git repository, or pass a folder: `npx git-lines ~/projects/my
 | `f` / `r` | Fetch / refresh |
 | `?` / `q` | Help / quit |
 
+Wheel or clicks not working in Mac Terminal? Turn on **View → Allow Mouse Reporting** (Cmd+R switches it).
+
 To update: `npm i -g git-lines@latest`. The app asks npm at most once a day whether a new version is out and shows it in
 the bottom bar; it sends nothing about you or your project. `GIT_LINES_NO_UPDATE_CHECK=1` turns it off.
 

@@ -4,7 +4,7 @@ import { parseGraphTheme, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from '../src/core/head_dot.ts'
 import { STASH_HEX, TEXT_HEX, textHex, UNCOMMITTED_HEX } from './ansi.ts'
 import { Canvas } from './raster.ts'
-import { laneHex } from './render.ts'
+import { WIP, laneHex } from './render.ts'
 
 /** Lane spacing in panel pixels (src/panel.ts LANE_W); the picture is drawn at the panel's proportions. */
 const LANE_W = 16
@@ -17,9 +17,9 @@ export interface CellSize {
 }
 
 export type GraphRowDescriptor =
-	| { kind: 'uncommitted' }
-	| { kind: 'date'; passing: readonly Segment[]; uncommittedCol?: number }
-	| { kind: 'commit'; row: Row; isHead: boolean; isMerge: boolean; isSide: boolean; belowWip: boolean }
+	| { kind: 'uncommitted'; linked: boolean }
+	| { kind: 'date'; passing: readonly Segment[] }
+	| { kind: 'commit'; row: Row; isHead: boolean; isMerge: boolean; isSide: boolean }
 
 /** `auto` asks the terminal what it can draw. */
 export type GraphRequest = GraphMode | 'auto'
@@ -156,6 +156,7 @@ export function renderGraphStripPng(
 	const xAt = (col: number) => padX + col * laneW + laneW / 2
 	const wipDash: readonly [number, number] = [3 * u, 2.5 * u]
 	const stashDash: readonly [number, number] = [2 * u, 3 * u]
+	const dashOf = (color: number) => (color === WIP ? wipDash : color === SIDE ? stashDash : undefined)
 
 	for (let i = 0; i < descriptors.length; i++) {
 		const d = descriptors[i]
@@ -165,7 +166,7 @@ export function renderGraphStripPng(
 
 		if (d.kind === 'uncommitted') {
 			const cx = xAt(0)
-			canvas.drawLine(cx, mid, cx, bottom, lineW, UNCOMMITTED_HEX, wipDash)
+			if (d.linked) canvas.drawLine(cx, mid, cx, bottom, lineW, UNCOMMITTED_HEX, wipDash)
 			canvas.clearCircle(cx, mid, 8.5 * u)
 			canvas.strokeCircle(cx, mid, 6.5 * u, Math.max(2.5, 2.5 * u), UNCOMMITTED_HEX, wipDash)
 			continue
@@ -174,24 +175,19 @@ export function renderGraphStripPng(
 		if (d.kind === 'date') {
 			for (const seg of d.passing) {
 				const x = xAt(seg.fromCol)
-				const dash = seg.color === SIDE ? stashDash : undefined
+				const dash = dashOf(seg.color)
 				const hex = laneHex(seg.color)
 				canvas.drawLine(x, top, x, bottom, lineW, hex, dash)
-			}
-			if (d.uncommittedCol !== undefined) {
-				const x = xAt(d.uncommittedCol)
-				canvas.drawLine(x, top, x, bottom, lineW, UNCOMMITTED_HEX, wipDash)
 			}
 			continue
 		}
 
-		const { row, isHead, isMerge, isSide, belowWip } = d
+		const { row, isHead, isMerge, isSide } = d
 		for (const seg of row.segments) {
 			const y1 = seg.fromY === 'top' ? top : mid
 			const y2 = seg.toY === 'mid' ? mid : bottom
-			const isWipSeg = belowWip && seg.fromY === 'top' && seg.fromCol === row.col && seg.toCol === row.col
-			const dash = isWipSeg ? wipDash : seg.color === SIDE ? stashDash : undefined
-			const hex = isWipSeg ? UNCOMMITTED_HEX : laneHex(seg.color)
+			const dash = dashOf(seg.color)
+			const hex = laneHex(seg.color)
 			canvas.drawSegment(xAt(seg.fromCol), y1, xAt(seg.toCol), y2, seg.fromY === 'top', lineW, hex, dash)
 		}
 
