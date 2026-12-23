@@ -23,7 +23,7 @@
     {
       "path": "docs/images/themes.png",
       "alt": "The Git Lines panel in all six themes, two of them also in light mode",
-      "caption": "Six themes; classic and clear-glass also come in light"
+      "caption": "Six themes; classic, charcoal and clear-glass also come in light"
     }
   ],
   "engines": {
@@ -77,7 +77,7 @@
       {
         "key": "panelTheme",
         "title": "Theme",
-        "description": "The look of the whole panel. classic follows your Orca theme. midnight: near-black. tokyo: deep navy. charcoal: like a code editor. clear-glass: clear floating controls. frosted-glass: matte slate. All but classic and clear-glass are always dark.",
+        "description": "The look of the whole panel. classic follows your Orca theme. midnight: near-black. tokyo: deep navy. charcoal: neutral grey with soft colors. clear-glass: clear floating controls. frosted-glass: matte slate. All but classic, charcoal and clear-glass are always dark.",
         "type": "string",
         "enum": ["classic", "midnight", "tokyo", "charcoal", "clear-glass", "frosted-glass"],
         "default": "classic"
@@ -85,7 +85,7 @@
       {
         "key": "panelAppearance",
         "title": "Light or dark",
-        "description": "For the classic and clear-glass themes. auto: same as Orca. light or dark: always that, whatever Orca uses. The other themes are always dark.",
+        "description": "For the classic, charcoal and clear-glass themes. auto: same as Orca. light or dark: always that, whatever Orca uses. The other themes are always dark.",
         "type": "string",
         "enum": ["auto", "light", "dark"],
         "default": "auto"

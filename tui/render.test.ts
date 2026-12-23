@@ -448,6 +448,7 @@ test('theme settings offer only names the code knows, and auto follows the panel
 	assert.equal(resolveGraphTheme('auto', 'tokyo', true), 'tokyo')
 	assert.equal(resolveGraphTheme(undefined, 'clear-glass', true), 'clear-glass-light')
 	assert.equal(resolveGraphTheme('auto', 'clear-glass', false), 'clear-glass')
+	assert.equal(resolveGraphTheme('auto', 'charcoal', true), 'charcoal-light')
 })
 
 test('light or dark: auto follows Orca, a choice wins, dark-only themes stay dark', () => {
@@ -467,7 +468,7 @@ test('line colours made for a panel theme are easy to tell apart', () => {
 		const [l, m, s] = [0.4122 * r + 0.5363 * g + 0.0515 * b, 0.2119 * r + 0.6807 * g + 0.1074 * b, 0.0883 * r + 0.2817 * g + 0.63 * b].map(Math.cbrt)
 		return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s]
 	}
-	for (const name of ['midnight', 'tokyo', 'charcoal', 'clear-glass', 'clear-glass-light', 'frosted-glass'] as const) {
+	for (const name of ['midnight', 'tokyo', 'charcoal', 'charcoal-light', 'clear-glass', 'clear-glass-light', 'frosted-glass'] as const) {
 		const lab = GRAPH_THEMES[name].map(oklab)
 		lab.forEach((a, i) => lab.slice(i + 1).forEach((b, j) => {
 			const distance = 100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])

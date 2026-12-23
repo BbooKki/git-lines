@@ -50,18 +50,24 @@ body[data-theme="tokyo"] .gl-row .gl-cell-hash { color: #d9966c; opacity: 1; }
 body[data-theme="tokyo"] .gl-add { color: #9ece6a; } body[data-theme="tokyo"] .gl-del { color: #f7768e; }
 `
 
+const COAL = 'body[data-theme="charcoal"]'
 const charcoal = colors('charcoal', 'dark', {
-	bg: '#1f1f24', card: '#2a2a2f', raised: '#3d3d43', fg: '#dfdfe0', strong: '#f2f2f3', muted: '#93939b', border: '#36363c',
-	accent: '#4b8dff', onAccent: '#ffffff', selected: '#2b59b8', hover: '#26262c'
-}) + `
-body[data-theme="charcoal"] .gl-toolbar, body[data-theme="charcoal"] .gl-filterbar { background: #2a2a2f; }
-body[data-theme="charcoal"] .gl-toolbar .gl-btn:not(.gl-btn-ghost), body[data-theme="charcoal"] .gl-picker { border-color: transparent; background: #3a3a40; }
-body[data-theme="charcoal"] .gl-toolbar .gl-btn:not(.gl-btn-ghost):hover { background: #45454c; }
-body[data-theme="charcoal"] .gl-group-label { text-transform: none; letter-spacing: 0; font-size: 11.5px; }
-body[data-theme="charcoal"] .gl-row .gl-cell-author { color: #7cc4b2; }
-body[data-theme="charcoal"] .gl-row .gl-cell-hash { color: #d0bf69; opacity: 1; }
-body[data-theme="charcoal"] .gl-row-selected .gl-subject, body[data-theme="charcoal"] .gl-row-selected > div { color: #ffffff !important; }
-body[data-theme="charcoal"] .gl-row-selected :is(.gl-pill, .gl-badge-wip) { background: #1f1f24; }
+	bg: '#1d1d1d', card: '#262626', raised: '#313131', fg: '#d8d8d6', strong: '#f1f1ef', muted: '#989895', border: '#363636',
+	accent: '#62a9cf', onAccent: '#121212', selected: '#26353d', hover: '#242424'
+}) + colors('charcoal', 'light', {
+	bg: '#fcfcfb', card: '#ffffff', raised: '#ebebea', fg: '#343432', strong: '#1a1a19', muted: '#6b6b68', border: '#dededc',
+	accent: '#2b7da6', onAccent: '#ffffff', selected: '#dcebf3', hover: '#f3f3f2'
+}, '[data-scheme="light"]') + `
+${COAL} .gl { --danger: #e5786f; --ok: #6dbb8e; }
+${COAL}[data-scheme="light"] .gl { --danger: #c4473f; --ok: #2c7d55; }
+${COAL} .gl-colhead { background: var(--orca-background); font-weight: 500; }
+${COAL} .gl-toolbar .gl-btn:not(.gl-btn-ghost), ${COAL} .gl-picker { background: var(--orca-card); }
+${COAL} .gl-toolbar .gl-btn:not(.gl-btn-ghost):hover { background: var(--orca-secondary); }
+${COAL} .gl-group-label { text-transform: none; letter-spacing: 0; font-size: 11.5px; }
+${COAL} .gl-pill { border-radius: 5px; }
+${COAL} .gl-badge:not(.gl-badge-wip) { background: var(--orca-secondary); }
+${COAL} .gl-row-selected { box-shadow: inset 2px 0 0 var(--orca-primary); }
+${COAL} .gl-add { color: var(--ok); } ${COAL} .gl-del { color: var(--danger); }
 `
 
 /** Shared by both glass themes: controls float over the list, rows are rounded, labels lose their outlines. */
