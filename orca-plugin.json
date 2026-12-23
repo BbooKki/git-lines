@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "git-lines",
   "name": "Git Lines",
-  "version": "0.8.1",
-  "description": "A commit graph for Orca: branches as colored lines, commit details, uncommitted changes and quick actions.",
+  "version": "0.9.0",
+  "description": "A commit graph for Orca: branches as colored lines, commit details, committing with a warning before risky commits, and quick actions.",
   "license": "MIT",
   "cover": {
     "path": "docs/images/panel.png",
@@ -16,13 +16,18 @@
       "caption": "Orca panel: graph, branch labels, uncommitted changes and Fetch / Pull / Push"
     },
     {
+      "path": "docs/images/commit.png",
+      "alt": "The commit form in the Git Lines panel",
+      "caption": "Commit from the panel: the button says exactly what goes in"
+    },
+    {
       "path": "docs/images/terminal.png",
       "alt": "The git-lines terminal app",
       "caption": "Terminal app (git-lines): the same graph in your terminal"
     },
     {
       "path": "docs/images/themes.png",
-      "alt": "The Git Lines panel in all six themes, two of them also in light mode",
+      "alt": "The Git Lines panel in all six themes, three of them also in light mode",
       "caption": "Six themes; classic, charcoal and clear-glass also come in light"
     }
   ],

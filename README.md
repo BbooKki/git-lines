@@ -30,6 +30,8 @@ shows the exact command before it runs.
 - **Protected branches:** no delete, rename or force push from the panel
 - Follows the focused Orca workspace, refreshes when the repo changes, uses Orca's theme colours or one of its own themes
 
+![Committing from the panel](docs/images/commit.png)
+
 ### Install
 
     orca plugin install BbooKki/git-lines
@@ -38,7 +40,7 @@ Orca shows what the plugin asks for (read your workspaces, keep its own settings
 
 ### Themes
 
-![The six themes, with classic and clear-glass also in light](docs/images/themes.png)
+![The six themes, with classic, charcoal and clear-glass also in light](docs/images/themes.png)
 
 `classic` follows your Orca theme. `midnight`, `tokyo`, `charcoal`, `clear-glass` and `frosted-glass` change the whole panel. Try them
 with the palette button at the bottom right of the panel. `classic`, `charcoal` and `clear-glass` also come in white: set **Light or dark** there
