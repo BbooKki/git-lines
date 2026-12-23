@@ -143,7 +143,7 @@ root.append(toolbar, filterBar, loadBar, banner, list, h('div', { class: 'gl-sta
 
 const repoSelect = h('select', { class: 'gl-select', title: 'Repository', 'aria-label': 'Repository' })
 const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 'aria-label': 'Branches shown' })
-const remotesBtn = btn('Remotes', { icon: 'eye', variant: 'ghost', title: 'Show or hide remote branches' })
+const remotesBtn = btn('Remotes', { icon: 'cloud', variant: 'ghost', title: 'Show or hide remote branches' })
 const arrowBtn = btn('', { icon: 'pointer', variant: 'ghost', title: 'Show or hide the "you are here" arrow next to your commit' })
 arrowBtn.setAttribute('aria-pressed', 'true')
 const prBtn = btn('', { icon: 'pr', variant: 'ghost', title: 'Show or hide the pull-request number badges (#123)' })
