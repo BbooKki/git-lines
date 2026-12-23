@@ -1,7 +1,9 @@
 // Shared git command runner and repository operations for both the Orca worker and the TUI.
 import { execFile } from 'node:child_process'
 import fs, { type FSWatcher } from 'node:fs'
+import path from 'node:path'
 import { DEFAULT_PROTECTED, commands, protectionProblem, validate, type Action, type InProgress } from './actions.ts'
+import { BIG_FILE, addedLines, isSecretFile, secretInText, type CommitRisk } from './commit_check.ts'
 import { escapeRegex, looksLikeHash } from './format.ts'
 import {
 	LOG_FORMAT, REFS_ARGS, SHOW_FORMAT, STASH_ARGS,
@@ -69,6 +71,57 @@ export async function uncommittedFiles(repo: string): Promise<{ files: FileChang
 	if (!status.ok) return { error: status.err || 'git status failed' }
 	const numstat = await git(['diff', 'HEAD', '--numstat', '-z', '-M'], repo)
 	return { files: withStats(parseStatus(status.out), parseNumstat(numstat.out)) }
+}
+
+/** Exactly what the Commit button would include: the staged files, or everything when nothing is staged. */
+export async function commitRisks(repo: string, files: FileChange[]): Promise<CommitRisk[]> {
+	const staged = files.some((f) => f.staged)
+	const included = files.filter((f) => (staged ? f.staged : true) && f.status !== 'D')
+	if (included.length === 0) return []
+	const flags = ['-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/']
+	const diff = await git(['-c', 'core.quotePath=false', 'diff', ...(staged ? ['--cached'] : ['HEAD']), ...flags], repo)
+	const added = addedLines(diff.out)
+	const sizes = new Map<string, number>()
+	if (staged) {
+		const r = await git(['cat-file', '--batch-check=%(objectsize)'], repo, included.map((f) => `:${f.path}\n`).join(''))
+		r.out.split('\n').forEach((n, i) => { if (included[i] && /^\d+$/.test(n)) sizes.set(included[i].path, Number(n)) })
+	} else for (const f of included) {
+		const full = path.join(repo, f.path)
+		const stat = fs.lstatSync(full, { throwIfNoEntry: false })
+		if (!stat?.isFile()) continue
+		sizes.set(f.path, stat.size)
+		if (f.status === 'U' && stat.size < 1 << 20) added.set(f.path, fs.readFileSync(full, 'utf8'))
+	}
+	const risks: CommitRisk[] = []
+	for (const f of included) {
+		if (isSecretFile(f.path)) risks.push({ path: f.path, reason: 'looks like a secrets file' })
+		const found = secretInText(added.get(f.path) ?? '')
+		if (found) risks.push({ path: f.path, reason: found })
+		const size = sizes.get(f.path) ?? 0
+		if (size > BIG_FILE) risks.push({ path: f.path, reason: `is ${Math.round(size / 1024 / 1024)} MB` })
+	}
+	return risks
+}
+
+export interface CommitInput { repo: string; message: string; all: boolean; accepted: CommitRisk[] }
+
+/** Commits what the panel showed. Answers `risks` and commits nothing when there is one the person has not seen. */
+export async function commitChanges({ repo, message, all, accepted }: CommitInput): Promise<{ error: string | null; risks?: CommitRisk[] }> {
+	if (!message.trim()) return { error: 'Write a commit message first.' }
+	if ((await git(['ls-files', '-u'], repo)).out.trim()) return { error: 'Resolve the conflicts and stage the files first.' }
+	const r = await uncommittedFiles(repo)
+	if ('error' in r) return r
+	const staged = r.files.some((f) => f.staged)
+	if (r.files.length === 0) return { error: 'There is nothing to commit.' }
+	if (all === staged) return { error: 'The staged files changed. Check what will be committed and try again.' }
+	if (all && await inProgress(repo)) return { error: 'Stage the files you want in this commit first.' }
+	const risks = await commitRisks(repo, r.files)
+	if (risks.some((x) => !accepted.some((y) => y.path === x.path && y.reason === x.reason))) return { error: null, risks }
+	const done = all ? await git(['add', '-A'], repo) : null
+	const result = done && !done.ok ? done : await git(['commit', '-m', message.trim()], repo)
+	if (result.ok) return { error: null }
+	if (all) await git(['reset', '-q'], repo) // nothing was staged before
+	return { error: result.err || result.out.trim() || 'git commit failed' }
 }
 
 /** Which multi-step operation, if any, is waiting in this repo. */

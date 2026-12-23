@@ -91,6 +91,7 @@ ${b} .gl-pill-current { background: color-mix(in srgb, var(--lane) 28%, transpar
 ${b} .gl-pill-remote, ${b} .gl-pill-tag { background: color-mix(in srgb, var(--orca-foreground) 5%, transparent); color: color-mix(in srgb, var(--orca-foreground) 72%, var(--orca-background)); }
 ${b} .gl-pill-tag { border-radius: 5px; }
 ${b} .gl-status { border: 0; padding: 5px 18px 7px; }
+${b} .gl-commit-msg { border-radius: 9px; }
 ${b} .gl-menu, ${b} .gl-dialog, ${b} .gl-suggest { border-radius: 14px; }
 ${b} .gl-menu-item, ${b} .gl-suggest-item { border-radius: 9px; }
 `

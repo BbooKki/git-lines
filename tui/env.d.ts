@@ -78,6 +78,7 @@ declare module 'node:fs' {
 	interface FSWatcher { close(): void }
 	const fs: {
 		existsSync(path: string): boolean
+		lstatSync(path: string, options: { throwIfNoEntry: false }): { size: number; isFile(): boolean } | undefined
 		readFileSync(path: string, encoding: 'utf8'): string
 		watch(path: string, options: { recursive?: boolean }, listener: (event: string, file: string | null) => void): FSWatcher
 		mkdtempSync(prefix: string): string

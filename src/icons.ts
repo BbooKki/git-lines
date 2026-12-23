@@ -3,6 +3,7 @@
 const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
 
 export const ICONS = {
+	alert: ['M12 4.5l8.5 14.5H3.5z', 'M12 10v4.2', 'M12 16.6v.1'],
 	palette: ['M12 4a8 8 0 1 0 0 16c1.3 0 1.9-.9 1.6-1.9-.4-1.3.4-2.4 1.8-2.4h1.8A2.8 2.8 0 0 0 20 12.9A8.3 8.3 0 0 0 12 4z', circle(8.2, 11.5, .7), circle(11, 8, .7), circle(15.3, 9, .7)],
 	check: ['M5.5 12.5l4.2 4.2 8.8-9.2'],
 	search: [circle(11, 11, 6.5), 'M20 20l-4.2-4.2'],

@@ -8,6 +8,7 @@ import { describe, isDestructive, isProtected, quickPull, quickPush, type Action
 import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from './core/head_dot'
 import { APPEARANCES, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
 import { SKINS } from './skins'
+import type { CommitRisk } from './core/commit_check'
 import { icon, type IconName } from './icons'
 
 const PAGE = 200
@@ -244,6 +245,7 @@ async function load(more: boolean): Promise<boolean> {
 	const r = await call(orca.plugin.request('lanes.load', {
 		repo: state.repo, branches: state.branch ? [state.branch] : [], remotes: state.remotes, max, skip
 	}, { timeoutMs: 60000 }))
+	if (composing) await composing
 	if (!r) return false
 	if ('error' in r) { list.replaceChildren(h('div', { class: 'gl-empty' }, r.error)); status.textContent = ''; return false }
 	state.data = more && state.data ? { ...r, commits: [...state.data.commits, ...r.commits] } : r
@@ -485,11 +487,13 @@ function renderList(): void {
 	}
 	if (rows.length === 1) rows.push(h('div', { class: 'gl-empty' }, 'No commits yet.'))
 	const anchor = scrollAnchor()
+	const caret = keepCaret()
 	list.replaceChildren(...rows)
 	// Put the open details back before restoring the scroll: without them the list is shorter for a moment
 	// and the browser clamps scrollTop, which made the view jump on every refresh.
 	if (state.selected && state.details && state.commits.some((c) => c.hash === state.selected)) renderDetails(state.selected, state.details)
 	restoreScroll(anchor)
+	caret()
 	const n = data.commits.length
 	const sync = data.head.upstream ? ` · ${data.head.ahead || data.head.behind ? `↑${data.head.ahead} ↓${data.head.behind}` : 'in sync with'} ${data.head.upstream}` : data.head.branch ? ' · not pushed yet' : ''
 	statusText = `${n}${data.more ? '+' : ''} commits · ${data.head.branch ? `on ${data.head.branch}` : 'detached HEAD'}${sync}`
@@ -590,6 +594,7 @@ async function showDetails(hash: string, refresh = false): Promise<void> {
 	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
 	list.querySelector(`.gl-row[data-hash="${CSS.escape(hash)}"]`)?.classList.add('gl-row-selected')
 	const r = await call(orca.plugin.request('lanes.details', { repo: state.repo, hash }))
+	if (composing) await composing
 	if (!r || state.selected !== hash) return
 	if ('error' in r) { toast(r.error, true); return }
 	state.details = r
@@ -650,15 +655,9 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 			]),
 			stashActions())
 	} else if (uncommitted) {
-		const staged = d.files.filter((f) => f.staged).length
-		const unstaged = d.files.filter((f) => f.unstaged).length
 		info = h('div', { class: 'gl-x-info' },
 			h('div', { class: 'gl-x-title' }, 'Uncommitted changes'),
-			kvTable([
-				['Branch', state.data?.head.branch ?? 'detached HEAD'],
-				['Staged', `${staged} file${staged === 1 ? '' : 's'}`],
-				['Not staged', `${unstaged} file${unstaged === 1 ? '' : 's'}`]
-			]),
+			commitForm(d.files, d.risks ?? []),
 			actionBar([
 				[btn('Stash…', { icon: 'stash', size: 'sm', title: 'git stash push', onClick: () => stashDialog() })]
 			], [
@@ -691,10 +690,12 @@ function renderDetails(hash: string, d: DetailsOutput): void {
 		h('div', { class: 'gl-x-body' }, info, files),
 		close)
 	const anchor = scrollAnchor()
+	const caret = keepCaret()
 	expansion?.remove()
 	expansion = box
 	rowEl.after(box)
 	restoreScroll(anchor)
+	caret()
 }
 
 type ScrollAnchor = { el: string; offset: number } | null
@@ -752,6 +753,86 @@ let fileView: 'tree' | 'list' = 'tree'
 const collapsedDirs = new Set<string>()
 
 /** Changed files: header with totals and a tree / list switch, then the files. */
+// ---------- commit form ----------
+const drafts = new Map<string, string>()
+let committing = false
+let composing: Promise<void> | null = null
+/** Redrawing the box in the middle of a Korean, Japanese or Chinese character would break it, so refreshes wait. */
+function trackComposition(box: HTMLTextAreaElement): void {
+	box.addEventListener('compositionstart', () => {
+		composing ??= new Promise((resolve) => {
+			const end = () => setTimeout(() => { composing = null; resolve() })
+			box.addEventListener('compositionend', end, { once: true })
+			box.addEventListener('blur', end, { once: true })
+		})
+	})
+}
+/** Call before redrawing; the answer puts the cursor back where it was in the commit message. */
+function keepCaret(): () => void {
+	const old = document.activeElement
+	if (!(old instanceof HTMLTextAreaElement) || !old.classList.contains('gl-commit-msg') || !document.hasFocus()) return () => undefined
+	const { selectionStart, selectionEnd, scrollTop } = old
+	return () => {
+		const box = list.querySelector<HTMLTextAreaElement>('.gl-commit-msg')
+		if (!box || box === document.activeElement) return
+		box.focus({ preventScroll: true })
+		box.setSelectionRange(selectionStart, selectionEnd)
+		box.scrollTop = scrollTop
+	}
+}
+
+const countFiles = (n: number) => `${n} file${n === 1 ? '' : 's'}`
+
+function commitForm(files: FileChange[], risks: CommitRisk[]): HTMLElement {
+	const repo = state.repo as string
+	const data = state.data as LoadOutput
+	const staged = files.filter((f) => f.staged).length
+	const unstaged = files.filter((f) => f.unstaged).length
+	const blocked = !staged && data.inProgress ? `Stage the files for this ${data.inProgress} first` : null
+	const what = staged ? `${staged} staged file${staged === 1 ? '' : 's'}` : files.length === 1 ? '1 file' : `all ${files.length} files`
+	const notes = risks.map((r) => `${r.path} ${r.reason}`)
+	if (data.head.branch && isProtected(data.head.branch, data.protected)) notes.push(`${data.head.branch} is a protected branch`)
+	if (!data.head.branch) notes.push('You are not on a branch: this commit is easy to lose')
+
+	const box = h('textarea', { class: 'gl-commit-msg', rows: 2, placeholder: `Commit message${data.head.branch ? ` for ${data.head.branch}` : ''}`, 'aria-label': 'Commit message' })
+	box.value = drafts.get(repo) ?? ''
+	const go = btn(committing ? 'Committing…' : `Commit ${what}${risks.length ? ' anyway' : ''}`, {
+		variant: risks.length ? 'danger' : 'primary',
+		title: `${staged ? '' : 'git add -A && '}git commit${risks.length ? '' : ' (⌘ Enter)'}. Stays on this computer until you push.`,
+		onClick: () => void commit()
+	})
+	const sync = () => {
+		go.disabled = committing || !!blocked || !box.value.trim()
+		box.style.height = 'auto'
+		if (box.scrollHeight) box.style.height = `${box.scrollHeight + 2}px`
+	}
+	async function commit(): Promise<void> {
+		if (go.disabled) return
+		committing = true
+		go.disabled = true
+		go.lastElementChild!.textContent = 'Committing…'
+		const r = await call(orca.plugin.request('lanes.commit', { repo, message: box.value, all: !staged, accepted: risks }, { timeoutMs: 600000 }))
+		committing = false
+		if (r?.risks) toast('Not committed yet: check the new warning first.', true)
+		else if (r?.error) toast(r.error, true)
+		else if (r) { drafts.delete(repo); toast(`Committed ${countFiles(staged || files.length)}`) }
+		await reload()
+	}
+	trackComposition(box)
+	box.addEventListener('input', () => { drafts.set(repo, box.value); sync() })
+	box.addEventListener('keydown', (e) => {
+		if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.isComposing) return
+		e.preventDefault()
+		if (!risks.length) void commit()
+	})
+	requestAnimationFrame(sync)
+	sync()
+	return h('div', { class: 'gl-commit' }, box,
+		notes.length ? h('div', { class: 'gl-commit-notes' }, ...notes.map((t) => h('div', { class: 'gl-commit-note' }, icon('alert', 13), h('span', {}, t)))) : null,
+		h('div', { class: 'gl-commit-foot' }, go,
+			h('span', { class: 'gl-muted' }, blocked ?? (staged ? (unstaged ? `${unstaged} not staged, left out` : '') : 'nothing staged, so everything goes in'))))
+}
+
 function filesPanel(hash: string, files: FileChange[]): HTMLElement {
 	const add = files.reduce((n, f) => n + (f.additions ?? 0), 0)
 	const del = files.reduce((n, f) => n + (f.deletions ?? 0), 0)

@@ -1,6 +1,7 @@
 // The panel <-> worker contract, read by src/panel.ts and src/worker.ts.
 import type { CommitInfo, FileChange, HistoryFilter, LogCommit, RefInfo, StashEntry } from './core/git'
 import type { Action, InProgress } from './core/actions'
+import type { CommitRisk } from './core/commit_check'
 // Re-exported from a module with no Node imports: the panel (a browser frame) imports this file.
 export { UNCOMMITTED } from './core/git'
 
@@ -38,6 +39,8 @@ export interface LoadOutput {
 export interface DetailsOutput {
 	info: CommitInfo | null
 	files: FileChange[]
+	/** Uncommitted changes only: what to point out before committing them. */
+	risks?: CommitRisk[]
 }
 
 /** Every action answers null on success or an error message. */
@@ -59,6 +62,8 @@ declare module 'orca' {
 		/** The person switched to the panel: fetch now if auto fetch is on and the last fetch is not too recent. */
 		'lanes.focused': { input: { repo: string }; output: ActionResult }
 		'lanes.run': { input: { repo: string; action: Action }; output: ActionResult & { invalid?: boolean } }
+		/** Commits the staged files, or everything (`all`). `risks`: nothing was committed, these were not in `accepted`. */
+		'lanes.commit': { input: { repo: string; message: string; all: boolean; accepted: CommitRisk[] }; output: ActionResult & { risks?: CommitRisk[] } }
 		'lanes.fileDiff': { input: { repo: string; hash: string; path: string; oldPath?: string; untracked?: boolean }; output: { diff: string; truncated: boolean } | { error: string } }
 		'lanes.copy': { input: { text: string }; output: ActionResult }
 	}

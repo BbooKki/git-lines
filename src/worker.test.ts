@@ -2,6 +2,7 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
 import { RepoWatcher } from './core/runner'
+import { addedLines, isSecretFile, secretInText } from './core/commit_check'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -447,4 +448,92 @@ test('the status bar button runs a declared command, and finds our key however w
 	assert.equal(main.ownPluginKey([installed, dev]), 'local.git-lines')
 	assert.equal(main.ownPluginKey([installed, { ...dev, status: 'disabled' }]), 'someone.git-lines')
 	assert.equal(main.ownPluginKey([other]), null)
+})
+
+const put = (repo: string, name: string, text: string) => fs.writeFileSync(path.join(repo, name), text)
+const statusOf = (repo: string) => sh(repo, 'status', '--porcelain')
+
+test('commit: only the staged files go in, with the message as written', async () => {
+	const { repo, worker } = await setup()
+	put(repo, 'a.txt', 'changed\n'); put(repo, 'new.txt', 'new\n')
+	sh(repo, 'add', 'new.txt')
+	assert.deepEqual(await worker.request('lanes.commit', { repo, message: ' -검색 추가\n\n# not a comment "$HOME" ', all: false, accepted: [] }), { error: null })
+	assert.equal(sh(repo, 'log', '-1', '--format=%B'), '-검색 추가\n\n# not a comment "$HOME"')
+	assert.equal(sh(repo, 'show', '--name-only', '--format=', 'HEAD'), 'new.txt')
+	assert.equal(statusOf(repo), 'M a.txt')
+	await worker.deactivate()
+})
+
+test('commit: everything when nothing is staged, but not when that changed meanwhile', async () => {
+	const { repo, worker } = await setup()
+	put(repo, 'a.txt', 'changed\n'); put(repo, 'new.txt', 'new\n'); fs.rmSync(path.join(repo, 'b.txt'))
+	const before = sh(repo, 'rev-parse', 'HEAD')
+	assert.match(String((await worker.request('lanes.commit', { repo, message: 'x', all: false, accepted: [] })).error), /changed/)
+	sh(repo, 'add', 'new.txt')
+	assert.match(String((await worker.request('lanes.commit', { repo, message: 'x', all: true, accepted: [] })).error), /changed/)
+	assert.equal(sh(repo, 'rev-parse', 'HEAD'), before)
+	sh(repo, 'reset', '-q')
+	assert.deepEqual(await worker.request('lanes.commit', { repo, message: 'all of it', all: true, accepted: [] }), { error: null })
+	assert.equal(statusOf(repo), '')
+	assert.match(String((await worker.request('lanes.commit', { repo, message: 'x', all: true, accepted: [] })).error), /nothing to commit/)
+	await worker.deactivate()
+})
+
+test('commit: a hook that says no leaves files unstaged as they were and shows its message', async () => {
+	const { repo, worker } = await setup()
+	put(repo, '.git/hooks/pre-commit', '#!/bin/sh\necho "lint failed"\nexit 1\n')
+	fs.chmodSync(path.join(repo, '.git/hooks/pre-commit'), 0o755)
+	put(repo, 'a.txt', 'changed\n'); put(repo, 'new.txt', 'new\n')
+	const before = statusOf(repo)
+	assert.match(String((await worker.request('lanes.commit', { repo, message: 'x', all: true, accepted: [] })).error), /lint failed/)
+	assert.equal(statusOf(repo), before)
+	sh(repo, 'add', 'new.txt')
+	assert.match(String((await worker.request('lanes.commit', { repo, message: 'x', all: false, accepted: [] })).error), /lint failed/)
+	assert.match(statusOf(repo), /A  new.txt/)
+	await worker.deactivate()
+})
+
+test('commit: conflicts are never committed with their markers', async () => {
+	const { repo, worker } = await setup()
+	sh(repo, 'switch', '-qc', 'other'); put(repo, 'a.txt', 'theirs\n'); sh(repo, 'commit', '-qam', 'theirs')
+	sh(repo, 'switch', '-q', 'main'); put(repo, 'a.txt', 'ours\n'); sh(repo, 'commit', '-qam', 'ours')
+	assert.throws(() => sh(repo, 'merge', 'other'))
+	const before = sh(repo, 'rev-parse', 'HEAD')
+	for (const all of [true, false]) assert.match(String((await worker.request('lanes.commit', { repo, message: 'x', all, accepted: [] })).error), /conflicts/)
+	assert.equal(sh(repo, 'rev-parse', 'HEAD'), before)
+	put(repo, 'a.txt', 'both\n'); sh(repo, 'add', 'a.txt')
+	assert.deepEqual(await worker.request('lanes.commit', { repo, message: 'merged', all: false, accepted: [] }), { error: null })
+	assert.equal(sh(repo, 'log', '-1', '--format=%P').split(' ').length, 2)
+	await worker.deactivate()
+})
+
+test('commit: secrets, keys and big files stop it until accepted; only what would go in counts', async () => {
+	const { repo, worker } = await setup()
+	const token = `ghp_${'a1B2'.repeat(9)}`
+	put(repo, '.env.local', 'A=1\n'); put(repo, 'notes 메모.txt', `token ${token}\n`); put(repo, 'a.txt', `one\n${token}\n`)
+	put(repo, 'big.bin', 'x'.repeat(11 * 1024 * 1024))
+	const details = await worker.request('lanes.details', { repo, hash: '*' }) as { risks: { path: string; reason: string }[] }
+	const names = (r: { path: string }[] | undefined) => (r ?? []).map((x) => x.path).sort()
+	assert.deepEqual(names(details.risks), ['.env.local', 'a.txt', 'big.bin', 'notes 메모.txt'])
+	const before = sh(repo, 'rev-parse', 'HEAD')
+	const stopped = await worker.request('lanes.commit', { repo, message: 'x', all: true, accepted: details.risks.slice(1) })
+	assert.equal(stopped.error, null)
+	assert.equal(stopped.risks?.length, 4)
+	assert.equal(sh(repo, 'rev-parse', 'HEAD'), before)
+	put(repo, 'ok.txt', 'fine\n'); sh(repo, 'add', 'ok.txt')
+	assert.deepEqual(await worker.request('lanes.commit', { repo, message: 'only ok', all: false, accepted: [] }), { error: null })
+	sh(repo, 'add', 'big.bin', 'a.txt', 'notes 메모.txt')
+	assert.deepEqual(names((await worker.request('lanes.commit', { repo, message: 'x', all: false, accepted: [] })).risks), ['a.txt', 'big.bin', 'notes 메모.txt'])
+	sh(repo, 'reset', '-q'); sh(repo, 'checkout', '-q', '--', 'a.txt')
+	fs.rmSync(path.join(repo, '.env.local')); fs.rmSync(path.join(repo, 'notes 메모.txt'))
+	assert.deepEqual(await worker.request('lanes.commit', { repo, message: 'anyway', all: true, accepted: [{ path: 'big.bin', reason: 'is 11 MB' }] }), { error: null })
+	assert.equal(statusOf(repo), '')
+	await worker.deactivate()
+})
+
+test('secret file names: templates and ordinary files are fine', () => {
+	for (const p of ['.env', 'app/.env.production', 'certs/a.pem', 'AuthKey_1.p8', 'android/key.properties', 'id_ed25519']) assert.ok(isSecretFile(p), p)
+	for (const p of ['.env.example', 'src/env.ts', 'keyboard.ts', 'README.md', 'monkey.png']) assert.ok(!isSecretFile(p), p)
+	assert.equal(secretInText('const risk = "sk-short"'), null)
+	assert.deepEqual([...addedLines('diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -0,0 +1,2 @@\n+++ b/fake\n+two\n')], [['x', '++ b/fake\ntwo\n']])
 })

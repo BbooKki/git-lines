@@ -18,6 +18,8 @@ shows the exact command before it runs.
 - **History filters:** author (with suggestions), file or folder, and date range, combined with each other and
   with search (message, author or hash)
 - **Commit details in place:** message, author, files with +/- counts, and each file's diff
+- **Commit:** the staged files, or everything when nothing is staged; warns about secrets, keys, very large files and
+  protected branches first, and never pushes
 - **Uncommitted changes:** stage, unstage, discard per file; stash, discard all, clean
 - **Actions with a command preview:** check out, branch, tag, cherry-pick, revert, reset (soft / mixed / hard),
   merge, rebase, push, pull, fetch; a banner to abort a merge or rebase stopped on conflicts

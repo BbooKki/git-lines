@@ -4,9 +4,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_PROTECTED } from './core/actions'
 import {
-	RepoWatcher, checkoutRef, commitDetails, createBranch, fetchAll, fileDiff, git, loadRepo, repoRoot, run, runAction, searchCommits, toActionResult
+	RepoWatcher, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, git, loadRepo, repoRoot, run, runAction, searchCommits, toActionResult
 } from './core/runner'
-import type { ActionResult, RepoEntry } from './protocol'
+import { UNCOMMITTED, type ActionResult, type RepoEntry } from './protocol'
 
 const ORCA_CLI = '/Applications/Orca.app/Contents/Resources/bin/orca'
 
@@ -179,7 +179,10 @@ export default function activate(orca: OrcaWorkerApi): void {
 
 	orca.panels.handle('lanes.search', ({ repo, query, remotes, max, filter }) => searchCommits(repo, query, remotes, max, filter))
 
-	orca.panels.handle('lanes.details', ({ repo, hash }) => commitDetails(repo, hash))
+	orca.panels.handle('lanes.details', async ({ repo, hash }) => {
+		const d = await commitDetails(repo, hash)
+		return hash === UNCOMMITTED && 'files' in d ? { ...d, risks: await commitRisks(repo, d.files) } : d
+	})
 
 	orca.panels.handle('lanes.openDiff', async ({ repo, path: file, status }) => {
 		const abs = path.join(repo, file)
@@ -205,6 +208,11 @@ export default function activate(orca: OrcaWorkerApi): void {
 	orca.panels.handle('lanes.run', async ({ repo, action: a }) =>
 		runAction(repo, a, await protectedPatterns(orca), quiet)
 	)
+
+	orca.panels.handle('lanes.commit', async (input) => {
+		watcher.quietUntil = Date.now() + 600_000 // hooks can take a while
+		try { return await commitChanges(input) } finally { quiet() }
+	})
 
 	orca.panels.handle('lanes.fileDiff', ({ repo, hash, path: file, oldPath, untracked }) =>
 		fileDiff(repo, { hash, path: file, oldPath, untracked })

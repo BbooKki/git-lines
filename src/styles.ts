@@ -168,6 +168,14 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-x-meta { color: var(--orca-muted-foreground); font-size: 12.5px; }
 .gl-x-msg { margin: 4px 0 0; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--orca-foreground) 5%, transparent); border: 1px solid color-mix(in srgb, var(--orca-border) 70%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.45; color: var(--fg-strong); max-height: 220px; overflow: auto; }
 .gl-x-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 8px; margin-top: 2px; border-top: 1px solid color-mix(in srgb, var(--orca-border) 70%, transparent); }
+.gl-commit { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
+.gl-commit-msg { width: 100%; min-height: 48px; max-height: 180px; padding: 7px 9px; resize: none; border: 1px solid var(--orca-input); border-radius: 6px;
+	background: var(--orca-background); color: var(--fg-strong); font: inherit; line-height: 1.45; }
+.gl-commit-msg::placeholder { color: var(--orca-muted-foreground); opacity: 1; }
+.gl-commit-msg:focus { outline: none; border-color: var(--orca-ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--orca-ring) 25%, transparent); }
+.gl-commit-notes { display: flex; flex-direction: column; gap: 3px; color: var(--warn-text); font-size: 11.5px; }
+.gl-commit-note { display: flex; align-items: center; gap: 6px; }
+.gl-commit-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 11.5px; }
 .gl-x-files { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .gl-x-sub { color: var(--orca-muted-foreground); font-size: 12.5px; margin-bottom: 4px; }
 .gl-strong { color: var(--fg-strong); }
@@ -183,7 +191,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-kv-ref-remote { background: transparent; border: 1px dashed var(--orca-border); color: var(--orca-muted-foreground); }
 .gl-kv-ref-tag { background: color-mix(in srgb, var(--orca-foreground) 10%, transparent); }
 .gl-x-fhead { display: flex; align-items: center; gap: 8px; height: 26px; margin-bottom: 4px; font-size: 12.5px; }
-.gl-x-fhint { flex: 1; color: var(--orca-muted-foreground); font-size: 11.5px; }
+.gl-x-fhint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--orca-muted-foreground); font-size: 11.5px; }
 .gl-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: color-mix(in srgb, var(--orca-foreground) 6%, transparent); }
 .gl-seg .gl-btn-sm { height: 20px; padding: 0 8px; font-size: 11.5px; }
 .gl-x-tree { display: flex; flex-direction: column; gap: 1px; }
@@ -288,5 +296,6 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 @container (max-width: 680px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 68px; } .gl-cell-author { display: none !important; } }
 /* A remote label that repeats the local branch beside it becomes a titled icon; remote-only branches keep their name. */
 @container (max-width: 900px) { .gl-pill-repeat .gl-pill-text { display: none; } .gl-pill-repeat:has(> .gl-ico) { gap: 0; padding: 0 5px; } }
+@container (max-width: 520px) { .gl-x-fhint { visibility: hidden; } }
 @container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr); } .gl-cell-date { display: none !important; } .gl-pill { max-width: 44%; } }
 `
