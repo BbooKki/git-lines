@@ -12,18 +12,28 @@ export function repeatsLocalBranch(remote: string, refsOnCommit: { kind: string;
 	return refsOnCommit.some((r) => r.kind === 'head' && remote.endsWith(`/${r.name}`) && !remote.slice(0, -r.name.length - 1).includes('/'))
 }
 
-export type NamePart = { text: string; role: 'folder' | 'key' | 'start' | 'end' }
+export type NamePart = { text: string; role: 'folder' | 'key' | 'number' | 'words' | 'more' | 'start' | 'end' }
 
 /**
  * A long branch name in parts, so a narrow label can drop what repeats and keep what tells branches apart:
- * the ticket number (`fix/` `APP-` `1415-photo`), else the last word (`feature/survey-` `autosave`).
+ * the ticket number (`fix/` `APP-` `1415` `-stored-photo` `-delete`), else the last word (`feature/survey-` `autosave`).
+ * Only whole words are dropped: `words` is what a medium label has room for, `more` the rest.
  */
 export function nameParts(name: string, remote = false): NamePart[] {
 	if (name.length <= 16) return [{ text: name, role: 'end' }]
-	const ticket = /^(.*\/)?([A-Za-z][A-Za-z0-9]*[-_])(\d+(?:[-_].*)?)$/.exec(name)
+	const ticket = /^(.*\/)?([A-Za-z][A-Za-z0-9]*[-_])(\d+)((?:[-_].*)?)$/.exec(name)
 	if (ticket) {
-		const [, folder = '', key, rest] = ticket
-		return [...(folder ? [{ text: folder, role: remote ? 'key' : 'folder' } as const] : []), { text: key, role: 'key' }, { text: rest, role: 'end' }]
+		const [, folder = '', key, number, rest] = ticket
+		let words = ''
+		for (const word of rest.match(/[-_][^-_]*/g) ?? []) {
+			if (words.length + word.length > 14) break
+			words += word
+		}
+		const parts: NamePart[] = [
+			{ text: folder, role: remote ? 'key' : 'folder' }, { text: key, role: 'key' }, { text: number, role: 'number' },
+			{ text: words, role: 'words' }, { text: rest.slice(words.length), role: 'more' }
+		]
+		return parts.filter((p) => p.text)
 	}
 	const cut = Math.max(name.lastIndexOf('-') + 1, name.lastIndexOf('/') + 1, name.length - 10)
 	return cut >= name.length || cut < 6 ? [{ text: name, role: 'end' }] : [{ text: name.slice(0, cut), role: 'start' }, { text: name.slice(cut), role: 'end' }]

@@ -426,10 +426,16 @@ function messageCell(commit: DisplayCommit, pills: HTMLElement[]): HTMLElement {
 	return h('div', { class: 'gl-cell-msg' }, ...pills, h('span', { class: 'gl-subject', title: commit.subject }, commit.subject))
 }
 
+/** Characters a label must keep room for: a ticket's number and its …, or a short name whole. */
+const nameLength = (name: string) => {
+	const number = nameParts(name).find((p) => p.role === 'number')
+	return number ? number.text.length + 2 : name.length
+}
+
 function branchName(name: string, remote: boolean): HTMLElement[] {
 	const parts = nameParts(name, remote)
 	if (parts[0].role === 'start') return [h('span', { class: 'gl-pill-text gl-t gl-name-start' }, parts[0].text), h('span', { class: 'gl-pill-text gl-t gl-name-end' }, parts[1].text)]
-	return [h('span', { class: 'gl-pill-text gl-t' }, ...parts.map((p) => (p.role === 'end' ? p.text : h('span', { class: `gl-name-${p.role}` }, p.text))))]
+	return [h('span', { class: 'gl-pill-text gl-t' }, ...parts.map((p) => (p.role === 'end' || p.role === 'number' ? p.text : h('span', { class: `gl-name-${p.role}` }, p.text))))]
 }
 
 function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLElement {
@@ -440,7 +446,7 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 		const current = ref.kind === 'head' && ref.name === data.head.branch
 		return h('span', {
 			class: `gl-pill gl-pill-${ref.kind}${current ? ' gl-pill-current' : ''}${ref.kind === 'remote' && repeatsLocalBranch(ref.name, refs) ? ' gl-pill-repeat' : ''}`,
-			style: `--lane:${laneColor(laneIndex)};--chars:${ref.name.length}`,
+			style: `--lane:${laneColor(laneIndex)};--chars:${nameLength(ref.name)}`,
 			title: ref.kind === 'tag' ? `Tag ${ref.name}` : ref.kind === 'remote' ? `Remote branch ${ref.name}` : current ? `${ref.name} (checked out)` : `Branch ${ref.name}`,
 			'data-ref': ref.name, 'data-kind': ref.kind
 		},

@@ -302,12 +302,12 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 @container (max-width: 680px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) 68px; } .gl-cell-author { display: none !important; } }
 /* Labels shrink, remote ones first, so the message keeps about a third of the column. Short names stay whole. */
 @container (max-width: 680px) { .gl-pill { flex: 0 1 auto; min-width: min(calc(var(--chars) * 1ch + 27px), 76px); max-width: 60%; }
-	.gl-name-key { font-size: 0; } .gl-name-key:not(:has(+ .gl-name-key))::after { content: '…'; font-size: 11.5px; }
+	.gl-name-key { font-size: 0; } .gl-name-key:not(:has(+ .gl-name-key))::after { content: '…'; font-size: 11.5px; } .gl-name-more { display: none; }
 	.gl-pill-remote { flex-shrink: 6; min-width: 44px; } .gl-pill-repeat { flex: none; min-width: 0; } .gl-cell-msg > .gl-subject { flex: 1 1 0; min-width: 30%; } }
 /* A remote label that repeats the local branch beside it becomes a titled icon; remote-only branches keep their name. */
 @container (max-width: 900px) { .gl-pill-repeat .gl-pill-text { display: none; } .gl-pill-repeat:has(> .gl-ico) { gap: 0; padding: 0 5px; } }
 @container (max-width: 440px) { .gl-status-count { display: none; } .gl-status-text > .gl-status-branch::before { display: none; } }
-@container (max-width: 460px) { .gl-name-folder { display: none; } }
+@container (max-width: 460px) { .gl-name-folder, .gl-name-words { display: none; } .gl-pill:has(.gl-name-key) { flex: none; min-width: 0; } }
 @container (max-width: 520px) { .gl-x-fhint { visibility: hidden; } }
 @container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr); } .gl-cell-date { display: none !important; } }
 `

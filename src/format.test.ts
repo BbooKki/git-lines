@@ -80,9 +80,10 @@ test('only a remote label with its local branch on the same commit counts as a r
 
 test('long branch names squeeze the part that repeats, not the ticket number or the last word', () => {
 	const show = (name: string, remote = false) => nameParts(name, remote).map((p) => (p.role === 'end' ? p.text : `${p.role}:${p.text}`)).join('|')
-	assert.equal(show('fix/APP-1415-stored-photo-delete'), 'folder:fix/|key:APP-|1415-stored-photo-delete')
-	assert.equal(show('origin/fix/APP-1415-stored-photo-delete', true), 'key:origin/fix/|key:APP-|1415-stored-photo-delete')
-	assert.equal(show('APP-1415-stored-photo-delete'), 'key:APP-|1415-stored-photo-delete')
+	assert.equal(show('fix/APP-1415-stored-photo-delete'), 'folder:fix/|key:APP-|number:1415|words:-stored-photo|more:-delete')
+	assert.equal(show('origin/fix/APP-1415-stored-photo-delete', true), 'key:origin/fix/|key:APP-|number:1415|words:-stored-photo|more:-delete')
+	assert.equal(show('APP-1415-stored-photo-delete'), 'key:APP-|number:1415|words:-stored-photo|more:-delete')
+	assert.equal(show('fix/APP-1361-internationalization'), 'folder:fix/|key:APP-|number:1361|more:-internationalization')
 	assert.equal(show('feature/survey-draft-autosave'), 'start:feature/survey-draft-|autosave')
 	assert.equal(show('feature/verylongnamewithoutanydashes'), 'start:feature/verylongnamewithou|tanydashes')
 	assert.equal(show('main'), 'main')
