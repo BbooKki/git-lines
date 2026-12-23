@@ -13,7 +13,7 @@ ${root} body[data-theme="${theme}"] { color-scheme: ${scheme};
 	--orca-foreground: ${c.fg}; --orca-card-foreground: ${c.fg}; --orca-popover-foreground: ${c.fg}; --orca-secondary-foreground: ${c.fg}; --orca-accent-foreground: ${c.fg};
 	--orca-muted-foreground: ${c.muted}; --orca-border: ${c.border}; --orca-input: ${c.border};
 	--orca-primary: ${c.accent}; --orca-ring: ${c.accent}; --orca-primary-foreground: ${c.onAccent}; }
-${root} body[data-theme="${theme}"] .gl { --fg-strong: ${c.strong}; }
+${root} body[data-theme="${theme}"] .gl { --fg-strong: ${c.strong}; --warn-text: color-mix(in srgb, var(--warn) ${scheme === 'light' ? 38 : 80}%, ${c.strong}); }
 ${root} body[data-theme="${theme}"] input::placeholder { color: ${c.muted}; opacity: 1; }
 ${root} body[data-theme="${theme}"] .gl-row:not(.gl-row-uncommitted):hover { --row-bg: ${c.hover}; }
 ${root} body[data-theme="${theme}"] .gl-row.gl-row-selected, ${root} body[data-theme="${theme}"] .gl-row.gl-row-selected:hover { --row-bg: ${c.selected}; }
@@ -53,7 +53,7 @@ body[data-theme="charcoal"] .gl-group-label { text-transform: none; letter-spaci
 body[data-theme="charcoal"] .gl-row .gl-cell-author { color: #7cc4b2; }
 body[data-theme="charcoal"] .gl-row .gl-cell-hash { color: #d0bf69; opacity: 1; }
 body[data-theme="charcoal"] .gl-row-selected .gl-subject, body[data-theme="charcoal"] .gl-row-selected > div { color: #ffffff !important; }
-body[data-theme="charcoal"] .gl-row-selected .gl-pill { background: #1f1f24; }
+body[data-theme="charcoal"] .gl-row-selected :is(.gl-pill, .gl-badge-wip) { background: #1f1f24; }
 `
 
 /** Shared by both glass themes: controls float over the list, rows are rounded, labels lose their outlines. */

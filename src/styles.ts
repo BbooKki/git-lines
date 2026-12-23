@@ -7,8 +7,8 @@ html, body { margin: 0; height: 100%; background: var(--orca-background); color:
 button { font: inherit; color: inherit; }
 /* Strong text: the theme colour pushed towards white (dark themes) or black (light themes). */
 html.dark .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 62%, #ffffff); }
-html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #000000); }
-.gl { --fg-strong: var(--orca-foreground); }
+html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #000000); --warn-text: color-mix(in srgb, var(--warn) 38%, var(--fg-strong)); }
+.gl { --fg-strong: var(--orca-foreground); --warn-text: color-mix(in srgb, var(--warn) 80%, var(--fg-strong)); }
 .gl { display: flex; flex-direction: column; height: 100vh; container-type: inline-size;
 	--danger: #e5534b; --ok: #3fb27f; --warn: #fbbf24; --row-bg: var(--orca-background);
 	--hover: color-mix(in srgb, var(--orca-foreground) 6%, transparent); --press: color-mix(in srgb, var(--orca-foreground) 10%, transparent); }
@@ -119,9 +119,9 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-cell-msg { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
 .gl-subject { overflow: hidden; text-overflow: ellipsis; color: var(--fg-strong); }
 .gl-row-merge .gl-subject { color: color-mix(in srgb, var(--orca-muted-foreground) 60%, var(--orca-foreground)); }
-.gl-row-uncommitted { --row-bg: color-mix(in srgb, var(--warn) 9%, var(--orca-background)); }
+.gl-row-uncommitted { --row-bg: color-mix(in srgb, var(--warn) 4%, var(--orca-background)); }
 .gl-row-uncommitted .gl-subject { font-weight: 600; color: var(--fg-strong); }
-.gl-badge-wip { color: #1c1d26; background: var(--warn); }
+.gl-badge-wip { color: var(--warn-text); background: color-mix(in srgb, var(--warn) 16%, transparent); }
 .gl-badge-stash { color: var(--orca-foreground); background: color-mix(in srgb, #8f9bb3 28%, transparent); }
 .gl-row-stash .gl-subject { color: var(--orca-muted-foreground); }
 .gl-btn-attn { border-color: color-mix(in srgb, var(--orca-primary) 55%, var(--orca-border)); color: var(--orca-foreground); }
