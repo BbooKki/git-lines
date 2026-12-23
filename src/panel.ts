@@ -1205,6 +1205,66 @@ function openMenu(x: number, y: number, items: MenuItem[]): void {
 	menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - box.height - 4))}px`
 }
 
+/** Our own list under a toolbar picker: macOS opens a native one over the button, so a late choice pushes it off the screen. */
+function openPicker(sel: HTMLSelectElement): void {
+	closeMenu()
+	const el = h('div', { class: 'gl-menu gl-pick-menu', role: 'listbox', 'aria-label': sel.getAttribute('aria-label') ?? undefined })
+	const items = [...sel.options].map((o) => {
+		const item = h('button', { class: 'gl-menu-item gl-menu-choice', type: 'button', role: 'option', 'aria-selected': String(o.selected), title: o.label },
+			h('span', { class: 'gl-menu-check' }, o.selected ? icon('check', 13) : null), h('span', { class: 'gl-pick-label' }, o.label))
+		item.addEventListener('click', () => {
+			closeMenu()
+			sel.focus()
+			if (sel.value === o.value) return
+			sel.value = o.value
+			sel.dispatchEvent(new Event('change'))
+		})
+		return item
+	})
+	el.append(...items)
+	let typed = '', typedAt = 0
+	el.addEventListener('keydown', (e) => {
+		const at = items.indexOf(document.activeElement as HTMLButtonElement)
+		const go = (i: number) => items[Math.max(0, Math.min(items.length - 1, i))]?.focus()
+		if (e.key === 'ArrowDown') go(at + 1)
+		else if (e.key === 'ArrowUp') go(at - 1)
+		else if (e.key === 'Home') go(0)
+		else if (e.key === 'End') go(items.length - 1)
+		else if (e.key === 'Escape' || e.key === 'Tab') { closeMenu(); sel.focus() }
+		else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+			typed = (e.timeStamp - typedAt > 800 ? '' : typed) + e.key.toLowerCase()
+			typedAt = e.timeStamp
+			const hit = [...sel.options].findIndex((o) => o.label.toLowerCase().startsWith(typed))
+			if (hit >= 0) go(hit)
+		} else return
+		e.preventDefault()
+		e.stopPropagation()
+	})
+	el.dataset.for = sel.title
+	root.append(el)
+	menu = el
+	const at = (sel.parentElement ?? sel).getBoundingClientRect()
+	el.style.minWidth = `${at.width}px`
+	el.style.top = `${at.bottom + 4}px`
+	el.style.maxHeight = `${Math.max(80, window.innerHeight - at.bottom - 12)}px`
+	el.style.left = `${Math.max(4, Math.min(at.left, window.innerWidth - el.getBoundingClientRect().width - 4))}px`
+	items[Math.max(0, sel.selectedIndex)]?.focus()
+}
+for (const sel of [repoSelect, branchSelect]) {
+	const picker = sel.parentElement as HTMLElement
+	picker.addEventListener('mousedown', (e) => e.preventDefault())
+	picker.addEventListener('click', (e) => {
+		e.preventDefault()
+		e.stopPropagation()
+		if (menu?.dataset.for === sel.title) closeMenu(); else openPicker(sel)
+	})
+	sel.addEventListener('keydown', (e) => {
+		if (![' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return
+		e.preventDefault()
+		openPicker(sel)
+	})
+}
+
 /** Stays open after a pick, so themes can be compared; anchored by its bottom edge just above the button. */
 function openThemeMenu(focus?: number): void {
 	closeMenu()

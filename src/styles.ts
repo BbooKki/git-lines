@@ -317,6 +317,10 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-menu-item:hover .gl-menu-check { color: inherit; }
 .gl-menu-value { margin-left: auto; padding-left: 16px; color: var(--orca-muted-foreground); }
 .gl-menu-item:hover .gl-menu-value { color: inherit; }
+.gl-pick-menu { max-width: min(420px, calc(100vw - 8px)); overflow-y: auto; overscroll-behavior: contain; }
+.gl-pick-menu .gl-menu-item:focus { outline: none; background: var(--orca-accent); color: var(--orca-accent-foreground); }
+.gl-pick-menu .gl-menu-item:focus .gl-menu-check { color: inherit; }
+.gl-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gl-menu-sep { height: 1px; margin: 4px 2px; background: var(--orca-border); }
 
 .gl-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
