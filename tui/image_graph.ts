@@ -194,7 +194,7 @@ export function renderGraphStripPng(
 		const cx = xAt(row.col)
 		const color = laneHex(row.color)
 		// Dots ~20% larger than the panel's: they are drawn scaled down to the shorter terminal rows.
-		canvas.clearCircle(cx, mid, (isHead ? 11 : 8.5) * u)
+		canvas.clearCircle(cx, mid, (!isHead ? 8.5 : headDot === 'diamond' ? 10 : 11) * u)
 		if (isSide) {
 			canvas.strokeRoundedSquare(cx, mid, 6 * u, 3 * u, lineW, STASH_HEX)
 		} else if (isHead) {
@@ -221,7 +221,7 @@ function drawHeadDot(canvas: Canvas, headDot: HeadDot, cx: number, cy: number, u
 			canvas.strokeCircle(cx, cy, 6.7 * u, lineW, textHex(TEXT_HEX))
 			break
 		case 'diamond':
-			canvas.drawDiamond(cx, cy, 6 * u, 1.8 * u, lineW, color, !isMerge)
+			canvas.drawDiamond(cx, cy, 5.1 * u, 1.5 * u, lineW, color, !isMerge)
 			break
 		default:
 			canvas.strokeCircle(cx, cy, 8.4 * u, lineW, color)

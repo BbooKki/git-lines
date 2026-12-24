@@ -344,7 +344,7 @@ function headDotSvg(cx: number, cy: number, color: string, isMerge: boolean): SV
 			s('circle', { cx, cy, r: 5.2, fill: color })
 		]
 		case 'rim': return [s('circle', { cx, cy, r: 5.6, fill, stroke: 'var(--fg-strong)', 'stroke-width': LINE_W })]
-		case 'diamond': return [s('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, rx: 1.5, transform: `rotate(45 ${cx} ${cy})`, fill, stroke: color, 'stroke-width': LINE_W })]
+		case 'diamond': return [s('rect', { x: cx - 4.25, y: cy - 4.25, width: 8.5, height: 8.5, rx: 1.25, transform: `rotate(45 ${cx} ${cy})`, fill, stroke: color, 'stroke-width': LINE_W })]
 		default: return [
 			s('circle', { cx, cy, r: 7, fill: bg, stroke: color, 'stroke-width': LINE_W }),
 			isMerge
@@ -368,7 +368,7 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 	const color = laneColor(row.color)
 	const cx = x(row.col), cy = y.mid
 	// A ring of row background around every dot keeps lines from touching it.
-	svg.append(s('circle', { cx, cy, r: isHead ? 9.5 : 7.5, fill: 'var(--row-bg)' }))
+	svg.append(s('circle', { cx, cy, r: !isHead ? 7.5 : headDot === 'diamond' ? 8.5 : 9.5, fill: 'var(--row-bg)' }))
 	if (commit.uncommitted) {
 		svg.append(s('circle', { cx, cy, r: 5.5, fill: 'var(--row-bg)', stroke: WIP, 'stroke-width': 2 }))
 	} else if (commit.stash) {
