@@ -592,3 +592,24 @@ test('the uncommitted line runs down to your commit, not to a newer commit of an
 	page.head.hash = null as unknown as string // no commit yet
 	assert.deepEqual(graph().slice(0, 2), ['◌  ', '●  '])
 })
+
+test('columns line up on every row and labels adapt to the window', () => {
+	const names = ['main', 'fix/APP-1415-stored-photo-delete']
+	const page = {
+		...narrowPage(),
+		refs: {
+			heads: [{ name: names[0], hash: '1'.repeat(40) }, { name: names[1], hash: '2'.repeat(40) }],
+			remotes: [{ name: `origin/${names[0]}`, hash: '1'.repeat(40) }, { name: `origin/${names[1]}`, hash: '2'.repeat(40) }], tags: []
+		}
+	}
+	const checks = Object.fromEntries(page.commits.map((c) => [c.hash, { state: 'success' as const, checks: [] }]))
+	const rows = (width: number) => renderGraphView(page, { width, selectedIndex: -1, mode: 'none', now: NOW_MS, checks }).lines.filter((l) => l.includes('✓'))
+	for (const width of [30, 45, 60, 80, 100, 120, 180]) {
+		const at = new Set(rows(width).map((l) => visibleWidth(l.slice(0, l.indexOf('✓')))))
+		assert.equal(at.size, 1, `one CI column at ${width}: ${[...at]}`)
+		rows(width).forEach((l) => assert.ok(visibleWidth(l) <= width, `fits ${width}: ${l}`))
+	}
+	assert.ok(rows(180)[1].includes(`[${names[1]}]`), 'whole name in a wide window')
+	assert.ok(rows(100)[1].includes('1415'), 'a shortened label keeps its ticket number: ' + rows(100)[1])
+	assert.ok(rows(60)[1].includes('1415'), rows(60)[1])
+})

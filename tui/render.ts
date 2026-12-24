@@ -3,7 +3,7 @@ import { CHECK_GLYPH, CHECK_WORD, duration, rowChecks, type CiPlace, type Run, t
 import { DEFAULT_HEAD_DOT, type HeadDot } from '../src/core/head_dot.ts'
 import { themeColor, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_PROTECTED, isProtected } from '../src/core/actions.ts'
-import { buildFileTree, dateGroup, mergeInfo, shortTime, type FileTree } from '../src/core/format.ts'
+import { buildFileTree, dateGroup, mergeInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from '../src/core/format.ts'
 import { UNCOMMITTED, type CommitInfo, type FileChange, type LogCommit, type RefInfo, type StashEntry } from '../src/core/git.ts'
 import { SIDE, layoutGraph, type Row } from '../src/core/graph.ts'
 import type { RepoPage } from '../src/core/runner.ts'
@@ -24,7 +24,9 @@ export interface ListItem {
 }
 
 /** Fewest subject columns a commit row keeps before it starts hiding author / time / hash. */
-const MIN_SUBJECT = 12
+/** The author, time and hash columns: width, and the least room labels and message need beside them. */
+const META = [{ cols: 12, needs: 32 }, { cols: 6, needs: 20 }, { cols: 7, needs: 12 }]
+const MIN_LABEL = 8
 
 export function buildItems(page: Pick<RepoPage, 'commits' | 'stashes' | 'uncommitted'>): ListItem[] {
 	const items: ListItem[] = []
@@ -155,7 +157,20 @@ function renderDateGroupPrefix(row: Row, graphWidth: number, mode: ColorMode): s
 	return cells.join('')
 }
 
+/** Cut to `max` cells. A name that would lose its ticket number drops its start instead: `…1415-stored-p…`. */
+export function shortName(name: string, max: number): string {
+	if (visibleWidth(name) <= max) return name
+	const parts = nameParts(name)
+	const at = parts.findIndex((p) => p.role === 'number')
+	const upTo = parts.slice(0, at + 1).reduce((n, p) => n + p.text.length, 0)
+	if (at <= 0 || upTo < max) return truncateText(name, max)
+	return truncateText(`…${parts.slice(at).map((p) => p.text).join('')}`, max)
+}
+
+/** Labels in at most `room` cells: whole names if they fit, then a remote that repeats its local branch as just
+ *  `┆origin┆`, then shorter names, and at last `+2` for the ones left out. */
 function renderRefPills(
+	room: number,
 	hash: string,
 	refIdx: ReturnType<typeof buildRefIndex>,
 	headBranch: string | null,
@@ -165,31 +180,37 @@ function renderRefPills(
 	mode: ColorMode,
 	important: readonly string[] = DEFAULT_PROTECTED
 ): string {
-	const pills: string[] = []
 	const locals = [...(refIdx.heads.get(hash) ?? [])].sort((a, b) => Number(b === headBranch) - Number(a === headBranch))
 	const remotes = showRemotes ? (refIdx.remotes.get(hash) ?? []) : []
 	const tags = refIdx.tags.get(hash) ?? []
 
 	// Remote labels share the lane colour (the ┆ border marks them as remote); important branches, the
 	// protected-branch patterns such as main, dev and release/*, are bold whether local or remote.
-	for (const b of locals) {
-		const strong = isProtected(b, important)
-		const name = truncateText(b, 22)
-		// The checked-out branch is the only filled label, so HEAD stands out in a busy graph.
-		if (b === headBranch && mode !== 'none') pills.push(style(` ${name} `, mode, bg(laneColor, mode), fg('#0d1117', mode), BOLD))
-		else pills.push(style(`[${name}]`, mode, fg(laneColor, mode), strong ? BOLD : ''))
-	}
-	for (const r of remotes) {
-		const slash = r.indexOf('/')
-		const strong = isProtected(slash === -1 ? r : r.slice(slash + 1), important)
-		const label = `┆${truncateText(r, 24)}┆`
-		pills.push(style(label, mode, fg(laneColor, mode), strong ? BOLD : ''))
-	}
-	for (const t of tags) {
-		pills.push(style(`#${truncateText(t, 18)}`, mode, fg(TAG_HEX, mode)))
-	}
-	if (stash) {
-		pills.push(style(`■ ${stash.ref}`, mode, fg(STASH_HEX, mode)))
+	const build = (max: number, shortRemotes: boolean): string[] => [
+		...locals.map((b) => {
+			const name = shortName(b, max)
+			// The checked-out branch is the only filled label, so HEAD stands out in a busy graph.
+			if (b === headBranch && mode !== 'none') return style(` ${name} `, mode, bg(laneColor, mode), fg('#0d1117', mode), BOLD)
+			return style(`[${name}]`, mode, fg(laneColor, mode), isProtected(b, important) ? BOLD : '')
+		}),
+		...remotes.map((r) => {
+			const slash = r.indexOf('/')
+			const repeats = shortRemotes && repeatsLocalBranch(r, locals.map((name) => ({ kind: 'head', name })))
+			const strong = isProtected(slash === -1 ? r : r.slice(slash + 1), important)
+			return style(`┆${repeats ? truncateText(r.slice(0, slash), max) : shortName(r, max)}┆`, mode, fg(laneColor, mode), strong ? BOLD : '')
+		}),
+		...tags.map((t) => style(`#${truncateText(t, max)}`, mode, fg(TAG_HEX, mode))),
+		...(stash ? [style(`■ ${stash.ref}`, mode, fg(STASH_HEX, mode))] : [])
+	]
+	const widthOf = (list: string[]) => list.reduce((n, p) => n + visibleWidth(p) + 1, -1)
+	let pills = build(Infinity, false)
+	if (widthOf(pills) > room) pills = build(Infinity, true)
+	const longest = Math.max(MIN_LABEL, ...[...locals, ...remotes, ...tags].map((n) => visibleWidth(n)))
+	for (let max = longest - 1; max >= MIN_LABEL && widthOf(pills) > room; max--) pills = build(max, true)
+	if (widthOf(pills) > room) {
+		const total = pills.length
+		while (pills.length && widthOf([...pills, `+${total - pills.length}`]) > room) pills.pop()
+		if (total > pills.length) pills.push(style(`+${total - pills.length}`, mode, fg(MUTED_HEX, mode)))
 	}
 	return pills.join(' ')
 }
@@ -254,6 +275,14 @@ export function renderGraphView(
 	const graphWidth = Math.max(layout.width, 1)
 	const graphCols = opts.graphColsOverride ?? graphChars(graphWidth) // characters the graph column takes
 
+	// Decided once for the whole list, so the columns line up whatever labels a row has.
+	const place = opts.ciPlace ?? 'column'
+	const column = place === 'column' && opts.checks !== undefined && Object.keys(opts.checks).length > 0
+	let content = width - graphCols - 4 - (column ? 3 : 0) - META.reduce((n, m) => n + m.cols + 2, 0)
+	let dropped = 0
+	while (dropped < META.length && content < META[dropped].needs) content += META[dropped++].cols + 2
+	content = Math.max(1, content)
+
 	let lastGroup = ''
 	let commitIdx = 0
 
@@ -303,34 +332,29 @@ export function renderGraphView(
 		const graphStr = blankGraph
 			? ' '.repeat(graphCols)
 			: padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide, headDot: opts.headDot }, mode), graphCols)
-		const refPills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode, opts.important)
 		// Detached HEAD has no branch label to show where you are.
 		const headBadge = isHead && !page.head.branch ? (mode === 'none' ? 'HEAD' : style(' HEAD ', mode, bg(hex, mode), fg('#0d1117', mode), BOLD)) : ''
-		const place = opts.ciPlace ?? 'column'
 		const ci = place !== 'off' && !item.stash && opts.checks ? rowChecks(c, opts.checks) : null
 		// Calm: a pass is dim, so only a failure or a running check stands out.
 		const ciMark = ci ? style(CHECK_GLYPH[ci.state], mode, fg(CHECK_HEX[ci.state], mode), ci.state === 'success' ? DIM : BOLD) : ''
-		const column = place === 'column' && opts.checks && Object.keys(opts.checks).length > 0
-		const ciCell = column ? `${ciMark || ' '}` : ''
+		const ciCell = column ? ciMark || ' ' : ''
+
+		// The message keeps up to 60% of the row; labels take what it leaves, and at least enough for a short name.
+		const mi = mergeInfo(c.subject)
+		const subjectWidth = visibleWidth(mi ? `${mi.badge} ${mi.branch}` : c.subject)
+		const extras = [headBadge, column ? '' : ciMark].filter(Boolean)
+		const extrasWidth = extras.reduce((n, p) => n + visibleWidth(p) + 1, 0)
+		const labelRoom = Math.max(content - Math.min(subjectWidth, Math.ceil(content * 0.6)) - 2, Math.min(20, Math.floor(content / 2))) - extrasWidth
+		const refPills = renderRefPills(labelRoom, c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode, opts.important)
 		const pills = [headBadge, refPills, column ? '' : ciMark].filter(Boolean).join(' ')
 
-		const timeStr = padLeft(shortTime(c.committed, nowMs), 12).trimStart()
-		const timeCol = padLeft(timeStr, 6)
-		const hashStr = c.hash.slice(0, 7)
-		const authorPlain = truncateText(c.author, 12)
-		const authorStr = padRight(authorPlain, 12)
+		const metaParts = [
+			padRight(truncateText(c.author, 12), 12),
+			padLeft(padLeft(shortTime(c.committed, nowMs), 12).trimStart(), 6),
+			c.hash.slice(0, 7)
+		].slice(dropped)
+		const availSubject = Math.max(1, content - (pills ? visibleWidth(pills) + 2 : 0))
 
-		// Narrow windows drop the author first, then the time, then the hash, so the subject keeps room.
-		const leftPrefixWidth = 1 + graphCols + 2 + (pills ? visibleWidth(pills) + 2 : 0)
-		const metaParts = [authorStr, timeCol, hashStr]
-		const ciWidth = column ? 3 : 0
-		const metaWidth = (parts: string[]) => ciWidth + parts.reduce((sum, p) => sum + 2 + visibleWidth(p), 0)
-		while (metaParts.length > 0 && width - leftPrefixWidth - metaWidth(metaParts) - 1 < MIN_SUBJECT) {
-			metaParts.shift()
-		}
-		const availSubject = Math.max(1, width - leftPrefixWidth - metaWidth(metaParts) - 1)
-
-		const mi = mergeInfo(c.subject)
 		let subjectStyled: string
 		if (mi) {
 			const badge = style(truncateText(mi.badge, availSubject), mode, fg(BADGE_PR_HEX, mode), BOLD)
