@@ -1,6 +1,7 @@
 // Minimal Node.js globals/modules for type-checking tui/ without @types/node.
 declare function setTimeout(fn: () => void, ms: number): unknown
 declare function clearTimeout(id: unknown): void
+declare function setInterval(fn: () => void, ms: number): { unref(): void }
 declare function fetch(url: string, options?: { signal?: unknown }): Promise<{ ok: boolean; json(): Promise<unknown> }>
 declare const AbortSignal: { timeout(ms: number): unknown }
 
@@ -67,7 +68,7 @@ declare module 'node:child_process' {
 	export function execFile(
 		file: string,
 		args: readonly string[],
-		options: { cwd?: string; maxBuffer?: number; env?: Record<string, string | undefined> },
+		options: { cwd?: string; timeout?: number; maxBuffer?: number; env?: Record<string, string | undefined> },
 		callback: (error: Error | null, stdout: string, stderr: string) => void
 	): ChildProcess
 	export function execFileSync(

@@ -118,7 +118,7 @@ ${CLEAR} .gl-sync > .gl-btn { color: var(--orca-foreground); }
 ${CLEAR} :is(.gl-btn-cluster, .gl-view-cluster) { display: inline-flex; flex: none; flex-wrap: nowrap; align-items: center; gap: 1px; padding: 2px; }
 ${CLEAR} :is(.gl-btn-cluster, .gl-view-cluster) > .gl-btn { height: 24px; border-color: transparent; border-radius: 12px; background: none; }
 ${CLEAR} .gl-toolbar :is(.gl-btn-cluster, .gl-view-cluster) > .gl-btn:hover { background: var(--glass-hover); }
-${CLEAR} .gl-view-cluster > .gl-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--orca-primary) 18%, transparent); }
+${CLEAR} .gl-view-cluster > .gl-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--orca-foreground) 13%, transparent); }
 ${CLEAR} .gl-x-actions .gl-btn-cluster { flex-wrap: wrap; gap: 4px; padding: 0; }
 ${CLEAR} .gl-x-actions .gl-btn { border-radius: 12px; background: var(--orca-secondary); }
 ${CLEAR} .gl-picker > .gl-ico:first-child { left: 12px; } ${CLEAR} .gl-picker > .gl-ico:last-child { right: 11px; }
@@ -129,10 +129,8 @@ ${CLEAR} :is(.gl-menu, .gl-suggest) { background: color-mix(in srgb, var(--orca-
 /* ---- glass in the content: only what floats (open commit, selected row, labels, buttons, status), never the text rows ---- */
 ${CLEAR} { --lift: inset 0 0 0 .5px var(--edge), inset 0 1px 0 var(--rim), 0 3px 12px var(--drop), 0 1px 2px var(--drop); --lift-sm: inset 0 0 0 .5px var(--edge), inset 0 1px 0 color-mix(in srgb, var(--rim) 70%, transparent), 0 1px 3px var(--drop); }
 ${CLEAR} .gl-list { padding-bottom: 46px; margin-bottom: -38px; scroll-padding-bottom: 46px; }
-${CLEAR} .gl-status { position: relative; z-index: 5; margin: 0 10px 8px; height: 30px; padding: 0 6px 0 14px; border-radius: 15px; background: none; isolation: isolate; }
-/* The same veil as under the toolbar, so rows fade out below the capsule instead of showing as cut strips. */
-${CLEAR} .gl-status::before { content: ''; position: absolute; inset: -5px -10px -8px; z-index: -2; background: color-mix(in srgb, var(--orca-background) 62%, transparent); backdrop-filter: blur(10px) saturate(1.4); }
-${CLEAR} .gl-status::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--glass); box-shadow: var(--lift); }
+/* Commits stay visible around the capsule; only what is right behind its text is blurred. */
+${CLEAR} .gl-status { position: relative; z-index: 5; margin: 0 10px 8px; height: 30px; padding: 0 6px 0 14px; border-radius: 15px; background: color-mix(in srgb, var(--orca-card) 50%, transparent); backdrop-filter: blur(9px) saturate(1.4); box-shadow: var(--lift); }
 ${CLEAR} .gl-toast { bottom: 48px; border-radius: 15px; }
 ${CLEAR} .gl-status .gl-theme-btn { width: 24px; height: 22px; border-radius: 11px; }
 ${CLEAR} .gl-row { border-radius: 13px; }

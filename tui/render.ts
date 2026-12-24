@@ -1,4 +1,5 @@
 // Pure "lines out" renderers for the Git Lines TUI (no TTY / stdout side effects).
+import { CHECK_GLYPH, CHECK_WORD, duration, rowChecks, type CiPlace, type Run, type ChecksByCommit, type CommitChecks } from '../src/core/checks.ts'
 import { DEFAULT_HEAD_DOT, type HeadDot } from '../src/core/head_dot.ts'
 import { themeColor, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_PROTECTED, isProtected } from '../src/core/actions.ts'
@@ -119,6 +120,8 @@ export function renderConnector(_row: Row, _nextRow: Row | undefined, _graphWidt
 	return null
 }
 
+const CHECK_HEX = { success: '#2ea043', failure: '#f85149', pending: '#d29922', skipped: '#8b949e' } as const
+
 function buildRefIndex(refs: RefInfo): {
 	heads: Map<string, string[]>
 	remotes: Map<string, string[]>
@@ -212,6 +215,8 @@ export interface GraphViewOptions {
 	/** Branch patterns drawn bold (the protected-branch setting); defaults to DEFAULT_PROTECTED. */
 	important?: readonly string[]
 	headDot?: HeadDot
+	checks?: ChecksByCommit
+	ciPlace?: CiPlace
 }
 
 export function renderGraphView(
@@ -301,7 +306,13 @@ export function renderGraphView(
 		const refPills = renderRefPills(c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode, opts.important)
 		// Detached HEAD has no branch label to show where you are.
 		const headBadge = isHead && !page.head.branch ? (mode === 'none' ? 'HEAD' : style(' HEAD ', mode, bg(hex, mode), fg('#0d1117', mode), BOLD)) : ''
-		const pills = [headBadge, refPills].filter(Boolean).join(' ')
+		const place = opts.ciPlace ?? 'column'
+		const ci = place !== 'off' && !item.stash && opts.checks ? rowChecks(c, opts.checks) : null
+		// Calm: a pass is dim, so only a failure or a running check stands out.
+		const ciMark = ci ? style(CHECK_GLYPH[ci.state], mode, fg(CHECK_HEX[ci.state], mode), ci.state === 'success' ? DIM : BOLD) : ''
+		const column = place === 'column' && opts.checks && Object.keys(opts.checks).length > 0
+		const ciCell = column ? `${ciMark || ' '}` : ''
+		const pills = [headBadge, refPills, column ? '' : ciMark].filter(Boolean).join(' ')
 
 		const timeStr = padLeft(shortTime(c.committed, nowMs), 12).trimStart()
 		const timeCol = padLeft(timeStr, 6)
@@ -312,7 +323,8 @@ export function renderGraphView(
 		// Narrow windows drop the author first, then the time, then the hash, so the subject keeps room.
 		const leftPrefixWidth = 1 + graphCols + 2 + (pills ? visibleWidth(pills) + 2 : 0)
 		const metaParts = [authorStr, timeCol, hashStr]
-		const metaWidth = (parts: string[]) => parts.reduce((sum, p) => sum + 2 + visibleWidth(p), 0)
+		const ciWidth = column ? 3 : 0
+		const metaWidth = (parts: string[]) => ciWidth + parts.reduce((sum, p) => sum + 2 + visibleWidth(p), 0)
 		while (metaParts.length > 0 && width - leftPrefixWidth - metaWidth(metaParts) - 1 < MIN_SUBJECT) {
 			metaParts.shift()
 		}
@@ -330,7 +342,7 @@ export function renderGraphView(
 		}
 
 		const leftPart = pills ? ` ${graphStr}  ${pills}  ${subjectStyled}` : ` ${graphStr}  ${subjectStyled}`
-		const rightMeta = metaParts.map((p) => style(p, mode, fg(MUTED_HEX, mode))).join('  ')
+		const rightMeta = [...(column ? [ciCell] : []), ...metaParts.map((p) => style(p, mode, fg(MUTED_HEX, mode)))].join('  ')
 		const gap = rightMeta ? Math.max(2, width - visibleWidth(leftPart) - visibleWidth(rightMeta) - 1) : 0
 		const fullLine = `${leftPart}${' '.repeat(gap)}${rightMeta}`
 
@@ -360,7 +372,7 @@ export function renderDetailsView(
 	info: CommitInfo | null,
 	files: FileChange[],
 	refs: RefInfo,
-	opts: { width: number; selectedFileIndex: number; mode: ColorMode }
+	opts: { width: number; selectedFileIndex: number; mode: ColorMode; checks?: CommitChecks }
 ): DetailsViewOutput {
 	const { width, selectedFileIndex, mode } = opts
 	const lines: string[] = []
@@ -389,6 +401,14 @@ export function renderDetailsView(
 		lines.push('')
 		for (const bLine of info.body.trimEnd().split('\n')) {
 			lines.push(` ${style(truncateText(bLine, Math.max(20, width - 2)), mode, fg(TEXT_HEX, mode))}`)
+		}
+		lines.push('')
+	}
+
+	if (opts.checks) {
+		lines.push(` ${style(`Checks (${opts.checks.checks.length})`, mode, fg(HEADER_HEX, mode), BOLD)}`)
+		for (const check of opts.checks.checks) {
+			lines.push(`  ${style(CHECK_GLYPH[check.state], mode, fg(CHECK_HEX[check.state], mode), BOLD)} ${style(truncateText(check.name, Math.max(10, width - 14)), mode, fg(TEXT_HEX, mode))} ${style(CHECK_WORD[check.state], mode, fg(MUTED_HEX, mode))}`)
 		}
 		lines.push('')
 	}
@@ -508,6 +528,20 @@ export function renderDiffView(
 	return lines
 }
 
+/** Two lines per run; `selected` is marked with ›. */
+export function renderRunsView(runs: readonly Run[], opts: { width: number; selected: number; mode: ColorMode; now?: number; loading?: boolean }): string[] {
+	const { width, selected, mode } = opts
+	const lines = [` ${style('Actions', mode, fg(HEADER_HEX, mode), BOLD)}`, '']
+	if (!runs.length) lines.push(`  ${style(opts.loading ? 'Loading…' : 'No workflow runs. Needs a GitHub remote and the GitHub CLI signed in.', mode, fg(MUTED_HEX, mode))}`)
+	runs.forEach((r, i) => {
+		const when = r.state === 'pending' ? 'running' : shortTime(r.started, opts.now ?? Date.now())
+		const sub = [r.workflow, r.manual ? 'manual' : '', r.branch, when, duration(r.seconds)].filter(Boolean).join(' · ')
+		lines.push(`${i === selected ? '›' : ' '} ${style(CHECK_GLYPH[r.state], mode, fg(CHECK_HEX[r.state], mode), BOLD)} ${style(truncateText(r.title, Math.max(10, width - 5)), mode, fg(TEXT_HEX, mode), i === selected ? BOLD : '')}`)
+		lines.push(`    ${style(truncateText(sub, Math.max(10, width - 5)), mode, fg(MUTED_HEX, mode))}`)
+	})
+	return lines
+}
+
 export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text', update: Update | null = null): string[] {
 	const keys: [string, string][] = [
 		['↑ / k, ↓ / j', 'Move selection / scroll'],
@@ -524,7 +558,9 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text', u
 		['n / p', 'Next / previous file in diff view'],
 		['/', 'Search commits (message, author, hash)'],
 		['o', 'Show / hide remote branches (origin)'],
+		['i', 'Show / hide CI marks'],
 		['r', 'Refresh repository'],
+		['w', 'Latest workflow runs (Actions)'],
 		['M', 'Load more commits'],
 		['Esc', 'Back / clear search'],
 		['?', 'Toggle this help'],
@@ -682,7 +718,7 @@ export function renderInputPromptView(
 
 export function renderFooterBar(
 	opts: {
-		view: 'graph' | 'details' | 'diff' | 'help' | 'search-input' | 'actions' | 'confirm' | 'prompt'
+		view: 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'search-input' | 'actions' | 'confirm' | 'prompt'
 		statusText: string
 		searchDraft?: string
 		width: number
@@ -709,7 +745,8 @@ export function renderFooterBar(
  * first) so the last two (`? help`, `q quit` on most screens) always stay: help is how people find everything else.
  */
 const FOOTER_HINTS: Record<Exclude<Parameters<typeof renderFooterBar>[0]['view'], 'search-input'>, string[]> = {
-	graph: ['↑↓/jk move', 'h HEAD', 'b branch', 'Enter details', 'a actions', '/ search', 'd diff', 'o remotes', 'r refresh', '? help', 'q quit'],
+	graph: ['↑↓/jk move', 'h HEAD', 'b branch', 'Enter details', 'a actions', 'w runs', '/ search', 'd diff', 'o remotes', 'r refresh', '? help', 'q quit'],
+	runs: ['↑↓/jk move', 'Enter open on GitHub', 'r refresh', 'Esc back', 'q quit'],
 	details: ['↑↓/jk file', 'Enter/d diff', 'a actions', 'Esc back', '? help', 'q quit'],
 	diff: ['↑↓/jk scroll', 'n/p next/prev file', 'Esc back', '? help', 'q quit'],
 	help: ['Esc / ? back', 'q quit'],

@@ -6,7 +6,7 @@ declare module 'node:child_process' {
 	export function execFile(
 		file: string,
 		args: readonly string[],
-		options: { cwd?: string; maxBuffer?: number; env?: Record<string, string | undefined> },
+		options: { cwd?: string; timeout?: number; maxBuffer?: number; env?: Record<string, string | undefined> },
 		callback: (error: Error | null, stdout: string, stderr: string) => void
 	): ChildProcess
 	export function execFileSync(file: string, args: readonly string[], options?: { cwd?: string; env?: Record<string, string | undefined> }): { toString(): string }

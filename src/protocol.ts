@@ -2,6 +2,7 @@
 import type { CommitInfo, FileChange, HistoryFilter, LogCommit, RefInfo, StashEntry } from './core/git'
 import type { Action, InProgress } from './core/actions'
 import type { CommitRisk } from './core/commit_check'
+import type { ChecksByCommit, Run } from './core/checks'
 // Re-exported from a module with no Node imports: the panel (a browser frame) imports this file.
 export { UNCOMMITTED } from './core/git'
 
@@ -65,6 +66,9 @@ declare module 'orca' {
 		/** Commits the staged files, or everything (`all`). `risks`: nothing was committed, these were not in `accepted`. */
 		'lanes.commit': { input: { repo: string; message: string; all: boolean; accepted: CommitRisk[] }; output: ActionResult & { risks?: CommitRisk[] } }
 		'lanes.fileDiff': { input: { repo: string; hash: string; path: string; oldPath?: string; untracked?: boolean }; output: { diff: string; truncated: boolean } | { error: string } }
+		'lanes.checks': { input: { repo: string; shas: string[]; tips: string[]; fresh: boolean }; output: { checks: ChecksByCommit } }
+		'lanes.runs': { input: { repo: string; fresh: boolean }; output: { runs: Run[] } }
+		'lanes.openUrl': { input: { url: string }; output: ActionResult }
 		'lanes.copy': { input: { text: string }; output: ActionResult }
 	}
 	interface PluginPanelEvents {

@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseCiPlace } from '../src/core/checks.ts'
 import { loadRepo, repoRoot } from '../src/core/runner.ts'
 import { setLightBackground, detectColorMode, fitLine } from './ansi.ts'
 import { backgroundFromEnv, queryBackground } from './background.ts'
@@ -17,7 +18,7 @@ async function main(): Promise<void> {
 	const args = process.argv.slice(2)
 	if (args.includes('--help') || args.includes('-h')) {
 		process.stdout.write(
-			'Usage: git-lines [path] [--snapshot] [--no-remotes] [--graph=image|text] [--theme=NAME] [--head-dot=STYLE]\n\n' +
+			'Usage: git-lines [path] [--snapshot] [--no-remotes] [--graph=image|text] [--theme=NAME] [--head-dot=STYLE] [--ci=column|inline|off]\n\n' +
 			'Options:\n' +
 			'  --snapshot           Print one rendered graph frame and exit (non-interactive)\n' +
 			'  --no-remotes         Start with remote branches hidden (press o to toggle)\n' +
@@ -25,6 +26,7 @@ async function main(): Promise<void> {
 			'  --theme=NAME         Graph colors: vivid (default), pastel, earth, colorblind, midnight, tokyo,\n' +
 			'                       charcoal, clear-glass or frosted-glass\n' +
 			'  --head-dot=STYLE     Current commit dot: diamond (default), glow, rim or bullseye\n' +
+			'  --ci=column|inline|off  Where ✓ ✗ ● CI marks go (default column; also GIT_LINES_CI)\n' +
 			'  -v, --version        Print the version\n' +
 			'  -h, --help           Show this help\n'
 		)
@@ -84,7 +86,7 @@ async function main(): Promise<void> {
 
 	const command = updateCommand(fileURLToPath(import.meta.url))
 	const update = command ? findUpdate(ownVersion(), command, updateCacheFile()) : undefined
-	await runTui(root, detectGraphMode(args), { remotes, headDot: detectHeadDot(args), update })
+	await runTui(root, detectGraphMode(args), { remotes, headDot: detectHeadDot(args), ci: parseCiPlace(args.find((a) => a.startsWith('--ci='))?.slice(5) ?? process.env.GIT_LINES_CI), update })
 }
 
 void main()

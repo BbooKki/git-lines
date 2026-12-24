@@ -1,5 +1,6 @@
 // Git Lines panel: an HTML panel drawn with plain DOM and SVG.
 import { SIDE, layoutGraph, type Row } from './core/graph'
+import { CHECK_GLYPH, CHECK_WORD, checkShas, checkSummary, duration, labelledShas, parseCiPlace, rowChecks, runsState, type Run, type ChecksByCommit, type CiPlace, type CommitChecks } from './core/checks'
 import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { STYLES } from './styles'
@@ -19,8 +20,8 @@ const LINE_W = 2
 const ARROW_GAP = 26
 /** Width of the graph column in the lane view. */
 const graphPx = () => state.width * LANE_W + 8 + (headArrow ? ARROW_GAP : 0)
-/** The "you are here" arrow, on unless the person turned it off in Settings → Git Lines. */
-let headArrow = true
+/** The "you are here" arrow, off unless the person turned it on in Settings → Git Lines. */
+let headArrow = false
 let headDot: HeadDot = DEFAULT_HEAD_DOT
 let dateHeaders = true
 let confirmSync = false
@@ -145,8 +146,10 @@ root.append(toolbar, filterBar, loadBar, banner, list, h('div', { class: 'gl-sta
 const repoSelect = h('select', { class: 'gl-select', title: 'Repository', 'aria-label': 'Repository' })
 const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 'aria-label': 'Branches shown' })
 const remotesBtn = btn('Remotes', { icon: 'cloud', variant: 'ghost', title: 'Show or hide remote branches' })
-const arrowBtn = btn('', { icon: 'pointer', variant: 'ghost', title: 'Show or hide the "you are here" arrow next to your commit' })
-arrowBtn.setAttribute('aria-pressed', 'true')
+// Hidden for repositories without CI results, where it would do nothing.
+const ciBtn = btn('', { icon: 'ci', variant: 'ghost', title: 'Show or hide CI results (✓ ✗ ●)' })
+ciBtn.setAttribute('aria-pressed', 'true')
+ciBtn.hidden = true
 const prBtn = btn('', { icon: 'pr', variant: 'ghost', title: 'Show or hide the pull-request number badges (#123)' })
 prBtn.setAttribute('aria-pressed', 'true')
 remotesBtn.setAttribute('aria-pressed', 'true')
@@ -159,6 +162,12 @@ pullBtn.append(pullCount)
 const pushBtn = btn('Push', { icon: 'push', title: 'Push: upload your new commits to the remote (at once to its own branch; asks for protected branches and first pushes)', onClick: () => void quickSync('push') })
 const pushCount = h('span', { class: 'gl-count' })
 pushBtn.append(pushCount)
+// Latest workflow runs; the button stays hidden for repositories that have none.
+let runs: Run[] = []
+const runsBtn = btn('', { icon: 'actions', variant: 'ghost', title: 'Actions: the latest workflow runs', onClick: () => openRuns() })
+runsBtn.classList.add('gl-runs-btn')
+runsBtn.setAttribute('aria-haspopup', 'dialog')
+runsBtn.hidden = true
 const searchBox = h('input', { class: 'gl-search', type: 'search', placeholder: 'Search message, author or hash', 'aria-label': 'Search commits', spellcheck: false })
 const filterBtn = btn('Filter', { icon: 'filter', variant: 'ghost', title: 'Filter history by author, file or folder, and date' })
 const filterCount = h('span', { class: 'gl-count' })
@@ -184,13 +193,15 @@ fetchBtn.classList.add('gl-collapsible-late'); pullBtn.classList.add('gl-collaps
 toolbar.append(
 	pickerOf(repoSelect, 'folder'), pickerOf(branchSelect, 'branch'),
 	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
-	h('div', { class: 'gl-view-cluster' }, filterBtn, arrowBtn, prBtn, remotesBtn), h('div', { class: 'gl-sync' }, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), refreshBtn)
+	h('div', { class: 'gl-view-cluster' }, filterBtn, ciBtn, prBtn, remotesBtn), h('div', { class: 'gl-sync' }, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), runsBtn, refreshBtn)
 )
 
 // ---------- data loading ----------
+const RETRY_MS = 3000
 async function loadRepos(): Promise<void> {
-	const r = await call(orca.plugin.request('lanes.repos'))
-	if (!r) return
+	const r = await call(orca.plugin.request('lanes.repos', undefined, { timeoutMs: 15000 }))
+	// The worker may be restarting: without another try the panel would say Loading… for good.
+	if (!r) { if (!state.data) setTimeout(() => void loadRepos(), RETRY_MS); return }
 	state.repos = r.repos
 	repoSelect.replaceChildren(...r.repos.map((repo) => h('option', { value: repo.path, selected: repo.path === r.selected }, repo.label)))
 	if (r.repos.length === 0) {
@@ -206,7 +217,7 @@ async function selectRepo(repo: string): Promise<void> {
 	state.selected = null
 	state.details = null
 	repoSelect.value = repo
-	void orca.plugin.request('lanes.select', { repo })
+	void orca.plugin.request('lanes.select', { repo }).catch(() => undefined)
 	await reload()
 }
 
@@ -232,8 +243,100 @@ async function reload(more = false, visible = false): Promise<void> {
 		refreshBtn.classList.remove('gl-busy')
 		loadBar.hidden = true
 	}
-	if (ok) { updatedAt = new Date(); renderStatus(visible) }
+	if (ok) { updatedAt = new Date(); renderStatus(visible); void refreshChecks(visible); void refreshRuns(visible) }
 	if (reloadAgain) { reloadAgain = false; await reload() }
+}
+
+// CI marks arrive after the graph, so a slow or offline GitHub never delays it.
+let checks: ChecksByCommit = {}
+let ciPlace: CiPlace = 'column'
+let showCi = true
+let checksFor = ''
+async function refreshChecks(fresh = false): Promise<void> {
+	const repo = state.repo
+	if (!repo || !state.data) return
+	if (repo !== checksFor) { checksFor = repo; showChecks({}) }
+	const tips = labelledShas(state.data.refs, state.remotes)
+	const shas = checkShas([...state.commits.filter((c) => !c.uncommitted && !c.stash), ...(state.results ?? [])], tips)
+	const r = await orca.plugin.request('lanes.checks', { repo, shas, tips, fresh }, { timeoutMs: 30000 }).catch(() => null)
+	if (!r || repo !== state.repo || JSON.stringify(r.checks) === JSON.stringify(checks)) return
+	showChecks(r.checks)
+}
+
+function showChecks(next: ChecksByCommit): void {
+	const had = Object.keys(checks).length > 0
+	checks = next
+	const has = Object.keys(checks).length > 0
+	ciBtn.hidden = !has
+	if (!had && !has) return
+	if (state.results) renderResults(); else if (state.data) renderList()
+}
+
+function setShowCi(on: boolean): void {
+	ciBtn.setAttribute('aria-pressed', String(on))
+	if (on === showCi) return
+	showCi = on
+	if (state.results) renderResults(); else if (state.data) renderList()
+}
+
+const ciColumn = () => showCi && ciPlace === 'column' && Object.keys(checks).length > 0
+
+const CHECK_ICON = { success: 'check', failure: 'cross', pending: 'dot', skipped: 'minus' } as const
+
+function checkMark(commit: DisplayCommit): HTMLElement | null {
+	if (!showCi || ciPlace === 'off' || commit.uncommitted || commit.stash) return null
+	const c = rowChecks(commit, checks)
+	if (!c) return null
+	const label = checkSummary(c)
+	return h('button', { class: `gl-mark gl-mark-${c.state}`, type: 'button', title: `${label} — click to list them`, 'aria-label': label, 'data-check': commit.hash }, icon(CHECK_ICON[c.state]))
+}
+
+function checkMenu(c: CommitChecks, x: number, y: number): void {
+	openMenu(x, y, c.checks.map((check) => ({
+		label: `${CHECK_GLYPH[check.state]}  ${check.name}`,
+		run: () => { if (check.url) void runAction(orca.plugin.request('lanes.openUrl', { url: check.url }), 'Opened on GitHub') }
+	})))
+}
+
+let runsFor = ''
+async function refreshRuns(fresh = false): Promise<void> {
+	const repo = state.repo
+	if (!repo) return
+	if (repo !== runsFor) { runsFor = repo; showRuns([]) }
+	const r = await orca.plugin.request('lanes.runs', { repo, fresh }, { timeoutMs: 30000 }).catch(() => null)
+	if (r && repo === state.repo) showRuns(r.runs)
+}
+
+function showRuns(next: Run[]): void {
+	runs = next
+	runsBtn.hidden = !runs.length
+	const dot = runsState(runs)
+	runsBtn.dataset.state = dot ?? ''
+	runsBtn.title = dot === 'failure' ? 'Actions: a workflow failed' : dot === 'pending' ? 'Actions: a workflow is running' : 'Actions: the latest workflow runs'
+}
+
+function openRuns(): void {
+	if (menu?.classList.contains('gl-runs')) { closeMenu(); return }
+	closeMenu()
+	const rows = runs.map((r) => {
+		const row = h('button', { class: 'gl-menu-item gl-run', type: 'button', title: `${r.title} — open on GitHub` },
+			h('span', { class: `gl-mark gl-mark-${r.state}`, 'aria-label': CHECK_WORD[r.state] }, icon(CHECK_ICON[r.state])),
+			h('span', { class: 'gl-run-main' },
+				h('span', { class: 'gl-run-title' }, r.title),
+				h('span', { class: 'gl-run-sub' }, [r.workflow, r.manual ? 'manual' : '', r.branch].filter(Boolean).join(' · '))),
+			h('span', { class: 'gl-run-time' },
+				h('span', {}, r.state === 'pending' ? 'running' : relativeTime(r.started)),
+				h('span', { class: 'gl-run-sub' }, duration(r.seconds))))
+		row.addEventListener('click', () => { closeMenu(); if (r.url) void runAction(orca.plugin.request('lanes.openUrl', { url: r.url }), 'Opened on GitHub') })
+		return row
+	})
+	menu = h('div', { class: 'gl-menu gl-runs', role: 'dialog', 'aria-label': 'Latest workflow runs' }, h('div', { class: 'gl-runs-head' }, 'Actions'), ...rows)
+	root.append(menu)
+	const at = runsBtn.getBoundingClientRect()
+	menu.style.top = `${at.bottom + 4}px`
+	menu.style.left = `${Math.max(4, Math.min(at.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 4))}px`
+	menu.style.maxHeight = `${window.innerHeight - at.bottom - 12}px`
+	void refreshRuns(true)
 }
 
 async function load(more: boolean): Promise<boolean> {
@@ -246,7 +349,7 @@ async function load(more: boolean): Promise<boolean> {
 		repo: state.repo, branches: state.branch ? [state.branch] : [], remotes: state.remotes, max, skip
 	}, { timeoutMs: 60000 }))
 	if (composing) await composing
-	if (!r) return false
+	if (!r) { if (!state.data) setTimeout(() => { if (!state.data) void reload() }, RETRY_MS); return false }
 	if ('error' in r) { list.replaceChildren(h('div', { class: 'gl-empty' }, r.error)); status.textContent = ''; return false }
 	state.data = more && state.data ? { ...r, commits: [...state.data.commits, ...r.commits] } : r
 	buildRows()
@@ -459,7 +562,8 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 		'data-hash': commit.hash, role: 'row'
 	},
 		h('div', { class: 'gl-cell-graph' }, graph),
-		messageCell(commit, pills),
+		messageCell(commit, ciPlace === 'inline' ? [...pills, checkMark(commit)].filter((el): el is HTMLElement => el !== null) : pills),
+		h('div', { class: 'gl-cell-ci' }, ciPlace === 'column' ? checkMark(commit) : null),
 		h('div', { class: 'gl-cell-author', title: commit.email }, commit.uncommitted ? '' : commit.author),
 		h('div', { class: 'gl-cell-date', title: commit.uncommitted ? '' : fullDate(commit.committed) }, commit.uncommitted ? '' : rowTime(commit.committed)),
 		h('div', { class: 'gl-cell-hash' }, commit.uncommitted ? '' : commit.hash.slice(0, 7))
@@ -538,6 +642,7 @@ function columnHeader(graphWidth: number): HTMLElement {
 	return h('div', { class: 'gl-colhead', role: 'row' },
 		h('div', { class: 'gl-cell-graph', style: `width:${graphWidth}px`, role: 'columnheader', 'aria-label': 'Graph' }, graphWidth >= 48 ? 'Graph' : ''),
 		h('div', { class: 'gl-cell-msg', role: 'columnheader' }, 'Description'),
+		h('div', { class: 'gl-cell-ci', role: 'columnheader', title: 'Results of GitHub checks' }, 'CI'),
 		h('div', { class: 'gl-cell-author', role: 'columnheader' }, 'Author'),
 		h('div', { class: 'gl-cell-date', role: 'columnheader' }, 'Date'),
 		h('div', { class: 'gl-cell-hash', role: 'columnheader' }, 'Commit'),
@@ -545,6 +650,7 @@ function columnHeader(graphWidth: number): HTMLElement {
 }
 
 function renderList(): void {
+	list.classList.toggle('gl-ci', ciColumn())
 	if (state.results) { renderResults(); return }
 	const data = state.data as LoadOutput
 	const now = Date.now()
@@ -606,6 +712,7 @@ function renderStatus(flash: boolean): void {
 
 /** Search results: no lanes (their parents are not shown), one dot per commit, grouped by date. */
 function renderResults(): void {
+	list.classList.toggle('gl-ci', ciColumn())
 	const results = state.results as LogCommit[]
 	const now = Date.now()
 	const rows: HTMLElement[] = [columnHeader(LANE_W + 8)]
@@ -754,11 +861,11 @@ function heightGrip(): HTMLElement {
 	el.addEventListener('pointerdown', (e) => {
 		if (e.button !== 0 || !expansion) return
 		e.preventDefault()
-		const cols = () => expansion?.querySelector<HTMLElement>('.gl-x-cols')
-		const start = cols()?.offsetHeight ?? 0
+		const body = () => expansion?.querySelector<HTMLElement>('.gl-x-body')
+		const start = body()?.offsetHeight ?? 0
 		const y = e.clientY + list.scrollTop
 		expansion.classList.remove('gl-x-limited')
-		const full = cols()?.offsetHeight ?? 0
+		const full = body()?.offsetHeight ?? 0
 		apply()
 		let moved = false
 		const move = (m: PointerEvent) => {
@@ -1266,30 +1373,34 @@ for (const sel of [repoSelect, branchSelect]) {
 }
 
 /** Stays open after a pick, so themes can be compared; anchored by its bottom edge just above the button. */
-function openThemeMenu(focus?: number): void {
+function openThemeMenu(focus?: string): void {
 	closeMenu()
 	const el = h('div', { class: 'gl-menu gl-theme-menu', role: 'menu', 'aria-label': 'Theme' })
-	const add = (i: number, attrs: Attrs, run: () => void, ...content: (Node | string | null)[]) => {
-		const item = h('button', { class: 'gl-menu-item gl-menu-choice', type: 'button', ...attrs }, ...content)
-		item.addEventListener('click', (e) => { e.stopPropagation(); run(); applyTheme(); openThemeMenu(i) })
+	const add = (name: string, label: string, on: boolean, run: () => void) => {
+		const item = h('button', { class: 'gl-menu-item gl-menu-choice', type: 'button', role: 'menuitemradio', 'aria-checked': String(on), 'data-choice': name },
+			h('span', { class: 'gl-menu-check' }, on ? icon('check', 13) : null), label)
+		item.addEventListener('click', (e) => { e.stopPropagation(); run(); applyTheme(); openThemeMenu(name) })
 		el.append(item)
 	}
-	PANEL_THEMES.forEach((name, i) => add(i, { role: 'menuitemradio', 'aria-checked': name === panelTheme ? 'true' : 'false' }, () => {
+	// Above the themes: the menu stands on the status bar, so the theme rows stay put when this part comes and goes.
+	if (hasLight(panelTheme)) {
+		el.append(h('div', { class: 'gl-menu-label' }, 'Light or dark'))
+		for (const name of APPEARANCES) add(name, name === 'auto' ? 'auto (same as Orca)' : name, name === appearance, () => {
+			appearance = name
+			void orca.settings.set('panelAppearance', name).catch(() => undefined)
+		})
+		el.append(h('div', { class: 'gl-menu-sep' }))
+	}
+	for (const name of PANEL_THEMES) add(name, name, name === panelTheme, () => {
 		panelTheme = name
 		void orca.settings.set('panelTheme', name).catch(() => undefined)
-	}, h('span', { class: 'gl-menu-check' }, name === panelTheme ? icon('check', 13) : null), name))
-	el.append(h('div', { class: 'gl-menu-sep' }))
-	const fixed = !hasLight(panelTheme)
-	add(PANEL_THEMES.length, { role: 'menuitem', disabled: fixed, title: fixed ? 'This theme is always dark' : 'auto follows Orca' }, () => {
-		appearance = APPEARANCES[(APPEARANCES.indexOf(appearance) + 1) % APPEARANCES.length]
-		void orca.settings.set('panelAppearance', appearance).catch(() => undefined)
-	}, h('span', { class: 'gl-menu-check' }), 'Light or dark', h('span', { class: 'gl-menu-value' }, fixed ? 'dark' : appearance))
+	})
 	root.append(el)
 	menu = el
 	const at = themeBtn.getBoundingClientRect(), box = el.getBoundingClientRect()
 	el.style.left = `${Math.max(4, at.right - box.width)}px`
 	el.style.top = `${Math.max(4, at.top - box.height - 4)}px`
-	if (focus !== undefined) el.querySelectorAll<HTMLElement>('.gl-menu-item')[focus]?.focus()
+	if (focus) el.querySelector<HTMLElement>(`[data-choice="${focus}"]`)?.focus()
 }
 themeBtn.addEventListener('click', (e) => {
 	e.stopPropagation()
@@ -1657,6 +1768,14 @@ function toast(text: string, error = false): void {
 
 // ---------- events ----------
 list.addEventListener('click', (e) => {
+	const mark = (e.target as HTMLElement).closest<HTMLElement>('.gl-mark')
+	if (mark) {
+		e.stopPropagation() // the document listener would close the menu again
+		const commit = [...state.commits, ...(state.results ?? [])].find((c) => c.hash === mark.dataset.check)
+		const found = commit && rowChecks(commit, checks)
+		if (found) checkMenu(found, e.clientX, e.clientY)
+		return
+	}
 	const row = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')
 	if (!row?.dataset.hash) return
 	cursor = row.dataset.hash
@@ -1833,6 +1952,12 @@ async function ensureWatching(): Promise<void> {
 	} catch { /* worker restarting: the next tick retries */ }
 }
 setInterval(() => void ensureWatching(), 60_000)
+// A running check finishes without any change on disk, so ask again while one is running and the panel is in view.
+setInterval(() => {
+	if (document.visibilityState !== 'visible') return
+	if (Object.values(checks).some((c) => c.state === 'pending')) void refreshChecks()
+	if (runs.some((r) => r.state === 'pending')) void refreshRuns()
+}, 60_000)
 function panelFocused(): void {
 	void ensureWatching()
 	if (state.repo) orca.plugin.request('lanes.focused', { repo: state.repo }).catch(() => undefined)
@@ -1849,7 +1974,6 @@ orca.on('workspace.changed', ({ context }) => {
 })
 
 function setHeadArrow(on: boolean): void {
-	arrowBtn.setAttribute('aria-pressed', String(on))
 	if (on === headArrow) return
 	headArrow = on
 	if (state.data && !state.results) renderList()
@@ -1873,15 +1997,23 @@ function applyTheme(): void {
 }
 async function readSettings(): Promise<void> {
 	try {
-		setHeadArrow((await orca.settings.get('showHeadArrow')) !== false)
-		panelTheme = parsePanelTheme(await orca.settings.get('panelTheme'))
-		appearance = parseAppearance(await orca.settings.get('panelAppearance'))
-		graphChoice = await orca.settings.get('graphTheme')
+		// One call for all of them: Orca allows a panel 120 messages per 10 seconds.
+		const all = await orca.settings.get()
+		setHeadArrow(all.showHeadArrow === true)
+		setShowCi(all.showCiMarks !== false)
+		panelTheme = parsePanelTheme(all.panelTheme)
+		appearance = parseAppearance(all.panelAppearance)
+		graphChoice = all.graphTheme
 		applyTheme()
-		setHeadDot(parseHeadDot(await orca.settings.get('headDotStyle')))
-		confirmSync = (await orca.settings.get('confirmPullPush')) === true
-		setShowPrs((await orca.settings.get('showPullRequests')) !== false)
-		const headers = (await orca.settings.get('showDateHeaders')) !== false
+		setHeadDot(parseHeadDot(all.headDotStyle))
+		confirmSync = all.confirmPullPush === true
+		setShowPrs(all.showPullRequests !== false)
+		const place = parseCiPlace(all.ciMarks)
+		if (place !== ciPlace) {
+			ciPlace = place
+			if (state.results) renderResults(); else if (state.data) renderList()
+		}
+		const headers = all.showDateHeaders !== false
 		if (headers !== dateHeaders) {
 			dateHeaders = headers
 			if (state.results) renderResults(); else if (state.data) renderList()
@@ -1899,11 +2031,19 @@ prBtn.addEventListener('click', () => {
 	void orca.settings.set('showPullRequests', showPrs).catch(() => undefined)
 })
 // The toolbar button and Settings → Git Lines share one value, so either place changes both.
-arrowBtn.addEventListener('click', () => {
-	setHeadArrow(!headArrow)
-	void orca.settings.set('showHeadArrow', headArrow).catch(() => undefined)
+ciBtn.addEventListener('click', () => {
+	setShowCi(!showCi)
+	void orca.settings.set('showCiMarks', showCi).catch(() => undefined)
 })
-orca.settings.onDidChange(() => void readSettings())
+let settingsTimer: ReturnType<typeof setTimeout> | undefined
+orca.settings.onDidChange(() => {
+	clearTimeout(settingsTimer)
+	settingsTimer = setTimeout(async () => {
+		const before = ciPlace
+		await readSettings()
+		if (ciPlace !== before) { void refreshChecks(); void refreshRuns() }
+	}, 150)
+})
 // Orca switched between light and dark: clear-glass has line colours for each.
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 // The glass themes let the list scroll under the controls, so it needs their current height (they wrap when narrow).

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_PROTECTED } from './core/actions'
 import {
-	RepoWatcher, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, git, loadRepo, repoRoot, run, runAction, searchCommits, toActionResult
+	RepoWatcher, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, git, loadChecks, loadRepo, loadRuns, openUrl, repoRoot, run, runAction, searchCommits, toActionResult
 } from './core/runner'
 import { UNCOMMITTED, type ActionResult, type RepoEntry } from './protocol'
 
@@ -228,6 +228,18 @@ export default function activate(orca: OrcaWorkerApi): void {
 		void autoFetch('focus')
 		return { error: null }
 	})
+
+	orca.panels.handle('lanes.checks', async ({ repo, shas, tips, fresh }) => {
+		try { if ((await orca.settings.get('ciMarks')) === 'off') return { checks: {} } } catch { /* no settings access: on */ }
+		return { checks: await loadChecks(repo, shas, fresh, undefined, tips) }
+	})
+
+	orca.panels.handle('lanes.runs', async ({ repo, fresh }) => {
+		try { if ((await orca.settings.get('ciMarks')) === 'off') return { runs: [] } } catch { /* no settings access: on */ }
+		return { runs: await loadRuns(repo, fresh) }
+	})
+
+	orca.panels.handle('lanes.openUrl', ({ url }) => openUrl(url))
 
 	orca.panels.handle('lanes.copy', async ({ text }) => {
 		if (process.platform !== 'darwin') return { error: 'Copy is only supported on macOS for now.' }

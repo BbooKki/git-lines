@@ -43,8 +43,10 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-btn-primary:hover { background: color-mix(in srgb, var(--orca-primary) 88%, #fff); border-color: transparent; }
 .gl-btn-ghost { background: transparent; border-color: transparent; color: var(--orca-muted-foreground); }
 .gl-btn-ghost:hover { background: var(--hover); border-color: transparent; color: var(--orca-foreground); }
-.gl-btn-ghost[aria-pressed="true"] { color: var(--orca-foreground); background: color-mix(in srgb, var(--orca-primary) 16%, transparent); }
-.gl-btn-ghost[aria-pressed="true"] .gl-ico { color: var(--orca-primary); opacity: 1; }
+/* On/off buttons stay neutral: the accent colour belongs to the graph and the checked-out branch. */
+.gl-btn-ghost[aria-pressed="true"] { color: var(--orca-foreground); background: color-mix(in srgb, var(--orca-foreground) 13%, transparent); }
+.gl-btn-ghost[aria-pressed="true"] .gl-ico { color: var(--orca-foreground); opacity: 1; }
+.gl-btn-ghost[aria-pressed="false"]:not(:hover) .gl-ico { opacity: .5; }
 .gl-btn-danger { background: transparent; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 38%, var(--orca-border)); }
 .gl-btn-danger:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 60%, transparent); color: var(--danger); }
 .gl-btn-danger-solid { background: var(--danger); color: #fff; border-color: transparent; }
@@ -99,7 +101,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 
 /* ---- list ---- */
 .gl-list { flex: 1; overflow: auto; outline: none; scroll-padding-top: 52px; }
-.gl-colhead { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: auto minmax(0, 1fr) var(--w-author, 110px) var(--w-date, 74px) var(--w-hash, 62px); align-items: center;
+.gl-colhead { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: auto minmax(0, 1fr) var(--ci, ) var(--w-author, 110px) var(--w-date, 74px) var(--w-hash, 62px); align-items: center;
 	height: 26px; padding-right: 8px; background: color-mix(in srgb, var(--orca-card) 60%, var(--orca-background));
 	border-bottom: 1px solid var(--orca-border); font-size: 11.5px; font-weight: 600; color: var(--orca-muted-foreground); user-select: none; white-space: nowrap; }
 .gl-colhead > div { height: 100%; display: flex; align-items: center; overflow: hidden; }
@@ -109,6 +111,10 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 /* The edge between two titles: a wide invisible handle with a thin line in it. */
 .gl-grip { position: absolute; z-index: 1; top: 0; bottom: 0; left: -5px; width: 11px; cursor: col-resize; touch-action: none; }
 .gl-grip-graph { grid-column: 2; } .gl-grip-author { grid-column: 3; } .gl-grip-date { grid-column: 4; } .gl-grip-hash { grid-column: 5; }
+.gl-cell-ci { display: flex; justify-content: center; }
+.gl-ci { --ci: 30px; }
+.gl-list:not(.gl-ci) .gl-cell-ci { display: none; }
+.gl-ci .gl-grip-author { grid-column: 4; } .gl-ci .gl-grip-date { grid-column: 5; } .gl-ci .gl-grip-hash { grid-column: 6; }
 .gl-grip::after { content: ''; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 1px; border-radius: 1px; background: color-mix(in srgb, var(--orca-foreground) 14%, transparent); transition: background-color .12s ease; }
 .gl-grip:hover::after, .gl-resizing .gl-grip:active::after { left: 4px; width: 2px; background: var(--orca-primary); }
 .gl-resizing, .gl-resizing * { cursor: col-resize !important; user-select: none !important; }
@@ -120,7 +126,29 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-group-label { flex: 1; display: flex; align-items: center; box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--orca-border) 60%, transparent); }
 .gl-badge { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11.5px; font-weight: 500; line-height: 1;
 	color: var(--fg-strong); background: color-mix(in srgb, var(--orca-primary) 22%, transparent); }
-.gl-row { --row-bg: var(--orca-background); display: grid; grid-template-columns: auto minmax(0, 1fr) var(--w-author, 110px) var(--w-date, 74px) var(--w-hash, 62px); align-items: center;
+.gl-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 5px; color: var(--mark); background: none; cursor: pointer; }
+.gl-mark .gl-ico { stroke-width: 2.4; }
+.gl-mark-success { --mark: #2ea043; }
+.gl-mark-failure { --mark: #f85149; }
+.gl-mark-pending { --mark: #d29922; }
+.gl-mark-pending .gl-ico { fill: currentColor; }
+.gl-mark-skipped { --mark: var(--orca-muted-foreground); }
+/* Calm: a pass stays faint, so only a failure or a running check catches the eye. */
+.gl-mark-success, .gl-mark-skipped { opacity: .6; }
+.gl-mark:hover { opacity: 1; background: color-mix(in srgb, var(--mark) 16%, transparent); }
+.gl-runs-btn { position: relative; }
+.gl-btn[hidden] { display: none !important; }
+.gl-runs-btn[data-state="failure"]::after, .gl-runs-btn[data-state="pending"]::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #f85149; }
+.gl-runs-btn[data-state="pending"]::after { background: #d29922; }
+.gl-runs { width: min(440px, calc(100vw - 8px)); overflow-y: auto; }
+.gl-runs-head { padding: 4px 10px 6px; font-weight: 600; }
+.gl-menu-item.gl-run { display: flex; align-items: flex-start; gap: 8px; }
+.gl-run > .gl-mark { margin-top: 1px; cursor: inherit; }
+.gl-run-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gl-run-title, .gl-run-main .gl-run-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-run-time { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 11.5px; }
+.gl-run-sub { font-size: 11.5px; opacity: .65; }
+.gl-row { --row-bg: var(--orca-background); display: grid; grid-template-columns: auto minmax(0, 1fr) var(--ci, ) var(--w-author, 110px) var(--w-date, 74px) var(--w-hash, 62px); align-items: center;
 	height: 26px; padding-right: 8px; cursor: default; white-space: nowrap; background: var(--row-bg); transition: background-color .08s ease; }
 .gl-row:hover { --row-bg: color-mix(in srgb, var(--orca-foreground) 5%, var(--orca-background)); }
 /* One card for a row and its details, in every theme (--card*). It starts right of the graph, so the branch lines pass
@@ -197,7 +225,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-resizing-y, .gl-resizing-y * { cursor: ns-resize !important; user-select: none !important; }
 .gl-x-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; padding: 8px 40px 14px 0; }
 /* Below the text the list may use the room the close button needs beside it. */
-@container (max-width: 760px) { .gl-x-cols { grid-template-columns: minmax(0, 1fr); } .gl-x-limited .gl-x-cols { max-height: var(--x-h); overflow: hidden auto; } .gl-x-limited :is(.gl-x-info, .gl-x-files) { max-height: none; padding-right: 0; overflow: visible; } .gl-x-files { margin-right: -26px; } }
+@container (max-width: 760px) { .gl-x-cols { grid-template-columns: minmax(0, 1fr); } .gl-x-limited .gl-x-cols { max-height: calc(var(--x-h) - 16px); margin-bottom: 16px; padding-bottom: 0; overflow: hidden auto; } .gl-x-limited :is(.gl-x-info, .gl-x-files) { max-height: none; padding-right: 0; overflow: visible; } .gl-x-files { margin-right: -26px; } }
 .gl-x-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .gl-x-title { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; color: var(--fg-strong); }
 .gl-x-meta { color: var(--orca-muted-foreground); font-size: 12.5px; }
@@ -315,12 +343,12 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-menu-choice { display: flex; align-items: center; gap: 8px; }
 .gl-menu-check { flex: none; width: 13px; color: var(--orca-primary); }
 .gl-menu-item:hover .gl-menu-check { color: inherit; }
-.gl-menu-value { margin-left: auto; padding-left: 16px; color: var(--orca-muted-foreground); }
-.gl-menu-item:hover .gl-menu-value { color: inherit; }
 .gl-pick-menu { max-width: min(420px, calc(100vw - 8px)); overflow-y: auto; overscroll-behavior: contain; }
 .gl-pick-menu .gl-menu-item:focus { outline: none; background: var(--orca-accent); color: var(--orca-accent-foreground); }
 .gl-pick-menu .gl-menu-item:focus .gl-menu-check { color: inherit; }
 .gl-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-theme-menu { max-height: calc(100vh - 8px); overflow-y: auto; }
+.gl-menu-label { padding: 4px 10px; font-size: 11.5px; color: var(--orca-muted-foreground); }
 .gl-menu-sep { height: 1px; margin: 4px 2px; background: var(--orca-border); }
 
 .gl-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
@@ -345,8 +373,9 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 	font-size: 10.5px; font-weight: 600; line-height: 1; background: var(--orca-primary); color: var(--orca-primary-foreground, #fff); }
 .gl-count:empty { display: none; }
 /* Sidebars prioritise the description: hash first, then author, then date. All remain in commit details. */
-@container (max-width: 900px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) var(--w-author, 100px) var(--w-date, 70px); } .gl-cell-hash, .gl-grip-hash { display: none !important; } }
-@container (max-width: 680px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) var(--w-date, 68px); } .gl-cell-author, .gl-grip-author { display: none !important; } .gl-grip-date { grid-column: 3; } }
+@container (max-width: 900px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) var(--ci, ) var(--w-author, 100px) var(--w-date, 70px); } .gl-cell-hash, .gl-grip-hash { display: none !important; } }
+@container (max-width: 680px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) var(--ci, ) var(--w-date, 68px); } .gl-cell-author, .gl-grip-author { display: none !important; } .gl-grip-date { grid-column: 3; } }
+@container (max-width: 680px) { .gl-ci .gl-grip-date { grid-column: 4; } }
 /* Labels shrink, remote ones first, so the message keeps about a third of the column. Short names stay whole. */
 @container (max-width: 680px) { .gl-pill { flex: 0 1 auto; min-width: min(calc(var(--chars) * 1ch + 27px), 76px); max-width: 60%; }
 	.gl-name-key { font-size: 0; } .gl-name-key:not(:has(+ .gl-name-key))::after { content: '…'; font-size: 11.5px; } .gl-name-more { display: none; }
@@ -357,5 +386,5 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 @container (max-width: 460px) { .gl-x-count > span { display: none; } .gl-dir-files { margin-left: 8px; padding-left: 4px; } .gl-file { gap: 6px; } .gl-file-stat { grid-template-columns: repeat(2, minmax(28px, auto)); gap: 2px; } }
 @container (max-width: 460px) { .gl-name-folder, .gl-name-words { display: none; } .gl-pill:has(.gl-name-key) { flex: none; min-width: 0; } }
 @container (max-width: 520px) { .gl-x-fhint { visibility: hidden; } }
-@container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr); } .gl-cell-date, .gl-grip-date { display: none !important; } }
+@container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) var(--ci, ); } .gl-cell-date, .gl-grip-date { display: none !important; } }
 `

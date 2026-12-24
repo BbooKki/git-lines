@@ -3,6 +3,7 @@ import {
 	DEFAULT_PROTECTED, describe, isDestructive, protectionProblem,
 	type Action, type InProgress
 } from '../src/core/actions.ts'
+import { CHECK_GLYPH, rowChecks, type ChecksByCommit } from '../src/core/checks.ts'
 import type { FileChange, RefInfo, StashEntry } from '../src/core/git.ts'
 import type { ListItem } from './render.ts'
 
@@ -38,6 +39,15 @@ export type MenuEntry =
 		blocked: null
 	}
 	| {
+		kind: 'openUrl'
+		label: string
+		group: string
+		url: string
+		command: string
+		destructive: false
+		blocked: null
+	}
+	| {
 		kind: 'fetchAll'
 		label: string
 		group: string
@@ -55,6 +65,7 @@ export interface ActionMenuContext {
 	stashes: StashEntry[]
 	inProgress: InProgress | null
 	protectedPatterns?: readonly string[]
+	checks?: ChecksByCommit
 }
 
 function actionEntry(
@@ -218,6 +229,12 @@ export function buildActionMenu(ctx: ActionMenuContext): MenuEntry[] {
 		entries.push(actionEntry('Commit', `Reset HEAD to ${short} (soft)`, { kind: 'reset', hash: c.hash, mode: 'soft' }, patterns))
 		entries.push(actionEntry('Commit', `Reset HEAD to ${short} (mixed)`, { kind: 'reset', hash: c.hash, mode: 'mixed' }, patterns))
 		entries.push(actionEntry('Commit', `Reset HEAD to ${short} (hard)`, { kind: 'reset', hash: c.hash, mode: 'hard' }, patterns))
+	}
+
+	if (ctx.item?.kind === 'commit') {
+		for (const check of (ctx.checks && ctx.item.commit ? rowChecks(ctx.item.commit, ctx.checks)?.checks : null) ?? []) {
+			if (check.url) entries.push({ kind: 'openUrl', group: 'Checks', label: `Open ${CHECK_GLYPH[check.state]} ${check.name}`, url: check.url, command: check.url, destructive: false, blocked: null })
+		}
 	}
 
 	// Repo-level actions

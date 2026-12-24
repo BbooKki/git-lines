@@ -4,7 +4,12 @@ const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r
 
 export const ICONS = {
 	alert: ['M12 4.5l8.5 14.5H3.5z', 'M12 10v4.2', 'M12 16.6v.1'],
+	// Actions: a play button in a circle, as on GitHub's Actions tab.
+	actions: [circle(12, 12, 8.5), 'M10 8.5l5.5 3.5-5.5 3.5z'],
 	palette: ['M12 4a8 8 0 1 0 0 16c1.3 0 1.9-.9 1.6-1.9-.4-1.3.4-2.4 1.8-2.4h1.8A2.8 2.8 0 0 0 20 12.9A8.3 8.3 0 0 0 12 4z', circle(8.2, 11.5, .7), circle(11, 8, .7), circle(15.3, 9, .7)],
+	dot: [circle(12, 12, 4)],
+	// Smaller than `close`, so a failed check is as tall as a passed one.
+	cross: ['M7.3 7.3l9.4 9.4', 'M16.7 7.3l-9.4 9.4'],
 	check: ['M5.5 12.5l4.2 4.2 8.8-9.2'],
 	search: [circle(11, 11, 6.5), 'M20 20l-4.2-4.2'],
 	// Fetch: a cloud with an arrow coming down out of it (download only, unlike pull's arrow into a tray).
@@ -13,8 +18,8 @@ export const ICONS = {
 	clock: [circle(12, 12, 8), 'M12 7.5V12l3 2'],
 	// Pull request: a branch line from a commit, and an arrow bringing it back into the target branch.
 	pr: [circle(6.5, 6, 2.2), circle(6.5, 18, 2.2), 'M6.5 8.2v7.6', circle(17.5, 18, 2.2), 'M17.5 15.8V10a3 3 0 0 0-3-3h-3.5', 'M13 4.5L10.5 7l2.5 2.5'],
-	// The "you are here" arrow: an arrowhead and three dashes, <---
-	pointer: ['M8 7.5L3.5 12 8 16.5', 'M3.5 12h3', 'M10 12h3', 'M16.5 12h3.5'],
+	// CI marks: a check in a circle.
+	ci: [circle(12, 12, 8.5), 'M8.3 12.3l2.6 2.6 4.8-5.2'],
 	pencil: ['M4.5 19.5l1-4.2L15.8 5a1.7 1.7 0 0 1 2.4 0l.8.8a1.7 1.7 0 0 1 0 2.4L8.7 18.5z', 'M13.5 7.3l3.2 3.2'],
 	filter: ['M4 5.5h16l-6.2 7.4V18l-3.6 1.6v-6.7z'],
 	refresh: ['M19.5 12a7.5 7.5 0 1 1-2.2-5.3', 'M19.5 4.5V9H15'],

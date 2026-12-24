@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process'
 import fs, { type FSWatcher } from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_PROTECTED, commands, protectionProblem, validate, type Action, type InProgress } from './actions.ts'
+import { checksQuery, githubRepo, parseChecks, parseRuns, CHECK_BATCH, MAX_CHECKED, MAX_RUNS, type ChecksByCommit, type CommitChecks, type Run } from './checks.ts'
 import { BIG_FILE, addedLines, isSecretFile, secretInText, type CommitRisk } from './commit_check.ts'
 import { escapeRegex, looksLikeHash } from './format.ts'
 import {
@@ -24,12 +25,12 @@ export interface RunResult {
 }
 
 /** Run an external executable without a shell. */
-export function run(file: string, args: string[], cwd?: string, input?: string): Promise<RunResult> {
+export function run(file: string, args: string[], cwd?: string, input?: string, timeout = 0): Promise<RunResult> {
 	return new Promise((resolve) => {
 		const child = execFile(
 			file,
 			args,
-			{ cwd, maxBuffer: 64 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } },
+			{ cwd, timeout, maxBuffer: 64 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } },
 			(error, stdout, stderr) =>
 				resolve({
 					ok: !error,
@@ -392,4 +393,83 @@ export class RepoWatcher {
 		}
 		if (changed) this.onChange(repo)
 	}
+}
+
+// ---- CI checks, read through the GitHub CLI so Git Lines never handles a token ----
+const GH_CANDIDATES = ['/opt/homebrew/bin/gh', '/usr/local/bin/gh', '/usr/bin/gh', 'gh']
+// Orca's worker may not have Homebrew on PATH, so known places are tried first.
+const ghPath = () => GH_CANDIDATES.find((c) => c === 'gh' || fs.existsSync(c)) as string
+const FINAL_TTL = 600_000
+const WAITING_TTL = 45_000
+const checkCache = new Map<string, { at: number; value: CommitChecks | null }>()
+
+export type GhQuery = (query: string, cwd: string) => Promise<RunResult>
+const askGh: GhQuery = (query, cwd) => run(ghPath(), ['api', 'graphql', '--hostname', 'github.com', '-f', `query=${query}`], cwd, undefined, 15_000)
+
+/** The repository on github.com this checkout pushes to; `origin` wins. */
+async function githubRemote(repo: string): Promise<ReturnType<typeof githubRepo>> {
+	const names = (await git(['remote'], repo)).out.split('\n').filter(Boolean).sort((a, b) => Number(b === 'origin') - Number(a === 'origin'))
+	for (const remote of names) {
+		const found = githubRepo((await git(['remote', 'get-url', remote], repo)).out)
+		if (found) return found
+	}
+	return null
+}
+
+const runCache = new Map<string, { at: number; runs: Run[] }>()
+const askRuns: GhQuery = (path, cwd) => run(ghPath(), ['api', '--hostname', 'github.com', path], cwd, undefined, 15_000)
+
+/** Latest workflow runs. Empty when there is nothing to show, for the same reasons as loadChecks. */
+export async function loadRuns(repo: string, fresh = false, ask: GhQuery = askRuns): Promise<Run[]> {
+	const github = await githubRemote(repo)
+	if (!github) return []
+	const slug = `${github.owner}/${github.name}`
+	const hit = runCache.get(slug)
+	if (!fresh && hit && Date.now() - hit.at < WAITING_TTL) return hit.runs
+	const res = await ask(`repos/${slug}/actions/runs?per_page=${MAX_RUNS}`, repo)
+	if (!res.ok) return hit?.runs ?? []
+	try {
+		const runs = parseRuns(res.out)
+		runCache.set(slug, { at: Date.now(), runs })
+		return runs
+	} catch {
+		return hit?.runs ?? []
+	}
+}
+
+/** Checks for these commits. Any problem (no gh, signed out, offline, not GitHub) just means no marks. */
+export async function loadChecks(repo: string, shas: readonly string[], fresh = false, ask: GhQuery = askGh, tips: readonly string[] = shas): Promise<ChecksByCommit> {
+	const github = await githubRemote(repo)
+	if (!github) return {}
+	const key = (sha: string) => `${github.owner}/${github.name}@${sha}`
+	const wanted = shas.filter((s) => /^[0-9a-f]{40,64}$/.test(s)).slice(0, MAX_CHECKED)
+	const now = Date.now()
+	const stale = wanted.filter((sha) => {
+		const hit = checkCache.get(key(sha))
+		if (fresh || !hit) return true
+		// Ask again soon only about what can still change: running checks, and a tip with none yet.
+		const waiting = hit.value ? hit.value.state === 'pending' : tips.includes(sha)
+		return now - hit.at >= (waiting ? WAITING_TTL : FINAL_TTL)
+	})
+	const batches = Array.from({ length: Math.ceil(stale.length / CHECK_BATCH) }, (_, i) => stale.slice(i * CHECK_BATCH, (i + 1) * CHECK_BATCH))
+	await Promise.all(batches.map(async (batch) => {
+		const res = await ask(checksQuery(github.owner, github.name, batch), repo)
+		if (!res.ok) return
+		try {
+			const found = parseChecks(res.out, batch)
+			for (const sha of batch) checkCache.set(key(sha), { at: now, value: found[sha] ?? null })
+		} catch { /* not the JSON we asked for: keep what we had */ }
+	}))
+	const out: ChecksByCommit = {}
+	for (const sha of wanted) {
+		const value = checkCache.get(key(sha))?.value
+		if (value) out[sha] = value
+	}
+	return out
+}
+
+export async function openUrl(url: string): Promise<{ error: string | null }> {
+	if (!/^https:\/\/\S+$/.test(url)) return { error: 'Only https links can be opened.' }
+	if (process.platform === 'win32') return { error: 'Opening links is not supported on Windows yet.' }
+	return toActionResult(await run(process.platform === 'darwin' ? '/usr/bin/open' : 'xdg-open', [url]))
 }

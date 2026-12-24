@@ -5,7 +5,7 @@ import { DEFAULT_PROTECTED, describe, isDestructive, isProtected, protectionProb
 import type { CommitRisk } from '../src/core/commit_check.ts'
 import type { CommitInfo, FileChange } from '../src/core/git.ts'
 import {
-	RepoWatcher, checkAction, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, loadRepo, runAction, searchCommits, uncommittedFiles,
+	RepoWatcher, checkAction, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, loadChecks, loadRepo, loadRuns, openUrl, runAction, searchCommits, uncommittedFiles,
 	type RepoPage
 } from '../src/core/runner.ts'
 import { buildActionMenu, buildQuickButtons, type MenuEntry, type QuickButton } from './actions_menu.ts'
@@ -17,12 +17,13 @@ import {
 } from './image_graph.ts'
 import {
 	buildItems, highlightRow, renderActionMenuView, renderButtonBar, renderConfirmView, renderDetailsView, renderDiffView,
-	renderFooterBar, renderGraphView, renderHeaderBar, renderHelpView, renderInputPromptView,
+	renderFooterBar, renderGraphView, renderHeaderBar, renderHelpView, renderRunsView, renderInputPromptView,
 	type ButtonBarOutput, type GraphViewOutput, type ListItem
 } from './render.ts'
 import type { Update } from './update_check.ts'
+import { checkShas, labelledShas, rowChecks, type CiPlace, type ChecksByCommit, type Run } from '../src/core/checks.ts'
 
-type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'actions' | 'confirm' | 'prompt'
+type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'actions' | 'confirm' | 'prompt'
 
 interface DetailsState {
 	hash: string
@@ -231,7 +232,7 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 export async function runTui(
 	repo: string,
 	requestedGraphMode: GraphRequest = detectGraphMode(),
-	opts: { remotes?: boolean; headDot?: HeadDot; update?: Promise<Update | null> } = {}
+	opts: { remotes?: boolean; headDot?: HeadDot; ci?: CiPlace; update?: Promise<Update | null> } = {}
 ): Promise<void> {
 	if (!process.stdin.isTTY || !process.stdout.isTTY) {
 		throw new Error('git-lines TUI requires an interactive terminal (TTY).')
@@ -242,6 +243,33 @@ export async function runTui(
 	state.remotes = opts.remotes ?? true
 	let cleanedUp = false
 	let newVersion: Update | null = null
+	// CI marks arrive after the graph, so a slow or offline GitHub never delays it.
+	let checks: ChecksByCommit = {}
+	let showCi = true
+	let runs: Run[] = []
+	let runsLoaded = false
+	let runSelected = 0
+	let runScroll = 0
+	const refreshRuns = async (fresh = false) => {
+		if (opts.ci === 'off') return
+		const found = await loadRuns(repo, fresh)
+		if (cleanedUp) return
+		runs = found
+		runsLoaded = true
+		runSelected = Math.min(runSelected, Math.max(0, runs.length - 1))
+		if (state.view === 'runs') render()
+	}
+	const refreshChecks = async (fresh = false) => {
+		const page = state.page
+		if (!page || cleanedUp || opts.ci === 'off') return
+		const tips = labelledShas(page.refs, state.remotes)
+		const found = await loadChecks(repo, checkShas(page.commits, tips), fresh, undefined, tips)
+		if (cleanedUp || JSON.stringify(found) === JSON.stringify(checks)) return
+		checks = found
+		state.graphCache = null
+		state.imageStripCache = null
+		render()
+	}
 
 	// A change that arrives mid-reload, mid-search or outside the graph is kept and replayed by render().
 	let missedChange = false
@@ -282,7 +310,7 @@ export async function runTui(
 			return c.output
 		}
 		// Render with selectedIndex: -1 once so scrolling only highlights the active row.
-		const base = { width, selectedIndex: -1, mode: state.mode, showRemotes: state.remotes, important: page.protected, headDot: opts.headDot }
+		const base = { width, selectedIndex: -1, mode: state.mode, showRemotes: state.remotes, important: page.protected, headDot: opts.headDot, checks, ciPlace: showCi ? opts.ci : 'off' }
 		let output = renderGraphView(page, base)
 		let graphMode: GraphMode = 'text'
 		if (wantImage && state.cellSize) {
@@ -390,6 +418,10 @@ export async function runTui(
 			bodyLines = renderHelpView(state.mode, state.graphMode === 'image' && state.cellSize ? 'image' : 'text', newVersion)
 			scroll = clampScroll(state.helpScroll, bodyLines.length, bodyHeight)
 			state.helpScroll = scroll
+		} else if (state.view === 'runs') {
+			bodyLines = renderRunsView(runs, { loading: !runsLoaded && opts.ci !== 'off', width, selected: runSelected, mode: state.mode })
+			runScroll = keepInView(runScroll, 3 + runSelected * 2, bodyHeight, bodyLines.length)
+			scroll = runScroll
 		} else if (state.view === 'confirm' && state.confirm) {
 			bodyLines = renderConfirmView(state.confirm, width, state.mode)
 		} else if (state.view === 'prompt' && state.prompt) {
@@ -404,7 +436,8 @@ export async function runTui(
 			const out = renderDetailsView(state.details.info, state.details.files, state.page.refs, {
 				width,
 				selectedFileIndex: state.details.selectedFile,
-				mode: state.mode
+				mode: state.mode,
+				checks: state.details.info ? rowChecks({ ...state.details.info, subject: state.details.info.body.split('\n')[0] }, checks) ?? undefined : undefined
 			})
 			bodyLines = out.lines
 			const selLine = out.fileEntries[state.details.selectedFile]?.lineIndex ?? 0
@@ -524,6 +557,7 @@ export async function runTui(
 		}
 		state.graphCache = null
 		state.imageStripCache = null
+		void refreshChecks()
 		state.items = buildItems(state.page)
 		state.selected = Math.min(state.selected, Math.max(0, state.items.length - 1))
 		if (state.selectHeadOnLoad) {
@@ -615,6 +649,7 @@ export async function runTui(
 			item,
 			file,
 			headBranch: state.page.head.branch,
+			checks,
 			remotes: state.page.remotes,
 			refs: state.page.refs,
 			stashes: state.page.stashes,
@@ -711,6 +746,7 @@ export async function runTui(
 			res = done
 		} else {
 			res = await fetchAll(state.repo)
+			if (!res.error) void refreshChecks(true)
 		}
 		state.loading = false
 		if (res.error) {
@@ -842,6 +878,14 @@ export async function runTui(
 			render()
 			return
 		}
+		if (entry.kind === 'openUrl') {
+			const { error } = await openUrl(entry.url)
+			if (error) state.error = error
+			else state.notice = 'Opened in the browser'
+			state.view = returnTo
+			render()
+			return
+		}
 		if (entry.kind === 'fetchAll') {
 			state.confirm = {
 				title: entry.label,
@@ -933,6 +977,19 @@ export async function runTui(
 		}
 
 		if (key === 'q') { cleanup(); process.exit(0) }
+
+		if (state.view === 'runs') {
+			if (key === '\x1b' || key === 'w') state.view = 'graph'
+			else if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') runSelected = Math.min(Math.max(0, runs.length - 1), runSelected + 1)
+			else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') runSelected = Math.max(0, runSelected - 1)
+			else if (key === 'r') void refreshRuns(true)
+			else if ((key === '\r' || key === '\n') && runs[runSelected]?.url) {
+				const { error } = await openUrl(runs[runSelected].url as string)
+				if (error) state.error = error
+				else state.notice = 'Opened in the browser'
+			}
+			return true
+		}
 
 		if (key === '?') {
 			if (state.view === 'help') {
@@ -1089,6 +1146,18 @@ export async function runTui(
 			}
 			state.view = 'confirm'
 			return true
+		} else if (key === 'i') {
+			if (opts.ci === 'off') state.notice = 'CI is turned off (--ci=off)'
+			else if (!Object.keys(checks).length) state.notice = 'No CI results for these commits'
+			else {
+				showCi = !showCi
+				state.graphCache = null
+				state.imageStripCache = null
+				state.notice = showCi ? 'CI marks shown · i to hide' : 'CI marks hidden · i to show'
+			}
+		} else if (key === 'w') {
+			state.view = 'runs'
+			void refreshRuns(true)
 		} else if (key === '/') {
 			state.searchingInput = true
 			state.searchDraft = state.searchQuery ?? ''
@@ -1105,6 +1174,7 @@ export async function runTui(
 			return false
 		} else if (key === 'r' || key === 'R') {
 			await reload()
+			void refreshChecks(true)
 			if (!state.error) state.notice = 'Refreshed'
 			render()
 			return false
@@ -1155,6 +1225,10 @@ export async function runTui(
 	// Start on your commit even when other people's newer commits pushed it past the first page.
 	if (headIndex() < 0 && state.page?.more && state.searchQuery === null) await jumpToHead()
 	void watcher.watch(repo)
+	void refreshChecks()
+	// A running check finishes without any change on disk.
+	const checkTimer = setInterval(() => { if (Object.values(checks).some((c) => c.state === 'pending')) void refreshChecks() }, 60_000)
+	checkTimer.unref()
 	newVersion = await opts.update ?? null
 	if (newVersion && !cleanedUp) render()
 }
