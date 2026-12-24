@@ -213,19 +213,20 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-x-graph svg { position: absolute; top: 0; left: 0; height: 100%; }
 .gl-x-body { flex: 1; min-width: 0; position: relative; z-index: 0; }
 /* Shorter than its content: text and files scroll on their own side by side, together when stacked. */
-.gl-x-limited :is(.gl-x-info, .gl-x-files) { max-height: calc(var(--x-h) - 24px); padding-right: 8px; overflow: hidden auto; }
+.gl-x-limited :is(.gl-x-info, .gl-x-files) { max-height: calc(var(--x-h) - 12px); padding-right: 8px; padding-bottom: 12px; overflow: hidden auto; }
 /* The inner scrollbars show only while the mouse is there. */
 .gl-x-limited :is(.gl-x-cols, .gl-x-info, .gl-x-files) { scrollbar-color: transparent transparent; }
 .gl-x-limited :is(.gl-x-cols, .gl-x-info, .gl-x-files):hover { scrollbar-color: color-mix(in srgb, var(--orca-foreground) 18%, transparent) transparent; }
 .gl-x-limited .gl-x-info { margin-left: -6px; padding-left: 6px; }
 .gl-x-limited :is(.gl-x-info, .gl-x-files) > * { flex: none; }
 .gl-x-grip { position: absolute; z-index: 2; left: 0; right: 0; bottom: -5px; height: 12px; cursor: ns-resize; touch-action: none; }
-.gl-x-grip::after { content: ''; position: absolute; left: 50%; bottom: 7px; width: 34px; height: 3px; margin-left: -17px; border-radius: 2px; background: color-mix(in srgb, var(--orca-foreground) 20%, transparent); transition: background-color .12s ease, width .12s ease, margin-left .12s ease; }
+.gl-x-grip::after { content: ''; position: absolute; left: 50%; bottom: 4px; width: 34px; height: 3px; margin-left: -17px; border-radius: 2px; background: color-mix(in srgb, var(--orca-foreground) 20%, transparent); transition: background-color .12s ease, width .12s ease, margin-left .12s ease; }
 .gl-x-grip:hover::after, .gl-resizing-y .gl-x-grip::after { width: 56px; margin-left: -28px; background: var(--orca-primary); }
 .gl-resizing-y, .gl-resizing-y * { cursor: ns-resize !important; user-select: none !important; }
 .gl-x-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; padding: 8px 40px 14px 0; }
+.gl-x-limited .gl-x-cols { padding-bottom: 2px; }
 /* Below the text the list may use the room the close button needs beside it. */
-@container (max-width: 760px) { .gl-x-cols { grid-template-columns: minmax(0, 1fr); } .gl-x-limited .gl-x-cols { max-height: calc(var(--x-h) - 16px); margin-bottom: 16px; padding-bottom: 0; overflow: hidden auto; } .gl-x-limited :is(.gl-x-info, .gl-x-files) { max-height: none; padding-right: 0; overflow: visible; } .gl-x-files { margin-right: -26px; } }
+@container (max-width: 760px) { .gl-x-cols { grid-template-columns: minmax(0, 1fr); } .gl-x-limited .gl-x-cols { max-height: calc(var(--x-h) - 2px); margin-bottom: 2px; padding-bottom: 14px; overflow: hidden auto; } .gl-x-limited :is(.gl-x-info, .gl-x-files) { max-height: none; padding-right: 0; padding-bottom: 0; overflow: visible; } .gl-x-files { margin-right: -26px; } }
 .gl-x-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .gl-x-title { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; color: var(--fg-strong); }
 .gl-x-meta { color: var(--orca-muted-foreground); font-size: 12.5px; }
