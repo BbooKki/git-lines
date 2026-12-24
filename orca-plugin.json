@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-lines",
   "name": "Git Lines",
-  "version": "0.13.2",
+  "version": "0.14.0",
   "description": "A commit graph for Orca: branches as colored lines, commit details, committing with a warning before risky commits, and quick actions.",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -78,7 +78,7 @@
         "title": "Show the “you are here” arrow",
         "description": "Draw a short arrow pointing at your checked-out commit in the graph.",
         "type": "boolean",
-        "default": true
+        "default": false
       },
       {
         "key": "panelTheme",
@@ -118,6 +118,21 @@
         "description": "Show the #123 badge on pull-request merge rows. Off leaves just the branch name; the rows stay. The PR button in the toolbar changes it too.",
         "type": "boolean",
         "default": true
+      },
+      {
+        "key": "showCiMarks",
+        "title": "Show CI marks",
+        "description": "Show the results of GitHub checks (✓ ✗ ●) in the graph. The CI button in the toolbar changes it too.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "ciMarks",
+        "title": "Where CI marks go",
+        "description": "column: in their own narrow column. inline: next to the commit message. off: never ask GitHub, so no marks, no CI button and no Actions button. Needs the GitHub CLI (gh) signed in.",
+        "type": "string",
+        "enum": ["column", "inline", "off"],
+        "default": "column"
       },
       {
         "key": "showDateHeaders",
