@@ -7,7 +7,7 @@ export type InProgress = 'merge' | 'rebase' | 'cherry-pick' | 'revert'
 export type PullMode = 'merge' | 'rebase' | 'ff-only'
 
 /** Branches teams keep safe by default: no force push, no delete, no rename from the panel. */
-export const DEFAULT_PROTECTED = ['main', 'master', 'dev', 'develop', 'release/*', 'hotfix/*', '*-prod']
+export const DEFAULT_PROTECTED = ['main', 'master', 'dev', 'develop', 'release/*', 'hotfix/*', '*-dev', '*-prod']
 
 /** Glob match where `*` stands for any characters (including `/`). */
 export function isProtected(branch: string, patterns: readonly string[]): boolean {

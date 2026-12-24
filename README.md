@@ -75,7 +75,7 @@ The palette button changes the theme. For everything else, open Orca's **Setting
 | Setting | Default | What it does |
 |---|---|---|
 | Auto fetch (minutes) | 20 | While the panel is open, run `git fetch --all --prune` this often, and right away when you switch to the panel (at most once every 20 seconds). 0 turns automatic fetching off; the Fetch button always works. |
-| Protected branches | `main, master, dev, develop, release/*, hotfix/*, *-prod` | Branch names or globs the panel refuses to delete, rename or force-push. |
+| Protected branches | `main, master, dev, develop, release/*, hotfix/*, *-dev, *-prod` | Branch names or globs the panel refuses to delete, rename or force-push. |
 | Show the "you are here" arrow | off | Draws an arrow at your checked-out commit. |
 | Theme | clear-glass | The look of the whole panel (see Themes). |
 | Light or dark | auto | For `classic`, `charcoal` and `clear-glass`: `auto` matches Orca, `light` and `dark` stay that way. The other themes are always dark. |

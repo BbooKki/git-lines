@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-lines",
   "name": "Git Lines",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "description": "A commit graph for Orca: branches as colored lines, commit details, committing with a warning before risky commits, and quick actions.",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -70,7 +70,7 @@
         "title": "Protected branches",
         "description": "Comma-separated branch names or globs (* matches anything). Git Lines refuses to delete, rename or force-push these.",
         "type": "string",
-        "default": "main, master, dev, develop, release/*, hotfix/*, *-prod",
+        "default": "main, master, dev, develop, release/*, hotfix/*, *-dev, *-prod",
         "multiline": false
       },
       {

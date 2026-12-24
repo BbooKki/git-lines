@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { assert, test } from 'orca/testing'
 import { DEFAULT_PROTECTED, commands, describe, isDestructive, isProtected, protectionProblem, quickPull, quickPush, validate, type Action } from './core/actions'
 
@@ -82,4 +83,17 @@ test('one-click pull and push only in the safe, plain cases', () => {
 	assert.equal(quickPush(head({ ahead: 1, upstream: null }), DEFAULT_PROTECTED), null, 'first push sets the upstream: ask')
 	assert.equal(quickPush(head({ ahead: 1, branch: 'dev', upstream: 'origin/dev' }), DEFAULT_PROTECTED), null, 'protected branch: ask')
 	assert.equal(quickPush(head({ ahead: 1, upstream: 'origin/other-name' }), DEFAULT_PROTECTED), null, 'upstream with another name: ask')
+})
+
+test('shared -dev branches cannot be deleted, renamed or force-pushed; a normal push still works', () => {
+	const blocked = (a: Action) => protectionProblem(a, DEFAULT_PROTECTED) !== null
+	assert.ok(blocked({ kind: 'deleteRemoteBranch', remote: 'origin', name: 'app-dev' }))
+	assert.ok(blocked({ kind: 'push', remote: 'origin', branch: 'app-dev', force: true } as Action))
+	assert.ok(!blocked({ kind: 'push', remote: 'origin', branch: 'app-dev', force: false } as Action))
+	assert.ok(!blocked({ kind: 'deleteRemoteBranch', remote: 'origin', name: 'fix/dev-login' }))
+})
+
+test('the panel setting starts with the same protected branches as the code', () => {
+	const manifest = JSON.parse(fs.readFileSync('orca-plugin.json', 'utf8'))
+	assert.ok(JSON.stringify(manifest).includes(JSON.stringify(DEFAULT_PROTECTED.join(', '))))
 })
