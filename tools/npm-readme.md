@@ -9,6 +9,11 @@ Run it inside any git repository, or pass a folder: `npx git-lines ~/projects/my
 
 ![Git Lines in a terminal](https://raw.githubusercontent.com/BbooKki/git-lines/main/docs/images/terminal.png)
 
+> **On a Mac?** The built-in Terminal app works, but it is not the best fit: it can't show the drawn graph, so the lines are
+> made of text characters and may have small gaps, and it gets fewer colours. For the best experience use
+> [Ghostty](https://ghostty.org), [iTerm2](https://iterm2.com), [WezTerm](https://wezterm.org) or
+> [kitty](https://sw.kovidgoyal.net/kitty/), all free, or the terminal in Orca.
+
 - **Works next to any editor or AI tool:** open it in a second terminal tab
 - **Read:** branches, tags, stashes, commit details, files and diffs; search by message, author or hash
 - **Do:** commit, stage, stash, check out, branch, tag, merge, rebase, cherry-pick, revert, reset, fetch, pull, push

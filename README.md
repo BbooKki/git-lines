@@ -95,6 +95,11 @@ The same graph in your terminal. In Orca, iTerm2, WezTerm, Ghostty and kitty it 
 terminals, and tmux, get box-drawing characters. The app asks the terminal what it can show; `--graph=text` or
 `--graph=image` decides for it.
 
+> **On a Mac?** The built-in Terminal app works, but it is not the best fit: it can't show the drawn graph, so the lines are
+> made of text characters and may have small gaps, and it gets fewer colours. For the best experience use
+> [Ghostty](https://ghostty.org), [iTerm2](https://iterm2.com), [WezTerm](https://wezterm.org) or
+> [kitty](https://sw.kovidgoyal.net/kitty/), all free, or the terminal in Orca.
+
 You don't need Orca for this one, only git and **Node.js 20 or newer**:
 
     npx git-lines [path]            # try it
