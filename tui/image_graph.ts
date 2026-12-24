@@ -2,9 +2,9 @@
 import { SIDE, type Row, type Segment } from '../src/core/graph.ts'
 import { parseGraphTheme, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from '../src/core/head_dot.ts'
-import { STASH_HEX, TEXT_HEX, textHex, UNCOMMITTED_HEX } from './ansi.ts'
+import { STASH_HEX, TEXT_HEX, textHex } from './ansi.ts'
 import { Canvas } from './raster.ts'
-import { WIP, laneHex } from './render.ts'
+import { WIP, laneHex, wipHex } from './render.ts'
 
 /** Lane spacing in panel pixels (src/panel.ts LANE_W); the picture is drawn at the panel's proportions. */
 const LANE_W = 16
@@ -166,9 +166,9 @@ export function renderGraphStripPng(
 
 		if (d.kind === 'uncommitted') {
 			const cx = xAt(0)
-			if (d.linked) canvas.drawLine(cx, mid, cx, bottom, lineW, UNCOMMITTED_HEX, wipDash)
+			if (d.linked) canvas.drawLine(cx, mid, cx, bottom, lineW, wipHex(), wipDash)
 			canvas.clearCircle(cx, mid, 8.5 * u)
-			canvas.strokeCircle(cx, mid, 6.5 * u, Math.max(2.5, 2.5 * u), UNCOMMITTED_HEX, wipDash)
+			canvas.strokeCircle(cx, mid, 6.5 * u, Math.max(2.5, 2.5 * u), wipHex(), wipDash)
 			continue
 		}
 

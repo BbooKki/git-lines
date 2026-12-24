@@ -31,6 +31,7 @@ Run it inside any git repository, or pass a folder: `npx git-lines ~/projects/my
 | `a` | All actions |
 | `c` | Commit (on uncommitted changes, after `Enter`) |
 | `/` | Search |
+| `s` | Settings: theme (try `mono`), CI marks and more; remembered |
 | `b` / `o` | This branch only / show or hide remote branches |
 | `i` / `w` | Show or hide CI marks / latest workflow runs |
 | `f` / `r` | Fetch / refresh |

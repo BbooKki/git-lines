@@ -1,5 +1,6 @@
 // Pure "lines out" renderers for the Git Lines TUI (no TTY / stdout side effects).
-import { CHECK_GLYPH, CHECK_WORD, duration, rowChecks, type CiPlace, type Run, type ChecksByCommit, type CommitChecks } from '../src/core/checks.ts'
+import { CHECK_GLYPH, CHECK_WORD, duration, rowChecks, type CheckState, type CiPlace, type Run, type ChecksByCommit, type CommitChecks } from '../src/core/checks.ts'
+import { SETTINGS, settingWord, type Settings } from './settings.ts'
 import { DEFAULT_HEAD_DOT, type HeadDot } from '../src/core/head_dot.ts'
 import { themeColor, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_PROTECTED, isProtected } from '../src/core/actions.ts'
@@ -10,7 +11,7 @@ import type { RepoPage } from '../src/core/runner.ts'
 import {
 	BADGE_PR_HEX, BOLD, DIFF_ADD_HEX, DIFF_DEL_HEX, DIFF_HUNK_HEX, DIM, HEADER_HEX,
 	LANE_HEX, MUTED_HEX, RESET, SEL_BG_HEX, STASH_HEX, TAG_HEX, TEXT_HEX, UNCOMMITTED_HEX, UNCOMMITTED_TEXT_HEX,
-	bg, fg, fitLine, padLeft, padRight, style, truncateText, visibleWidth, type ColorMode
+	bg, fg, fitLine, padLeft, padRight, style, truncateText, visibleWidth, type ColorMode, isLightBackground, onFill, setMonoText
 } from './ansi.ts'
 import type { MenuEntry, QuickButton } from './actions_menu.ts'
 import type { GraphMode, GraphRowDescriptor } from './image_graph.ts'
@@ -44,16 +45,20 @@ let graphTheme: GraphTheme = 'vivid'
 /** One theme per process, chosen at startup. */
 export function setGraphTheme(theme: GraphTheme): void {
 	graphTheme = theme
+	setMonoText(theme === 'mono')
 }
 
 /** Colour index for the line from the uncommitted changes down to the commit they are based on. */
 export const WIP = -2
 
 export function laneHex(colorIndex: number): string {
-	if (colorIndex === WIP) return UNCOMMITTED_HEX
+	if (colorIndex === WIP) return wipHex()
 	if (colorIndex === SIDE) return STASH_HEX
-	return themeColor(graphTheme, colorIndex)
+	return themeColor(graphTheme === 'mono' && isLightBackground() ? 'mono-light' : graphTheme, colorIndex)
 }
+
+/** Uncommitted changes: amber, or grey in mono. Warnings stay amber in every theme. */
+export const wipHex = () => (graphTheme === 'mono' ? MUTED_HEX : UNCOMMITTED_HEX)
 
 /** Each lane takes two characters (lane + gap), so horizontal joins have room: lane c sits at 2c. */
 export function graphChars(laneCount: number): number {
@@ -122,6 +127,9 @@ export function renderConnector(_row: Row, _nextRow: Row | undefined, _graphWidt
 	return null
 }
 
+const checkHex = (state: CheckState) => (graphTheme === 'mono' ? MONO_CHECK_HEX : CHECK_HEX)[state]
+/** A failure is the brightest mark, not a red one. */
+const MONO_CHECK_HEX = { success: MUTED_HEX, failure: TEXT_HEX, pending: MUTED_HEX, skipped: MUTED_HEX } as const
 const CHECK_HEX = { success: '#2ea043', failure: '#f85149', pending: '#d29922', skipped: '#8b949e' } as const
 
 function buildRefIndex(refs: RefInfo): {
@@ -190,7 +198,7 @@ function renderRefPills(
 		...locals.map((b) => {
 			const name = shortName(b, max)
 			// The checked-out branch is the only filled label, so HEAD stands out in a busy graph.
-			if (b === headBranch && mode !== 'none') return style(` ${name} `, mode, bg(laneColor, mode), fg('#0d1117', mode), BOLD)
+			if (b === headBranch && mode !== 'none') return style(` ${name} `, mode, bg(laneColor, mode), onFill(laneColor, mode), BOLD)
 			return style(`[${name}]`, mode, fg(laneColor, mode), isProtected(b, important) ? BOLD : '')
 		}),
 		...remotes.map((r) => {
@@ -295,11 +303,11 @@ export function renderGraphView(
 			rowDescriptors.push({ kind: 'uncommitted', linked: base !== null })
 			const graphCol = blankGraph
 				? ' '.repeat(graphCols)
-				: padRight(style('◌', mode, fg(UNCOMMITTED_HEX, mode), BOLD), graphCols)
+				: padRight(style('◌', mode, fg(wipHex(), mode), BOLD), graphCols)
 			const room = Math.max(1, width - graphCols - 4)
 			const label = truncateText('Uncommitted changes', room)
 			const count = truncateText(` (${page.uncommitted} file${page.uncommitted === 1 ? '' : 's'})`, room - visibleWidth(label))
-			const rowText = ` ${graphCol}  ${style(label, mode, fg(UNCOMMITTED_TEXT_HEX, mode))}${style(count, mode, fg(MUTED_HEX, mode))}`
+			const rowText = ` ${graphCol}  ${style(label, mode, fg(graphTheme === 'mono' ? TEXT_HEX : UNCOMMITTED_TEXT_HEX, mode))}${style(count, mode, fg(MUTED_HEX, mode))}`
 			lines.push(highlightRow(rowText, width, isSelected, mode))
 			continue
 		}
@@ -333,10 +341,10 @@ export function renderGraphView(
 			? ' '.repeat(graphCols)
 			: padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide, headDot: opts.headDot }, mode), graphCols)
 		// Detached HEAD has no branch label to show where you are.
-		const headBadge = isHead && !page.head.branch ? (mode === 'none' ? 'HEAD' : style(' HEAD ', mode, bg(hex, mode), fg('#0d1117', mode), BOLD)) : ''
+		const headBadge = isHead && !page.head.branch ? (mode === 'none' ? 'HEAD' : style(' HEAD ', mode, bg(hex, mode), onFill(hex, mode), BOLD)) : ''
 		const ci = place !== 'off' && !item.stash && opts.checks ? rowChecks(c, opts.checks) : null
 		// Calm: a pass is dim, so only a failure or a running check stands out.
-		const ciMark = ci ? style(CHECK_GLYPH[ci.state], mode, fg(CHECK_HEX[ci.state], mode), ci.state === 'success' ? DIM : BOLD) : ''
+		const ciMark = ci ? style(CHECK_GLYPH[ci.state], mode, fg(checkHex(ci.state), mode), ci.state === 'success' ? DIM : BOLD) : ''
 		const ciCell = column ? ciMark || ' ' : ''
 
 		// The message keeps up to 60% of the row; labels take what it leaves, and at least enough for a short name.
@@ -403,7 +411,7 @@ export function renderDetailsView(
 	const fileEntries: { lineIndex: number; file: FileChange }[] = []
 
 	if (!info) {
-		lines.push(style(' Uncommitted changes', mode, fg(UNCOMMITTED_HEX, mode), BOLD))
+		lines.push(style(' Uncommitted changes', mode, fg(wipHex(), mode), BOLD))
 		lines.push('')
 	} else {
 		const dateStr = new Date(info.authorDate * 1000).toLocaleString()
@@ -432,7 +440,7 @@ export function renderDetailsView(
 	if (opts.checks) {
 		lines.push(` ${style(`Checks (${opts.checks.checks.length})`, mode, fg(HEADER_HEX, mode), BOLD)}`)
 		for (const check of opts.checks.checks) {
-			lines.push(`  ${style(CHECK_GLYPH[check.state], mode, fg(CHECK_HEX[check.state], mode), BOLD)} ${style(truncateText(check.name, Math.max(10, width - 14)), mode, fg(TEXT_HEX, mode))} ${style(CHECK_WORD[check.state], mode, fg(MUTED_HEX, mode))}`)
+			lines.push(`  ${style(CHECK_GLYPH[check.state], mode, fg(checkHex(check.state), mode), BOLD)} ${style(truncateText(check.name, Math.max(10, width - 14)), mode, fg(TEXT_HEX, mode))} ${style(CHECK_WORD[check.state], mode, fg(MUTED_HEX, mode))}`)
 		}
 		lines.push('')
 	}
@@ -560,10 +568,26 @@ export function renderRunsView(runs: readonly Run[], opts: { width: number; sele
 	runs.forEach((r, i) => {
 		const when = r.state === 'pending' ? 'running' : shortTime(r.started, opts.now ?? Date.now())
 		const sub = [r.workflow, r.manual ? 'manual' : '', r.branch, when, duration(r.seconds)].filter(Boolean).join(' · ')
-		lines.push(`${i === selected ? '›' : ' '} ${style(CHECK_GLYPH[r.state], mode, fg(CHECK_HEX[r.state], mode), BOLD)} ${style(truncateText(r.title, Math.max(10, width - 5)), mode, fg(TEXT_HEX, mode), i === selected ? BOLD : '')}`)
+		lines.push(`${i === selected ? '›' : ' '} ${style(CHECK_GLYPH[r.state], mode, fg(checkHex(r.state), mode), BOLD)} ${style(truncateText(r.title, Math.max(10, width - 5)), mode, fg(TEXT_HEX, mode), i === selected ? BOLD : '')}`)
 		lines.push(`    ${style(truncateText(sub, Math.max(10, width - 5)), mode, fg(MUTED_HEX, mode))}`)
 	})
 	return lines
+}
+
+/** The strip above the footer; the graph stays visible over it, so every change shows at once. */
+export function renderSettingsBar(values: Settings, selected: number, width: number, mode: ColorMode): string[] {
+	const label = Math.max(...SETTINGS.map((s) => s.label.length))
+	const word = Math.max(...SETTINGS.flatMap((s) => s.values.map((v) => settingWord(s, v).length)))
+	return [
+		style('─'.repeat(width), mode, fg(MUTED_HEX, mode), DIM),
+		` ${style('Settings', mode, fg(HEADER_HEX, mode), BOLD)}`,
+		...SETTINGS.map((s, i) => {
+			const on = i === selected
+			const value = settingWord(s, values[s.key]).padEnd(word)
+			const line = ` ${on ? '›' : ' '} ${style(s.label.padEnd(label), mode, fg(TEXT_HEX, mode), on ? BOLD : '')}  ${style('‹', mode, fg(MUTED_HEX, mode))} ${style(value, mode, fg(LANE_HEX[0], mode), on ? BOLD : '')} ${style('›', mode, fg(MUTED_HEX, mode))}`
+			return highlightRow(`${line}  ${style(truncateText(s.help, Math.max(1, width - visibleWidth(line) - 3)), mode, fg(MUTED_HEX, mode))}`, width, on && mode !== 'none', mode)
+		})
+	]
 }
 
 export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text', update: Update | null = null): string[] {
@@ -585,6 +609,7 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text', u
 		['i', 'Show / hide CI marks'],
 		['r', 'Refresh repository'],
 		['w', 'Latest workflow runs (Actions)'],
+		['s', 'Settings: theme, CI marks and more'],
 		['M', 'Load more commits'],
 		['Esc', 'Back / clear search'],
 		['?', 'Toggle this help'],
@@ -742,7 +767,7 @@ export function renderInputPromptView(
 
 export function renderFooterBar(
 	opts: {
-		view: 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'search-input' | 'actions' | 'confirm' | 'prompt'
+		view: 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'settings' | 'search-input' | 'actions' | 'confirm' | 'prompt'
 		statusText: string
 		searchDraft?: string
 		width: number
@@ -769,7 +794,8 @@ export function renderFooterBar(
  * first) so the last two (`? help`, `q quit` on most screens) always stay: help is how people find everything else.
  */
 const FOOTER_HINTS: Record<Exclude<Parameters<typeof renderFooterBar>[0]['view'], 'search-input'>, string[]> = {
-	graph: ['↑↓/jk move', 'h HEAD', 'b branch', 'Enter details', 'a actions', 'w runs', '/ search', 'd diff', 'o remotes', 'r refresh', '? help', 'q quit'],
+	graph: ['↑↓/jk move', 'Enter details', 'a actions', '/ search', 's settings', 'h HEAD', 'b branch', 'w runs', 'd diff', 'o remotes', 'r refresh', '? help', 'q quit'],
+	settings: ['↑↓/jk choose', '←→ change', 'Esc done', 'q quit'],
 	runs: ['↑↓/jk move', 'Enter open on GitHub', 'r refresh', 'Esc back', 'q quit'],
 	details: ['↑↓/jk file', 'Enter/d diff', 'a actions', 'Esc back', '? help', 'q quit'],
 	diff: ['↑↓/jk scroll', 'n/p next/prev file', 'Esc back', '? help', 'q quit'],

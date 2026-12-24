@@ -11,6 +11,9 @@ export const GRAPH_THEMES = {
 	'charcoal-light': ['#2b7da6', '#c4473f', '#6a4bb8', '#2c7d55', '#a06c10', '#b04a8f'],
 	'clear-glass': ['#6ea8fe', '#e08ca6', '#ad97e6', '#74c5a5', '#cf8ad2', '#e3a673'],
 	'clear-glass-light': ['#1f6fe5', '#bb4f70', '#7560b8', '#2f8a6c', '#b5652a', '#1f8aa3'],
+	// Greys, evenly spaced in lightness. The first, the main line, stands furthest from the rest.
+	mono: ['#f5f5f5', '#868686', '#bebebe', '#666666', '#a1a1a1'],
+	'mono-light': ['#161616', '#898989', '#525252', '#a8a8a8', '#6c6c6c'],
 	'frosted-glass': ['#8fb8e8', '#e697aa', '#b59be8', '#8ccfae', '#62b3bf', '#e8bc8c']
 } as const
 export type GraphTheme = keyof typeof GRAPH_THEMES
@@ -20,7 +23,7 @@ export function parseGraphTheme(value: unknown): GraphTheme {
 }
 
 /** Looks for the whole panel. Keep in sync with the panelTheme enum in orca-plugin.json and the styles in src/skins.ts. */
-export const PANEL_THEMES = ['clear-glass', 'frosted-glass', 'charcoal', 'midnight', 'tokyo', 'classic'] as const
+export const PANEL_THEMES = ['clear-glass', 'mono', 'frosted-glass', 'charcoal', 'midnight', 'tokyo', 'classic'] as const
 export type PanelTheme = (typeof PANEL_THEMES)[number]
 export const DEFAULT_PANEL_THEME: PanelTheme = 'clear-glass'
 
@@ -34,16 +37,16 @@ export function parseAppearance(value: unknown): Appearance {
 	return APPEARANCES.find((a) => a === value) ?? 'auto'
 }
 
-export const hasLight = (panel: PanelTheme): boolean => panel === 'classic' || panel === 'charcoal' || panel === 'clear-glass'
+export const hasLight = (panel: PanelTheme): boolean => panel === 'classic' || panel === 'charcoal' || panel === 'clear-glass' || panel === 'mono'
 export function isLight(panel: PanelTheme, appearance: Appearance, orcaLight: boolean): boolean {
 	return hasLight(panel) && (appearance === 'auto' ? orcaLight : appearance === 'light')
 }
 
-/** The lane colours to draw: the person's "Graph colors" choice, or on auto the ones made for the panel theme. */
+/** The lane colours to draw: the person's "Graph colors" choice, or on auto the ones made for the panel theme. mono is always grey. */
 export function resolveGraphTheme(choice: unknown, panel: PanelTheme, light: boolean): GraphTheme {
-	if (typeof choice === 'string' && Object.hasOwn(GRAPH_THEMES, choice)) return choice as GraphTheme
+	if (panel !== 'mono' && typeof choice === 'string' && Object.hasOwn(GRAPH_THEMES, choice)) return choice as GraphTheme
 	if (panel === 'classic') return 'vivid'
-	return light && (panel === 'charcoal' || panel === 'clear-glass') ? `${panel}-light` : panel
+	return light && (panel === 'charcoal' || panel === 'clear-glass' || panel === 'mono') ? `${panel}-light` : panel
 }
 
 /** Colours repeat on long histories, but never the first: it belongs to the main line, which runs beside every branch. */

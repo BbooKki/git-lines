@@ -52,13 +52,24 @@ export function rgbTo256(r: number, g: number, b: number): number {
 /** Text and selection colours on a light terminal; every other text colour is darkened until it is readable. */
 const LIGHT_HEX: Record<string, string> = { [TEXT_HEX]: '#1f2328', [SEL_BG_HEX]: '#dde5ef' }
 let lightBackground = false
+export const isLightBackground = () => lightBackground
+/** mono: the app's accents turn grey; warnings, destructive actions and diffs keep their colours. */
+const MONO_HEX: Record<string, string> = { [LANE_HEX[0]]: TEXT_HEX, [LANE_HEX[3]]: TEXT_HEX, [LANE_HEX[4]]: TEXT_HEX }
+let monoText = false
+export function setMonoText(on: boolean): void {
+	monoText = on
+	setLightBackground(lightBackground, backgroundHex)
+}
+let backgroundHex: string | null = null
 let selectedRowHex: string | null = null
 const darkened = new Map<string, string>()
 /** One background per process, asked from the terminal at startup. */
 export function setLightBackground(light: boolean, hex: string | null = null): void {
 	lightBackground = light
+	backgroundHex = hex
 	// A fixed colour can equal the terminal's own background and vanish, so the selected row is tinted from it.
-	selectedRowHex = hex && mixHex(hex, light ? '#2f6fdb' : '#8fb4ff', light ? 0.13 : 0.18)
+	const tint = monoText ? (light ? '#000000' : '#ffffff') : light ? '#2f6fdb' : '#8fb4ff'
+	selectedRowHex = hex && mixHex(hex, tint, light ? 0.13 : 0.18)
 }
 
 function mixHex(from: string, to: string, share: number): string {
@@ -91,7 +102,7 @@ export function textHex(hex: string): string {
 
 export function fg(hex: string, mode: ColorMode): string {
 	if (mode === 'none') return ''
-	const [r, g, b] = parseHex(textHex(hex))
+	const [r, g, b] = parseHex(textHex((monoText && MONO_HEX[hex]) || hex))
 	if (mode === 'truecolor') return `\x1b[38;2;${r};${g};${b}m`
 	return `\x1b[38;5;${rgbTo256(r, g, b)}m`
 }
@@ -99,11 +110,18 @@ export function fg(hex: string, mode: ColorMode): string {
 export function bg(hex: string, mode: ColorMode): string {
 	if (mode === 'none') return ''
 	const isRow = hex === SEL_BG_HEX && selectedRowHex
-	let [r, g, b] = parseHex(isRow || (lightBackground && LIGHT_HEX[hex]) || hex)
+	const plainRow = monoText && hex === SEL_BG_HEX && (lightBackground ? '#e3e3e5' : '#2a2b2e')
+	let [r, g, b] = parseHex(isRow || plainRow || (lightBackground && LIGHT_HEX[hex]) || hex)
 	// The 256-colour cube has no dark tints; its greys do.
 	if (isRow && mode === '256') r = g = b = Math.round((r + g + b) / 3)
 	if (mode === 'truecolor') return `\x1b[48;2;${r};${g};${b}m`
 	return `\x1b[48;5;${rgbTo256(r, g, b)}m`
+}
+
+/** Text on a filled label: dark, or white when the fill itself is dark. */
+export function onFill(fill: string, mode: ColorMode): string {
+	if (mode === 'none' || contrast(fill, '#0d1117') >= 4.5) return fg('#0d1117', mode)
+	return mode === 'truecolor' ? '\x1b[38;2;255;255;255m' : '\x1b[38;5;231m'
 }
 
 export const RESET = '\x1b[0m'

@@ -59,11 +59,12 @@ Orca shows what the plugin asks for (read your workspaces, keep its own settings
 
 ### Themes
 
-![The six themes, with classic, charcoal and clear-glass also in light](docs/images/themes.png)
+![The seven themes, with clear-glass, mono, charcoal and classic also in light](docs/images/themes.png)
 
-The panel starts in `clear-glass`, which follows Orca's light and dark mode. `frosted-glass`, `charcoal`, `midnight` and `tokyo` are
+The panel starts in `clear-glass`, which follows Orca's light and dark mode. `mono` is the same look in calm greys: your
+main line is white (black in light mode), a failed check is the brightest mark, and colour is kept for warnings and diffs. `frosted-glass`, `charcoal`, `midnight` and `tokyo` are
 other looks, and `classic` takes its colours from your own Orca theme. Try them
-with the palette button at the bottom right of the panel. `classic`, `charcoal` and `clear-glass` also come in white: set **Light or dark** there
+with the palette button at the bottom right of the panel. `clear-glass`, `mono`, `charcoal` and `classic` also come in white: set **Light or dark** there
 to `light`, or leave it on `auto` to match Orca. The line colours match the theme unless you choose others under **Graph colors**.
 
 The `tokyo` colours are based on [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme) by enkia (MIT).
@@ -78,8 +79,8 @@ The palette button changes the theme. For everything else, open Orca's **Setting
 | Protected branches | `main, master, dev, develop, release/*, hotfix/*, *-dev, *-prod` | Branch names or globs the panel refuses to delete, rename or force-push. |
 | Show the "you are here" arrow | off | Draws an arrow at your checked-out commit. |
 | Theme | clear-glass | The look of the whole panel (see Themes). |
-| Light or dark | auto | For `classic`, `charcoal` and `clear-glass`: `auto` matches Orca, `light` and `dark` stay that way. The other themes are always dark. |
-| Graph colors | auto | Colours of the lines, dots and branch labels: `auto` (matches the Theme), `vivid`, `pastel`, `earth` (muted) or `colorblind` (easy to tell apart with red-green colour blindness). |
+| Light or dark | auto | For `clear-glass`, `mono`, `charcoal` and `classic`: `auto` matches Orca, `light` and `dark` stay that way. The other themes are always dark. |
+| Graph colors | auto | Colours of the lines, dots and branch labels: `auto` (matches the Theme), `vivid`, `pastel`, `earth` (muted) or `colorblind` (easy to tell apart with red-green colour blindness). `mono` always uses its own greys. |
 | Current commit dot | diamond | How your checked-out commit is drawn: `diamond`, `glow`, `rim` (bright outline) or `bullseye` (a ring with a dot inside). A merge gets a hollow centre, except with `glow`. |
 | Confirm before pull and push | off | Off: Pull fast-forwards in one click and Push sends new commits in one click. Protected branches, first pushes and diverged histories still open the dialog. On: always ask. |
 | Show pull-request numbers | on | Shows the #123 badge on pull-request merge rows; off leaves just the branch name. The PR button in the toolbar changes it too. |
@@ -109,7 +110,7 @@ To run it from a clone of this repo instead: `node tui/cli.ts [path]` (Node.js 2
 
 To change the graph colours, pass `--theme=NAME` or set `GIT_LINES_THEME`: `vivid`,
 `pastel`, `earth`, `colorblind`, or the line colours of a panel theme (`midnight`, `tokyo`, `charcoal`, `clear-glass`,
-`frosted-glass`). To change how your
+`frosted-glass`), or `mono` for a grey app. To change how your
 current commit is drawn, pass `--head-dot=diamond|glow|rim|bullseye` or set `GIT_LINES_HEAD_DOT`
 (for example in `~/.zshrc`). The app asks the terminal for its background colour and
 adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge) for `diamond` and `◉` for the others.
@@ -125,9 +126,14 @@ adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge
 | `c` | Commit, after `Enter` on uncommitted changes; warns about secrets and very large files first |
 | `a` | Git actions, each with the exact command and a confirmation |
 | `/` | Search message, author or hash |
+| `s` | Settings: theme, current-commit style, CI marks, remote branches, update notice |
 | `i` / `w` | Show or hide CI marks / latest workflow runs |
 | `f` / `r` | Fetch / refresh |
 | `?` / `q` | Help / quit |
+
+**Settings (`s`)** open under the graph, so you see each change at once. They are remembered in
+`~/.config/git-lines/settings.json`. A command-line option such as `--theme=mono` still wins for that run, and a saved
+choice wins over the `GIT_LINES_…` variables.
 
 In commit details, a row of buttons (stage, discard, stash, checkout, cherry-pick, revert, reset…) runs with its key
 or a mouse click.

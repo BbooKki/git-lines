@@ -94,7 +94,9 @@ ${b} .gl-menu-item, ${b} .gl-suggest-item { border-radius: 9px; }
 `
 }
 
-const CLEAR = 'body[data-theme="clear-glass"]'
+/** mono is clear-glass in greys: same shapes, other colours. */
+const CLEAR = ':is(body[data-theme="clear-glass"], body[data-theme="mono"])'
+const MONO = 'body[data-theme="mono"]'
 const SHAPES = `${CLEAR} .gl-toolbar :is(.gl-picker, .gl-search-wrap, .gl-btn-cluster, .gl-view-cluster), ${CLEAR} .gl-sync > .gl-btn, ${CLEAR} .gl-filterbar :is(.gl-picker, .gl-search-wrap)`
 const clear = colors('clear-glass', 'dark', {
 	bg: '#17181b', card: '#202226', raised: '#2c2e33', fg: '#dcdde1', strong: '#f3f4f6', muted: '#92959d', border: '#303238',
@@ -102,7 +104,23 @@ const clear = colors('clear-glass', 'dark', {
 }) + colors('clear-glass', 'light', {
 	bg: '#f3f4f6', card: '#ffffff', raised: '#e6e8ec', fg: '#2c2e34', strong: '#17181c', muted: '#666a73', border: '#d9dce1',
 	accent: '#1f6fe5', onAccent: '#ffffff', hover: '#eaecf0'
-}, '[data-scheme="light"]') + glass('clear-glass') + `
+}, '[data-scheme="light"]') + colors('mono', 'dark', {
+	bg: '#161719', card: '#1f2023', raised: '#2b2d30', fg: '#d9dadd', strong: '#f5f5f6', muted: '#8e9095', border: '#2e3033',
+	accent: '#e4e5e8', onAccent: '#141517', hover: '#1d1e20'
+}) + colors('mono', 'light', {
+	bg: '#f5f5f6', card: '#ffffff', raised: '#e7e8ea', fg: '#2d2e31', strong: '#131416', muted: '#66686d', border: '#dadbde',
+	accent: '#26272a', onAccent: '#ffffff', hover: '#ececee'
+}, '[data-scheme="light"]') + glass('clear-glass') + glass('mono') + `
+/* Colour is left for warnings, destructive actions and diffs. A failed check is the brightest mark instead of red. */
+${MONO} .gl { --wip: #a1a1a1; } ${MONO}[data-scheme="light"] .gl { --wip: #6c6c6c; }
+${MONO} .gl-badge-wip { color: var(--fg-strong); }
+/* A light tint of black is a muddy grey, so in light the checked-out branch is solid. */
+${MONO}[data-scheme="light"] .gl-pill-current { background: var(--orca-primary); color: var(--orca-primary-foreground); box-shadow: none; }
+${MONO}[data-scheme="light"] .gl-pill-current::before { background: var(--orca-primary-foreground); }
+${MONO}[data-scheme="light"] .gl-badge:not(.gl-badge-wip) { background: color-mix(in srgb, var(--orca-foreground) 10%, transparent); }
+${MONO} .gl-mark-success { --mark: var(--orca-muted-foreground); }
+${MONO} .gl-mark-failure { --mark: var(--fg-strong); } ${MONO} .gl-mark-pending { --mark: var(--wip); }
+${MONO} .gl-runs-btn[data-state="failure"]::after { background: var(--fg-strong); } ${MONO} .gl-runs-btn[data-state="pending"]::after { background: var(--wip); }
 ${CLEAR} { --glass: #ffffff14; --glass-hover: #ffffff1c; --edge: #ffffff2e; --rim: #ffffff52; --drop: #00000052; }
 ${CLEAR}[data-scheme="light"] { --glass: #ffffffa6; --glass-hover: #0000000d; --edge: #ffffff; --rim: #ffffff; --drop: #1c253324; }
 /* A light veil behind the capsules, so commits passing between them are blurred too, not cut into fragments. */

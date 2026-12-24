@@ -1,5 +1,5 @@
 // Interactive terminal controller for Git Lines (TUI v2: browser + actions).
-import type { HeadDot } from '../src/core/head_dot.ts'
+import { DEFAULT_HEAD_DOT, type HeadDot } from '../src/core/head_dot.ts'
 import path from 'node:path'
 import { DEFAULT_PROTECTED, describe, isDestructive, isProtected, protectionProblem, validate, type Action } from '../src/core/actions.ts'
 import type { CommitRisk } from '../src/core/commit_check.ts'
@@ -17,13 +17,15 @@ import {
 } from './image_graph.ts'
 import {
 	buildItems, highlightRow, renderActionMenuView, renderButtonBar, renderConfirmView, renderDetailsView, renderDiffView,
-	renderFooterBar, renderGraphView, renderHeaderBar, renderHelpView, renderRunsView, renderInputPromptView,
+	renderFooterBar, renderGraphView, renderHeaderBar, renderHelpView, renderRunsView, renderSettingsBar, setGraphTheme, renderInputPromptView,
 	type ButtonBarOutput, type GraphViewOutput, type ListItem
 } from './render.ts'
 import type { Update } from './update_check.ts'
+import { SETTINGS, saveSetting, stepValue, type Settings } from './settings.ts'
+import type { GraphTheme } from '../src/core/themes.ts'
 import { checkShas, labelledShas, rowChecks, type CiPlace, type ChecksByCommit, type Run } from '../src/core/checks.ts'
 
-type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'actions' | 'confirm' | 'prompt'
+type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'settings' | 'actions' | 'confirm' | 'prompt'
 
 interface DetailsState {
 	hash: string
@@ -232,7 +234,7 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 export async function runTui(
 	repo: string,
 	requestedGraphMode: GraphRequest = detectGraphMode(),
-	opts: { remotes?: boolean; headDot?: HeadDot; ci?: CiPlace; update?: Promise<Update | null> } = {}
+	opts: { settingsFile?: string; theme?: GraphTheme; updateNotice?: boolean; remotes?: boolean; headDot?: HeadDot; ci?: CiPlace; update?: Promise<Update | null> } = {}
 ): Promise<void> {
 	if (!process.stdin.isTTY || !process.stdout.isTTY) {
 		throw new Error('git-lines TUI requires an interactive terminal (TTY).')
@@ -241,6 +243,10 @@ export async function runTui(
 	const state = createInitialState(repo)
 	let protocol: ImageProtocol | null = null
 	state.remotes = opts.remotes ?? true
+	const settings: Settings = { theme: opts.theme ?? 'vivid', headDot: opts.headDot ?? DEFAULT_HEAD_DOT, ci: opts.ci ?? 'column', remotes: state.remotes, updateNotice: opts.updateNotice ?? true }
+	let settingRow = 0
+	/** Settings open under the graph, which stays drawn. */
+	const showsGraph = () => state.view === 'graph' || state.view === 'settings'
 	let cleanedUp = false
 	let newVersion: Update | null = null
 	// CI marks arrive after the graph, so a slow or offline GitHub never delays it.
@@ -251,7 +257,7 @@ export async function runTui(
 	let runSelected = 0
 	let runScroll = 0
 	const refreshRuns = async (fresh = false) => {
-		if (opts.ci === 'off') return
+		if (settings.ci === 'off') return
 		const found = await loadRuns(repo, fresh)
 		if (cleanedUp) return
 		runs = found
@@ -261,7 +267,7 @@ export async function runTui(
 	}
 	const refreshChecks = async (fresh = false) => {
 		const page = state.page
-		if (!page || cleanedUp || opts.ci === 'off') return
+		if (!page || cleanedUp || settings.ci === 'off') return
 		const tips = labelledShas(page.refs, state.remotes)
 		const found = await loadChecks(repo, checkShas(page.commits, tips), fresh, undefined, tips)
 		if (cleanedUp || JSON.stringify(found) === JSON.stringify(checks)) return
@@ -310,7 +316,7 @@ export async function runTui(
 			return c.output
 		}
 		// Render with selectedIndex: -1 once so scrolling only highlights the active row.
-		const base = { width, selectedIndex: -1, mode: state.mode, showRemotes: state.remotes, important: page.protected, headDot: opts.headDot, checks, ciPlace: showCi ? opts.ci : 'off' }
+		const base = { width, selectedIndex: -1, mode: state.mode, showRemotes: state.remotes, important: page.protected, headDot: settings.headDot, checks, ciPlace: showCi ? settings.ci : 'off' }
 		let output = renderGraphView(page, base)
 		let graphMode: GraphMode = 'text'
 		if (wantImage && state.cellSize) {
@@ -343,7 +349,7 @@ export async function runTui(
 		}
 		// Ghostty and kitty report real screen pixels, so big cells are already sharp without doubling.
 		const scale = protocol === 'kitty' && cellH >= 28 ? 1 : 2
-		const png = renderGraphStripPng(visibleRows, out.graphWidth, out.graphCols, state.cellSize, scale, opts.headDot)
+		const png = renderGraphStripPng(visibleRows, out.graphWidth, out.graphCols, state.cellSize, scale, settings.headDot)
 		const seq = (protocol === 'kitty' ? formatKittyImage : formatIterm2Image)(png, out.graphCols, visibleRows.length)
 		state.imageStripCache = { page, scroll, bodyHeight, remotes: state.remotes, cellW, cellH, seq }
 		return `\x1b[2;2H${seq}`
@@ -386,6 +392,7 @@ export async function runTui(
 			bar = renderButtonBar(buttons, width, state.mode)
 			buttonBar = { buttons, hits: [] }
 		}
+		if (state.view === 'settings') bar = { lines: renderSettingsBar({ ...settings, remotes: state.remotes }, settingRow, width, state.mode).slice(0, Math.max(0, height - 2)), hits: [] }
 		const bodyHeight = Math.max(0, height - 2 - (bar?.lines.length ?? 0))
 		if (bar && buttonBar) {
 			// Screen rows and columns are 1-based: header is row 1, the bar starts right after the body.
@@ -419,7 +426,7 @@ export async function runTui(
 			scroll = clampScroll(state.helpScroll, bodyLines.length, bodyHeight)
 			state.helpScroll = scroll
 		} else if (state.view === 'runs') {
-			bodyLines = renderRunsView(runs, { loading: !runsLoaded && opts.ci !== 'off', width, selected: runSelected, mode: state.mode })
+			bodyLines = renderRunsView(runs, { loading: !runsLoaded && settings.ci !== 'off', width, selected: runSelected, mode: state.mode })
 			runScroll = keepInView(runScroll, 3 + runSelected * 2, bodyHeight, bodyLines.length)
 			scroll = runScroll
 		} else if (state.view === 'confirm' && state.confirm) {
@@ -480,7 +487,7 @@ export async function runTui(
 			}
 		}
 
-		const visibleBody = state.view === 'graph' && state.page && state.items.length > 0 && !state.error
+		const visibleBody = showsGraph() && state.page && state.items.length > 0 && !state.error
 			? bodyLines
 			: bodyLines.slice(scroll, scroll + bodyHeight)
 		while (visibleBody.length < bodyHeight) visibleBody.push('')
@@ -516,7 +523,7 @@ export async function runTui(
 
 		let imageOverlay = ''
 		let imageCols = 0
-		if (state.view === 'graph' && state.page && state.items.length > 0 && !state.error) {
+		if (showsGraph() && state.page && state.items.length > 0 && !state.error) {
 			const out = getGraphOutput(state.page, width)
 			imageOverlay = getImageOverlay(state.page, out, scroll, bodyHeight)
 			if (imageOverlay) imageCols = out.graphCols
@@ -909,6 +916,19 @@ export async function runTui(
 		render()
 	}
 
+	const changeSetting = async (by: 1 | -1) => {
+		const s = SETTINGS[settingRow]
+		const value = stepValue(s, s.key === 'remotes' ? state.remotes : settings[s.key], by)
+		Object.assign(settings, { [s.key]: value })
+		const problem = opts.settingsFile ? saveSetting(opts.settingsFile, s.key, value) : null
+		if (s.key === 'theme') setGraphTheme(settings.theme)
+		if (s.key === 'ci') { showCi = true; if (settings.ci !== 'off') void refreshChecks() }
+		if (s.key === 'remotes') { state.remotes = settings.remotes; await reload() }
+		state.graphCache = null
+		state.imageStripCache = null
+		state.notice = problem ?? 'Saved'
+	}
+
 	/** Process one key; returns true if the caller still needs to call render(). */
 	const handleKey = async (key: string): Promise<boolean> => {
 		if (key === '\x03') { cleanup(); process.exit(0) }
@@ -968,6 +988,12 @@ export async function runTui(
 			const hit = state.view === 'details' ? buttonBar?.hits.find((h) => h.row === y && x >= h.start && x <= h.end) : undefined
 			const b = hit && buttonBar ? buttonBar.buttons[hit.index] : undefined
 			if (b) { await pressButton(b); return false }
+			const row = state.view === 'settings' ? y - ((process.stdout.rows ?? 30) - SETTINGS.length) : -1
+			if (row >= 0 && row < SETTINGS.length) {
+				settingRow = row
+				await changeSetting(1)
+				return true
+			}
 			if (state.view !== 'graph' || y < 2 || y > (process.stdout.rows ?? 30) - 1) return false
 			const item = state.graphCache?.output.itemLineMap.indexOf(state.graphScroll + y - 2) ?? -1
 			if (item < 0) return false
@@ -977,6 +1003,15 @@ export async function runTui(
 		}
 
 		if (key === 'q') { cleanup(); process.exit(0) }
+
+		if (state.view === 'settings') {
+			if (key === '\x1b' || key === 's') state.view = 'graph'
+			else if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') settingRow = Math.min(SETTINGS.length - 1, settingRow + 1)
+			else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') settingRow = Math.max(0, settingRow - 1)
+			else if (['\x1b[C', '\x1bOC', 'l', ' ', '\r', '\n'].includes(key)) await changeSetting(1)
+			else if (['\x1b[D', '\x1bOD', 'h'].includes(key)) await changeSetting(-1)
+			return true
+		}
 
 		if (state.view === 'runs') {
 			if (key === '\x1b' || key === 'w') state.view = 'graph'
@@ -1147,7 +1182,7 @@ export async function runTui(
 			state.view = 'confirm'
 			return true
 		} else if (key === 'i') {
-			if (opts.ci === 'off') state.notice = 'CI is turned off (--ci=off)'
+			if (settings.ci === 'off') state.notice = 'CI is turned off · s for settings'
 			else if (!Object.keys(checks).length) state.notice = 'No CI results for these commits'
 			else {
 				showCi = !showCi
@@ -1155,6 +1190,8 @@ export async function runTui(
 				state.imageStripCache = null
 				state.notice = showCi ? 'CI marks shown · i to hide' : 'CI marks hidden · i to show'
 			}
+		} else if (key === 's') {
+			state.view = 'settings'
 		} else if (key === 'w') {
 			state.view = 'runs'
 			void refreshRuns(true)

@@ -315,7 +315,7 @@ for (const mode of ['none', 'truecolor'] as const) {
 			lines.forEach((l, i) => assert.ok(visibleWidth(fitLine(l, width)) <= width, `w${width} row ${i}`))
 			const header = renderHeaderBar({ repoName: 'my-app', branch: 'main', upstream: 'origin/main', ahead: 2, behind: 1, remotes: true, searchQuery: null, inProgress: null, width, mode })
 			assert.ok(visibleWidth(header) <= width, `header at ${width}: ${visibleWidth(header)}`)
-			for (const view of ['graph', 'details', 'diff', 'help', 'actions', 'confirm', 'prompt', 'search-input'] as const) {
+			for (const view of ['graph', 'details', 'diff', 'help', 'settings', 'actions', 'confirm', 'prompt', 'search-input'] as const) {
 				const footer = renderFooterBar({ view, statusText: '200+ commits · M: load more', searchDraft: 'abc', width, mode })
 				assert.ok(visibleWidth(footer) <= width, `footer ${view} at ${width}: ${visibleWidth(footer)}`)
 			}
@@ -471,6 +471,8 @@ test('theme settings offer only names the code knows, and auto follows the panel
 	assert.equal(resolveGraphTheme(undefined, 'clear-glass', true), 'clear-glass-light')
 	assert.equal(resolveGraphTheme('auto', 'clear-glass', false), 'clear-glass')
 	assert.equal(resolveGraphTheme('auto', 'charcoal', true), 'charcoal-light')
+	assert.equal(resolveGraphTheme('auto', 'mono', true), 'mono-light')
+	assert.equal(resolveGraphTheme('vivid', 'mono', false), 'mono', 'mono stays grey whatever Graph colors says')
 })
 
 test('light or dark: auto follows Orca, a choice wins, dark-only themes stay dark', () => {
@@ -490,7 +492,7 @@ test('line colours made for a panel theme are easy to tell apart', () => {
 		const [l, m, s] = [0.4122 * r + 0.5363 * g + 0.0515 * b, 0.2119 * r + 0.6807 * g + 0.1074 * b, 0.0883 * r + 0.2817 * g + 0.63 * b].map(Math.cbrt)
 		return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s]
 	}
-	for (const name of ['midnight', 'tokyo', 'charcoal', 'charcoal-light', 'clear-glass', 'clear-glass-light', 'frosted-glass'] as const) {
+	for (const name of ['midnight', 'tokyo', 'charcoal', 'charcoal-light', 'clear-glass', 'clear-glass-light', 'mono', 'mono-light', 'frosted-glass'] as const) {
 		const lab = GRAPH_THEMES[name].map(oklab)
 		lab.forEach((a, i) => lab.slice(i + 1).forEach((b, j) => {
 			const distance = 100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -612,4 +614,19 @@ test('columns line up on every row and labels adapt to the window', () => {
 	assert.ok(rows(180)[1].includes(`[${names[1]}]`), 'whole name in a wide window')
 	assert.ok(rows(100)[1].includes('1415'), 'a shortened label keeps its ticket number: ' + rows(100)[1])
 	assert.ok(rows(60)[1].includes('1415'), rows(60)[1])
+})
+
+test('mono: the graph has no colour at all, and a failed check is the brightest mark', () => {
+	const coloured = (s: string) => [...s.matchAll(/\x1b\[[34]8;2;(\d+);(\d+);(\d+)m/g)].filter(([, r, g, b]) => Math.max(+r, +g, +b) - Math.min(+r, +g, +b) > 24)
+	const checks = Object.fromEntries(narrowPage().commits.map((c, i) => [c.hash, { state: i ? 'success' as const : 'failure' as const, checks: [] }]))
+	const view = () => renderGraphView(narrowPage(), { width: 120, selectedIndex: -1, mode: 'truecolor', now: NOW_MS, checks }).lines.join('\n')
+	assert.ok(coloured(view()).length > 1)
+	setGraphTheme('mono')
+	try {
+		assert.deepEqual(coloured(view()).map((m) => m.slice(1).join()), [])
+		assert.ok(view().includes(`${fg(TEXT_HEX, 'truecolor')}\x1b[1m✗`))
+		setLightBackground(true)
+		assert.equal(laneHex(0), GRAPH_THEMES['mono-light'][0])
+		assert.ok(view().includes('\x1b[48;2;22;22;22m\x1b[38;2;255;255;255m'), 'the current branch is white on black')
+	} finally { setLightBackground(false); setGraphTheme('vivid') }
 })

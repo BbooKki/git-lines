@@ -32,7 +32,7 @@ let graphChoice: unknown = 'auto'
 let appearance: Appearance = 'auto'
 const laneColor = (i: number) => (i < 0 ? '#8f9bb3' : themeColor(graphTheme, i))
 /** Accent for work in progress (the uncommitted row). */
-const WIP = '#fbbf24'
+const WIP = 'var(--wip)'
 
 interface DisplayCommit extends LogCommit {
 	uncommitted?: boolean
@@ -2044,7 +2044,7 @@ orca.settings.onDidChange(() => {
 		if (ciPlace !== before) { void refreshChecks(); void refreshRuns() }
 	}, 150)
 })
-// Orca switched between light and dark: clear-glass has line colours for each.
+// Orca switched between light and dark: some themes have line colours for each.
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 // The glass themes let the list scroll under the controls, so it needs their current height (they wrap when narrow).
 const chromeSize = new ResizeObserver(() => {

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-lines",
   "name": "Git Lines",
-  "version": "0.14.2",
+  "version": "0.15.0",
   "description": "A commit graph for Orca: branches as colored lines, commit details, committing with a warning before risky commits, and quick actions.",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -28,8 +28,8 @@
     },
     {
       "path": "docs/images/themes.png",
-      "alt": "The Git Lines panel in all six themes, three of them also in light mode",
-      "caption": "Six themes; classic, charcoal and clear-glass also come in light"
+      "alt": "The Git Lines panel in all seven themes, four of them also in light mode",
+      "caption": "Seven themes; clear-glass, mono, charcoal and classic also come in light"
     }
   ],
   "engines": {
@@ -83,15 +83,15 @@
       {
         "key": "panelTheme",
         "title": "Theme",
-        "description": "The look of the whole panel. clear-glass: clear floating controls. frosted-glass: matte slate. charcoal: neutral grey with soft colors. midnight: near-black. tokyo: deep navy. classic: follows your Orca theme. frosted-glass, midnight and tokyo are always dark.",
+        "description": "The look of the whole panel. clear-glass: clear floating controls. mono: the same in calm greys, with color only for warnings and diffs. frosted-glass: matte slate. charcoal: neutral grey with soft colors. midnight: near-black. tokyo: deep navy. classic: follows your Orca theme. frosted-glass, midnight and tokyo are always dark.",
         "type": "string",
-        "enum": ["clear-glass", "frosted-glass", "charcoal", "midnight", "tokyo", "classic"],
+        "enum": ["clear-glass", "mono", "frosted-glass", "charcoal", "midnight", "tokyo", "classic"],
         "default": "clear-glass"
       },
       {
         "key": "panelAppearance",
         "title": "Light or dark",
-        "description": "For the classic, charcoal and clear-glass themes. auto: same as Orca. light or dark: always that, whatever Orca uses. The other themes are always dark.",
+        "description": "For the clear-glass, mono, charcoal and classic themes. auto: same as Orca. light or dark: always that, whatever Orca uses. The other themes are always dark.",
         "type": "string",
         "enum": ["auto", "light", "dark"],
         "default": "auto"
@@ -99,7 +99,7 @@
       {
         "key": "graphTheme",
         "title": "Graph colors",
-        "description": "Colors of the branch lines, dots and branch labels. auto: made to match the Theme. vivid: bright. pastel: soft. earth: natural and muted. colorblind: easy to tell apart with red-green color blindness.",
+        "description": "Colors of the branch lines, dots and branch labels. auto: made to match the Theme. vivid: bright. pastel: soft. earth: natural and muted. colorblind: easy to tell apart with red-green color blindness. The mono theme always uses its own greys.",
         "type": "string",
         "enum": ["auto", "vivid", "pastel", "earth", "colorblind"],
         "default": "auto"
