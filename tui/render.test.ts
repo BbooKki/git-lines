@@ -346,9 +346,9 @@ test('footer keeps the status visible and shortens the key hints instead', () =>
 	assert.equal(visibleWidth(footer), 50)
 })
 
-test('graph footer advertises h HEAD and b branch when there is room', () => {
-	const footer = stripAnsi(renderFooterBar({ view: 'graph', statusText: 'HEAD ↓ 23 · h · 200+ commits', width: 140, mode: 'none' }))
-	assert.ok(footer.includes('h HEAD') && footer.includes('b branch'), footer)
+test('graph footer advertises h HEAD, B branches and b this branch when there is room', () => {
+	const footer = stripAnsi(renderFooterBar({ view: 'graph', statusText: 'HEAD ↓ 23 · h · 200+ commits', width: 200, mode: 'none' }))
+	assert.ok(footer.includes('h HEAD') && footer.includes('B branches') && footer.includes('b this branch'), footer)
 	assert.ok(footer.includes('HEAD ↓ 23 · h'), footer)
 })
 

@@ -5,6 +5,7 @@ import { DEFAULT_HEAD_DOT, type HeadDot } from '../src/core/head_dot.ts'
 import { themeColor, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_PROTECTED, isProtected } from '../src/core/actions.ts'
 import { buildFileTree, dateGroup, mergeInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from '../src/core/format.ts'
+import type { Branch } from '../src/core/branches.ts'
 import { UNCOMMITTED, type CommitInfo, type FileChange, type LogCommit, type RefInfo, type StashEntry } from '../src/core/git.ts'
 import { SIDE, layoutGraph, type Row } from '../src/core/graph.ts'
 import type { RepoPage } from '../src/core/runner.ts'
@@ -232,6 +233,8 @@ export interface GraphViewOutput {
 	graphWidth: number
 	graphCols: number
 	rowDescriptors: GraphRowDescriptor[]
+	/** Column titles, lined up with the rows. */
+	head: string
 }
 
 export interface GraphViewOptions {
@@ -288,9 +291,13 @@ export function renderGraphView(
 	// Decided once for the whole list, so the columns line up whatever labels a row has.
 	const place = opts.ciPlace ?? 'column'
 	const column = place === 'column' && opts.checks !== undefined && Object.keys(opts.checks).length > 0
-	let content = width - graphCols - 4 - (column ? 3 : 0) - META.reduce((n, m) => n + m.cols + 2, 0)
+	// Dates of earlier years carry the year ("Dec 8, 2025"), so the column is as wide as the longest one shown.
+	const times = page.commits.map((c) => shortTime(c.committed, nowMs))
+	const dateCols = Math.max(META[1].cols, ...times.map((t) => t.length))
+	const meta = META.map((m, i) => (i === 1 ? { ...m, cols: dateCols } : m))
+	let content = width - graphCols - 4 - (column ? 3 : 0) - meta.reduce((n, m) => n + m.cols + 2, 0)
 	let dropped = 0
-	while (dropped < META.length && content < META[dropped].needs) content += META[dropped++].cols + 2
+	while (dropped < meta.length && content < meta[dropped].needs) content += meta[dropped++].cols + 2
 	content = Math.max(1, content)
 
 	let lastGroup = ''
@@ -360,7 +367,7 @@ export function renderGraphView(
 
 		const metaParts = [
 			padRight(truncateText(c.author, 12), 12),
-			padLeft(padLeft(shortTime(c.committed, nowMs), 12).trimStart(), 6),
+			padLeft(times[commitIdx - 1], dateCols),
 			c.hash.slice(0, 7)
 		].slice(dropped)
 		const availSubject = Math.max(1, content - (pills ? visibleWidth(pills) + 2 : 0))
@@ -384,7 +391,42 @@ export function renderGraphView(
 
 	}
 
-	return { lines, itemLineMap, graphWidth, graphCols, rowDescriptors }
+	return { lines, itemLineMap, graphWidth, graphCols, rowDescriptors, head: renderColumnHead(width, graphCols, column, dateCols, dropped, mode) }
+}
+
+/** Same columns as the commit rows. `CI` sits over the mark, which alone says nothing to a new user. */
+function renderColumnHead(width: number, graphCols: number, ci: boolean, dateCols: number, dropped: number, mode: ColorMode): string {
+	const left = ` ${padRight(graphCols >= 5 ? 'Graph' : '', graphCols)}  Description`
+	const meta = [padRight('Author', 12), padLeft('Date', dateCols), padRight('Commit', 7)].slice(dropped)
+	const right = [...(ci ? ['CI'] : []), ...meta].join('  ')
+	const gap = width - left.length - right.length - 1
+	return style(right && gap > 0 ? `${left}${' '.repeat(gap)}${right}` : truncateText(left, width), mode, fg(MUTED_HEX, mode))
+}
+
+export interface BranchesViewOutput { lines: string[]; selectedLine: number }
+
+/** The branch finder: a search line, then the branches that match. */
+export function renderBranchesView(branches: readonly Branch[], opts: { query: string; selected: number; current: string | null; all: readonly Branch[] | null; width: number; mode: ColorMode; now?: number }): BranchesViewOutput {
+	const { width, mode } = opts
+	const lines = [
+		` ${style('Find a branch', mode, fg(HEADER_HEX, mode), BOLD)}  ${style('›', mode, fg(LANE_HEX[0], mode), BOLD)} ${style(`${opts.query}_`, mode, fg(TEXT_HEX, mode))}`,
+		''
+	]
+	if (!branches.length) lines.push(`  ${style(opts.all === null ? 'Loading…' : opts.all.length ? `No branch has “${opts.query.trim()}” in its name.` : 'No branches yet.', mode, fg(MUTED_HEX, mode))}`)
+	// Sized for all of them, so the columns stay still while you type.
+	const nameWidth = Math.max(12, Math.min(Math.floor(width * 0.5), Math.max(0, ...(opts.all ?? []).map((b) => visibleWidth(b.name)))))
+	let selectedLine = 0
+	branches.forEach((b, i) => {
+		const on = i === opts.selected
+		if (on) selectedLine = lines.length
+		const here = !b.remote && b.name === opts.current
+		const name = style(padRight(truncateText(b.name, nameWidth), nameWidth), mode, fg(b.remote ? MUTED_HEX : TEXT_HEX, mode), here || on ? BOLD : '')
+		const when = style(padLeft(shortTime(b.date, opts.now ?? Date.now()), 12), mode, fg(MUTED_HEX, mode))
+		const line = ` ${on ? '›' : ' '} ${style(here ? '◆' : b.remote ? '┆' : '●', mode, fg(here ? LANE_HEX[0] : MUTED_HEX, mode))} ${name}  ${when}`
+		const room = width - visibleWidth(line) - 3
+		lines.push(highlightRow(room >= 12 ? `${line}  ${style(truncateText(b.subject, room), mode, fg(MUTED_HEX, mode))}` : fitLine(line, width), width, on && mode !== 'none', mode))
+	})
+	return { lines, selectedLine }
 }
 
 export function highlightRow(line: string, width: number, selected: boolean, mode: ColorMode): string {
@@ -602,6 +644,9 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text', u
 		['d', 'Open inline diff for selected commit or file'],
 		['h', 'Jump to your current commit (HEAD)'],
 		['b', 'Show only this branch / all branches'],
+		['B', 'Find a branch by name: jump to it or check it out'],
+		['p / P', 'Pull / push at once when that is safe; otherwise asks'],
+		['y', 'Copy the commit hash'],
 		['a', 'Open git actions menu (with command preview)'],
 		['buttons', 'In details: press the key on a button, or click it'],
 		['f', 'Fetch all remotes (--prune)'],
@@ -609,6 +654,7 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text', u
 		['/', 'Search commits (message, author, hash)'],
 		['o', 'Show / hide remote branches (origin)'],
 		['i', 'Show / hide CI marks'],
+		['', `${CHECK_GLYPH.success} passed  ${CHECK_GLYPH.failure} failed  ${CHECK_GLYPH.pending} running: automatic checks on GitHub`],
 		['r', 'Refresh repository'],
 		['w', 'Latest workflow runs (Actions)'],
 		['s', 'Settings: theme, CI marks and more'],
@@ -769,7 +815,7 @@ export function renderInputPromptView(
 
 export function renderFooterBar(
 	opts: {
-		view: 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'settings' | 'search-input' | 'actions' | 'confirm' | 'prompt'
+		view: 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'settings' | 'branches' | 'search-input' | 'actions' | 'confirm' | 'prompt'
 		statusText: string
 		searchDraft?: string
 		width: number
@@ -796,8 +842,9 @@ export function renderFooterBar(
  * first) so the last two (`? help`, `q quit` on most screens) always stay: help is how people find everything else.
  */
 const FOOTER_HINTS: Record<Exclude<Parameters<typeof renderFooterBar>[0]['view'], 'search-input'>, string[]> = {
-	graph: ['↑↓/jk move', 'Enter details', 'a actions', '/ search', 's settings', 'h HEAD', 'b branch', 'w runs', 'd diff', 'o remotes', 'r refresh', '? help', 'q quit'],
+	graph: ['↑↓/jk move', 'Enter details', 'a actions', '/ search', 'B branches', 'p/P pull/push', 's settings', 'h HEAD', 'b this branch', 'y copy hash', 'w runs', 'd diff', 'o remotes', 'r refresh', '? help', 'q quit'],
 	settings: ['↑↓/jk choose', '←→ change', 'Esc done', 'q quit'],
+	branches: ['Type to find', '↑↓ choose', 'Enter show in graph', 'Tab check out', 'Esc back'],
 	runs: ['↑↓/jk move', 'Enter open on GitHub', 'r refresh', 'Esc back', 'q quit'],
 	details: ['↑↓/jk file', 'Enter/d diff', 'a actions', 'Esc back', '? help', 'q quit'],
 	diff: ['↑↓/jk scroll', 'n/p next/prev file', 'Esc back', '? help', 'q quit'],

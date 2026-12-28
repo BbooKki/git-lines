@@ -84,8 +84,8 @@ async function main(): Promise<void> {
 			width,
 			mode
 		})
-		const { lines } = renderGraphView(page, { width, selectedIndex: 0, mode, showRemotes: remotes, important: page.protected, headDot: detectHeadDot(args, env) })
-		process.stdout.write(`${[header, ...lines.slice(0, 35)].map((l) => fitLine(l, width)).join('\n')}\n`)
+		const { lines, head } = renderGraphView(page, { width, selectedIndex: 0, mode, showRemotes: remotes, important: page.protected, headDot: detectHeadDot(args, env) })
+		process.stdout.write(`${[header, head, ...lines.slice(0, 35)].map((l) => fitLine(l, width)).join('\n')}\n`)
 		return
 	}
 

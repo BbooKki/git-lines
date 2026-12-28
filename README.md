@@ -121,6 +121,9 @@ adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge
 |---|---|
 | `↑↓` / `j k` | Move |
 | `h` | Jump to your commit (HEAD); the app also starts there |
+| `B` | Find a branch: type part of its name, `Enter` shows it in the graph, `Tab` checks it out |
+| `p` / `P` | Pull / push. Runs at once only when it is safe: a fast-forward pull, or new commits to the same branch. Otherwise it explains or asks, and it always asks for protected branches and first pushes |
+| `y` | Copy the commit hash |
 | `b` | This branch only / all branches |
 | `o` | Show / hide remote branches (shown by default; `--no-remotes` starts with them hidden) |
 | `Enter` / `d` | Commit details / diff |

@@ -2,6 +2,7 @@
 import { execFile } from 'node:child_process'
 import fs, { type FSWatcher } from 'node:fs'
 import path from 'node:path'
+import { BRANCHES_ARGS, parseBranches, type Branch } from './branches.ts'
 import { DEFAULT_PROTECTED, commands, protectionProblem, validate, type Action, type InProgress } from './actions.ts'
 import { checksQuery, githubRepo, parseChecks, parseRuns, CHECK_BATCH, MAX_CHECKED, MAX_RUNS, type ChecksByCommit, type CommitChecks, type Run } from './checks.ts'
 import { BIG_FILE, addedLines, isSecretFile, secretInText, type CommitRisk } from './commit_check.ts'
@@ -214,6 +215,11 @@ export async function loadRepo(
 		more,
 		inProgress: await inProgress(input.repo)
 	}
+}
+
+export async function listBranches(repo: string): Promise<Branch[]> {
+	const r = await git(BRANCHES_ARGS, repo)
+	return r.ok ? parseBranches(r.out) : []
 }
 
 export async function searchCommits(

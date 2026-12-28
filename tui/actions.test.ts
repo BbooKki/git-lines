@@ -258,7 +258,7 @@ async function openAfterKeys(repo: string, keys: string, open = '\r'): Promise<s
 	}
 }
 
-/** 20 commits, newest first: the header is row 1, the date row 2 and commit-20 row 3. */
+/** 20 commits, newest first: the top bar is row 1, the column titles row 2, the date row 3 and commit-20 row 4. */
 function twentyCommits(): string {
 	const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'gitlines-mouse-'))
 	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { cwd: repo })
@@ -283,12 +283,12 @@ test('the wheel moves the selected commit, one step per turn, like the arrow key
 test('a click selects a commit, a second click opens it, and a click beside the list does nothing', async () => {
 	const repo = twentyCommits()
 	const click = (row: number) => `\x1b[<0;30;${row}M\x1b[<0;30;${row}m`
-	const [selected, opened, header, date, below] = await Promise.all([
-		openAfterKeys(repo, click(6)), openAfterKeys(repo, click(6), click(6)),
-		openAfterKeys(repo, click(1)), openAfterKeys(repo, click(2)), openAfterKeys(repo, click(30))
+	const [selected, opened, header, titles, date, below] = await Promise.all([
+		openAfterKeys(repo, click(7)), openAfterKeys(repo, click(7), click(7)),
+		openAfterKeys(repo, click(1)), openAfterKeys(repo, click(2)), openAfterKeys(repo, click(3)), openAfterKeys(repo, click(30))
 	])
 	fs.rmSync(repo, { recursive: true, force: true })
 	assert.match(selected, /Message body 17\./)
 	assert.match(opened, /Message body 17\./)
-	for (const out of [header, date, below]) assert.match(out, /Message body 20\./)
+	for (const out of [header, titles, date, below]) assert.match(out, /Message body 20\./)
 })

@@ -1,11 +1,11 @@
 // Interactive terminal controller for Git Lines (TUI v2: browser + actions).
 import { DEFAULT_HEAD_DOT, type HeadDot } from '../src/core/head_dot.ts'
 import path from 'node:path'
-import { DEFAULT_PROTECTED, describe, isDestructive, isProtected, protectionProblem, validate, type Action } from '../src/core/actions.ts'
+import { DEFAULT_PROTECTED, describe, isDestructive, isProtected, protectionProblem, quickPull, quickPush, validate, type Action } from '../src/core/actions.ts'
 import type { CommitRisk } from '../src/core/commit_check.ts'
 import type { CommitInfo, FileChange } from '../src/core/git.ts'
 import {
-	RepoWatcher, checkAction, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, loadChecks, loadRepo, loadRuns, openUrl, runAction, searchCommits, uncommittedFiles,
+	RepoWatcher, checkAction, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, listBranches, loadChecks, loadRepo, loadRuns, openUrl, runAction, searchCommits, uncommittedFiles,
 	type RepoPage
 } from '../src/core/runner.ts'
 import { buildActionMenu, buildQuickButtons, type MenuEntry, type QuickButton } from './actions_menu.ts'
@@ -17,15 +17,18 @@ import {
 } from './image_graph.ts'
 import {
 	buildItems, highlightRow, renderActionMenuView, renderButtonBar, renderConfirmView, renderDetailsView, renderDiffView,
-	renderFooterBar, renderGraphView, renderHeaderBar, renderHelpView, renderRunsView, renderSettingsBar, setGraphTheme, renderInputPromptView,
+	renderBranchesView, renderFooterBar, renderGraphView, renderHeaderBar, renderHelpView, renderRunsView, renderSettingsBar, setGraphTheme, renderInputPromptView,
 	type ButtonBarOutput, type GraphViewOutput, type ListItem
 } from './render.ts'
 import type { Update } from './update_check.ts'
+import { copyText } from './clipboard.ts'
+import { findBranches, type Branch } from '../src/core/branches.ts'
+import { UNCOMMITTED } from '../src/core/git.ts'
 import { SETTINGS, saveSetting, stepValue, type Settings } from './settings.ts'
 import type { GraphTheme } from '../src/core/themes.ts'
 import { checkShas, labelledShas, rowChecks, type CiPlace, type ChecksByCommit, type Run } from '../src/core/checks.ts'
 
-type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'settings' | 'actions' | 'confirm' | 'prompt'
+type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'settings' | 'branches' | 'actions' | 'confirm' | 'prompt'
 
 interface DetailsState {
 	hash: string
@@ -52,6 +55,14 @@ interface ActionsState {
 	selected: number
 	scroll: number
 	returnTo: 'graph' | 'details'
+}
+
+interface BranchesState {
+	/** Null while they load. */
+	all: Branch[] | null
+	query: string
+	selected: number
+	scroll: number
 }
 
 type PendingOp =
@@ -131,6 +142,7 @@ export interface TuiState {
 	actions: ActionsState | null
 	confirm: ConfirmState | null
 	prompt: PromptState | null
+	branches: BranchesState | null
 	helpScroll: number
 	helpReturnTo: ViewMode
 	notice: string | null
@@ -139,6 +151,8 @@ export interface TuiState {
 }
 
 const PAGE_STEP = 200
+/** Shorter windows keep every row for commits. */
+const HEAD_MIN_HEIGHT = 12
 
 /** Split a raw stdin chunk into individual keys, CSI/SS3 escape sequences, and SGR mouse wheel events. */
 export function parseInputKeys(chunk: string): string[] {
@@ -223,6 +237,7 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 		actions: null,
 		confirm: null,
 		prompt: null,
+		branches: null,
 		helpScroll: 0,
 		helpReturnTo: 'graph',
 		notice: null,
@@ -247,6 +262,10 @@ export async function runTui(
 	let settingRow = 0
 	/** Settings open under the graph, which stays drawn. */
 	const showsGraph = () => state.view === 'graph' || state.view === 'settings'
+	/** Rows above the first commit: the top bar, and the column titles when there is room. */
+	let bodyTop = 1
+	/** What the status says while `state.loading`. */
+	let busy = 'loading…'
 	let cleanedUp = false
 	let newVersion: Update | null = null
 	// CI marks arrive after the graph, so a slow or offline GitHub never delays it.
@@ -345,14 +364,14 @@ export async function runTui(
 			ic.cellW === cellW &&
 			ic.cellH === cellH
 		) {
-			return `\x1b[2;2H${ic.seq}`
+			return `\x1b[${bodyTop + 1};2H${ic.seq}`
 		}
 		// Ghostty and kitty report real screen pixels, so big cells are already sharp without doubling.
 		const scale = protocol === 'kitty' && cellH >= 28 ? 1 : 2
 		const png = renderGraphStripPng(visibleRows, out.graphWidth, out.graphCols, state.cellSize, scale, settings.headDot)
 		const seq = (protocol === 'kitty' ? formatKittyImage : formatIterm2Image)(png, out.graphCols, visibleRows.length)
 		state.imageStripCache = { page, scroll, bodyHeight, remotes: state.remotes, cellW, cellH, seq }
-		return `\x1b[2;2H${seq}`
+		return `\x1b[${bodyTop + 1};2H${seq}`
 	}
 
 	/** Index of the HEAD commit in the list, or -1 when it is not loaded yet. */
@@ -393,10 +412,12 @@ export async function runTui(
 			buttonBar = { buttons, hits: [] }
 		}
 		if (state.view === 'settings') bar = { lines: renderSettingsBar({ ...settings, remotes: state.remotes }, settingRow, width, state.mode).slice(0, Math.max(0, height - 2)), hits: [] }
-		const bodyHeight = Math.max(0, height - 2 - (bar?.lines.length ?? 0))
+		const titled = showsGraph() && state.page !== null && state.items.length > 0 && !state.error && height >= HEAD_MIN_HEIGHT
+		bodyTop = titled ? 2 : 1
+		const bodyHeight = Math.max(0, height - 1 - bodyTop - (bar?.lines.length ?? 0))
 		if (bar && buttonBar) {
 			// Screen rows and columns are 1-based: header is row 1, the bar starts right after the body.
-			buttonBar.hits = bar.hits.map((h) => ({ row: 2 + bodyHeight + h.line, start: h.start + 1, end: h.end + 1, index: h.index }))
+			buttonBar.hits = bar.hits.map((h) => ({ row: 1 + bodyTop + bodyHeight + h.line, start: h.start + 1, end: h.end + 1, index: h.index }))
 		}
 
 		const head = state.page?.head ?? { hash: null, branch: null, upstream: null, ahead: 0, behind: 0 }
@@ -429,6 +450,14 @@ export async function runTui(
 			bodyLines = renderRunsView(runs, { loading: !runsLoaded && settings.ci !== 'off', width, selected: runSelected, mode: state.mode })
 			runScroll = keepInView(runScroll, 3 + runSelected * 2, bodyHeight, bodyLines.length)
 			scroll = runScroll
+		} else if (state.view === 'branches' && state.branches) {
+			const b = state.branches
+			const found = shownBranches()
+			b.selected = Math.max(0, Math.min(b.selected, found.length - 1))
+			const out = renderBranchesView(found, { query: b.query, selected: b.selected, current: head.branch, all: b.all, width, mode: state.mode })
+			// The search line stays; only the branches below it scroll.
+			b.scroll = keepInView(b.scroll, out.selectedLine - 2, Math.max(1, bodyHeight - 2), out.lines.length - 2)
+			bodyLines = [...out.lines.slice(0, 2), ...out.lines.slice(2 + b.scroll)]
 		} else if (state.view === 'confirm' && state.confirm) {
 			bodyLines = renderConfirmView(state.confirm, width, state.mode)
 		} else if (state.view === 'prompt' && state.prompt) {
@@ -494,7 +523,7 @@ export async function runTui(
 
 		let statusText = state.notice ?? ''
 		if (state.loading) {
-			statusText = 'loading…'
+			statusText = busy
 		} else if (!statusText && state.view === 'graph' && state.page) {
 			const count = state.page.commits.length
 			if (state.searchQuery !== null) {
@@ -507,6 +536,9 @@ export async function runTui(
 			const where = headHint(scroll, bodyHeight)
 			if (where) statusText = `${where} · ${statusText}`
 			if (newVersion) statusText = `${updateText(newVersion, width)} · ${statusText}`
+		} else if (!statusText && state.view === 'branches' && state.branches?.all) {
+			const n = shownBranches().length
+			statusText = `${n} branch${n === 1 ? '' : 'es'}`
 		} else if (!statusText && state.view === 'details' && state.details) {
 			statusText = `${state.details.files.length} files`
 		} else if (!statusText && state.view === 'diff' && state.diff) {
@@ -529,9 +561,10 @@ export async function runTui(
 			if (imageOverlay) imageCols = out.graphCols
 		}
 
-		const frameLines = [header, ...visibleBody.slice(0, bodyHeight), ...(bar?.lines ?? []), footer].slice(0, height).map((l) => fitLine(l, width))
+		const titles = titled && state.page ? [getGraphOutput(state.page, width).head] : []
+		const frameLines = [header, ...titles, ...visibleBody.slice(0, bodyHeight), ...(bar?.lines ?? []), footer].slice(0, height).map((l) => fitLine(l, width))
 		const full = forceFullRedraw || !lastFrame || imageOverlay !== lastOverlay
-		const update = frameUpdate(lastFrame, frameLines, { full, imageCols, bodyRows: bodyHeight }) + (full ? imageOverlay : '')
+		const update = frameUpdate(lastFrame, frameLines, { full, imageCols, bodyRows: bodyHeight, bodyTop }) + (full ? imageOverlay : '')
 		// ?2026: the old picture goes and the new one comes in a single frame, so it never blinks.
 		process.stdout.write(full && protocol === 'kitty' ? `\x1b[?2026h${KITTY_CLEAR}${update}\x1b[?2026l` : update)
 		lastFrame = frameLines
@@ -576,19 +609,94 @@ export async function runTui(
 	}
 
 	/** Select HEAD, loading more pages when other people's newer commits push it past the loaded ones. */
-	const jumpToHead = async () => {
+	const jumpToHead = () => jumpTo(headIndex, 'HEAD')
+
+	const jumpTo = async (indexOf: () => number, what: string) => {
 		if (state.searchQuery !== null) {
 			state.searchQuery = null
 			state.searchDraft = ''
 			await reload()
 		}
-		while (headIndex() < 0 && state.page?.more && state.pageSize < 5000) {
+		while (indexOf() < 0 && state.page?.more && state.pageSize < 5000) {
 			state.pageSize += PAGE_STEP
 			await reload()
 		}
-		const idx = headIndex()
+		const idx = indexOf()
 		if (idx >= 0) state.selected = idx
-		else state.notice = 'HEAD is not in the loaded history'
+		else state.notice = `${what} is not in the loaded history`
+		render()
+	}
+
+	const shownBranches = (): Branch[] => findBranches(state.branches?.all ?? [], state.branches?.query ?? '', state.page?.head.branch ?? null)
+
+	const openBranches = async () => {
+		const mine: BranchesState = { all: null, query: '', selected: 0, scroll: 0 }
+		state.branches = mine
+		state.view = 'branches'
+		render()
+		mine.all = await listBranches(state.repo)
+		if (state.branches === mine && state.view === 'branches') render()
+	}
+
+	/** Shows the branch's last commit in the graph, whatever is hidden now. */
+	const showBranch = async (b: Branch) => {
+		state.view = 'graph'
+		state.branches = null
+		const at = () => state.items.findIndex((i) => i.hash === b.hash)
+		if (at() < 0 && (state.branchOnly || (b.remote && !state.remotes))) {
+			state.branchOnly = false
+			if (b.remote) state.remotes = true
+			await reload()
+		}
+		await jumpTo(at, b.name)
+	}
+
+	const copyHash = async (hash: string | undefined) => {
+		if (!hash || hash === UNCOMMITTED) { state.notice = 'Uncommitted changes have no hash to copy'; return }
+		const { sure } = await copyText(hash, (s) => { process.stdout.write(s) })
+		state.notice = sure ? `Copied ${hash.slice(0, 7)}` : `Sent ${hash.slice(0, 7)} to the clipboard (if this terminal allows it)`
+	}
+
+	/** Runs an action that needs no question, and says what it did. */
+	const runNow = async (action: Action, doing: string, done: () => string) => {
+		state.confirm = { title: '', command: describe(action), destructive: false, blockedReason: null, op: { kind: 'action', action }, returnTo: 'graph' }
+		busy = doing
+		try { await executeConfirm() } finally { busy = 'loading…' }
+		state.confirm = null
+		if (!state.error) state.notice = done()
+		render()
+	}
+
+	const pull = async () => {
+		const head = state.page?.head
+		if (!head) return
+		if (!head.branch) { state.notice = 'You are not on a branch, so there is nothing to pull'; render(); return }
+		if (!head.upstream) { state.notice = `${head.branch} does not follow a remote branch yet · P pushes it`; render(); return }
+		const action = quickPull(head)
+		if (!action) {
+			openActionsMenu('graph', 'Pull (merge)')
+			state.notice = `You have ${head.ahead} commit${head.ahead === 1 ? '' : 's'} of your own: choose how to combine them`
+			render()
+			return
+		}
+		const before = head.hash
+		await runNow(action, 'pulling…', () => (state.page?.head.hash === before ? 'Already up to date' : `✓ Pulled ${head.branch} from ${head.upstream}`))
+	}
+
+	const push = async () => {
+		const page = state.page
+		if (!page) return
+		const { branch, upstream, ahead, behind } = page.head
+		if (!branch) { state.notice = 'You are not on a branch, so there is nothing to push'; render(); return }
+		if (upstream && ahead === 0) { state.notice = `Nothing to push: ${upstream} has all your commits`; render(); return }
+		if (upstream && behind > 0) { state.notice = `${upstream} has ${behind} commit${behind === 1 ? '' : 's'} you don't have · p to pull first`; render(); return }
+		const action = quickPush(page.head, page.protected)
+		if (action) { await runNow(action, 'pushing…', () => `✓ Pushed ${ahead} commit${ahead === 1 ? '' : 's'} to ${upstream}`); return }
+		if (!page.remotes.length) { state.notice = 'This repository has no remote to push to'; render(); return }
+		// A first push, another name on the remote or a protected branch: show the command and ask.
+		const remote = upstream && page.remotes.includes(upstream.slice(0, upstream.indexOf('/'))) ? upstream.slice(0, upstream.indexOf('/')) : page.remotes.includes('origin') ? 'origin' : page.remotes[0]
+		await openConfirmForAction(`Push ${branch} to ${remote}`, { kind: 'push', remote, branch, setUpstream: !upstream, force: false }, 'graph')
+		if (state.confirm && isProtected(branch, page.protected)) state.confirm.warnings = [`${branch} is a protected branch`]
 		render()
 	}
 
@@ -765,6 +873,7 @@ export async function runTui(
 		state.confirm = null
 		state.actions = null
 		state.details = null
+		state.branches = null
 		state.view = 'graph'
 		await reload()
 	}
@@ -983,6 +1092,29 @@ export async function runTui(
 			return false
 		}
 
+		if (state.view === 'branches' && state.branches) {
+			const b = state.branches
+			const found = shownBranches()
+			if (key.startsWith('click:')) {
+				const row = Number(key.slice(key.indexOf(';') + 1)) - 4 + b.scroll
+				if (!found[row]) return false
+				if (row === b.selected) { await showBranch(found[row]); return false }
+				b.selected = row
+			} else if (key === '\x1b') { state.view = 'graph'; state.branches = null }
+			else if (key === '\x1b[B' || key === 'wheel-down') b.selected = Math.min(found.length - 1, b.selected + 1)
+			else if (key === '\x1b[A' || key === 'wheel-up') b.selected = Math.max(0, b.selected - 1)
+			else if ((key === '\r' || key === '\n') && found[b.selected]) { await showBranch(found[b.selected]); return false }
+			else if (key === '\t' && found[b.selected]) {
+				const { name, remote } = found[b.selected]
+				if (!remote && name === state.page?.head.branch) { state.notice = `You are already on ${name}`; return true }
+				const local = remote ? name.slice(name.indexOf('/') + 1) : name
+				state.confirm = { title: `Check out ${local}`, command: remote && !state.page?.refs.heads.some((h) => h.name === local) ? `git checkout -b ${local} --track ${name}` : `git checkout ${local}`, destructive: false, blockedReason: null, op: { kind: 'checkoutRef', ref: name, remote }, returnTo: 'branches' }
+				state.view = 'confirm'
+			} else if (key === '\x7f' || key === '\b') { b.query = b.query.slice(0, -1); b.selected = 0; b.scroll = 0 }
+			else if (key.length === 1 && key >= ' ') { b.query += key; b.selected = 0; b.scroll = 0 }
+			return true
+		}
+
 		if (key.startsWith('click:')) {
 			const [x, y] = key.slice(6).split(';').map(Number)
 			const hit = state.view === 'details' ? buttonBar?.hits.find((h) => h.row === y && x >= h.start && x <= h.end) : undefined
@@ -994,8 +1126,8 @@ export async function runTui(
 				await changeSetting(1)
 				return true
 			}
-			if (state.view !== 'graph' || y < 2 || y > (process.stdout.rows ?? 30) - 1) return false
-			const item = state.graphCache?.output.itemLineMap.indexOf(state.graphScroll + y - 2) ?? -1
+			if (state.view !== 'graph' || y <= bodyTop || y > (process.stdout.rows ?? 30) - 1) return false
+			const item = state.graphCache?.output.itemLineMap.indexOf(state.graphScroll + y - 1 - bodyTop) ?? -1
 			if (item < 0) return false
 			if (item === state.selected) { await openDetails(); return false }
 			state.selected = item
@@ -1123,6 +1255,7 @@ export async function runTui(
 			else if (key === 'g') state.details.selectedFile = 0
 			else if (key === 'G') state.details.selectedFile = maxFile
 			else if (key === 'a') { openActionsMenu('details'); return false }
+			else if (key === 'y') await copyHash(state.details.hash)
 			else if (key === '\r' || key === '\n' || key === 'd') {
 				if (state.details.files.length > 0) {
 					await openDiff(state.details.hash, state.details.files, state.details.selectedFile, 'details')
@@ -1163,6 +1296,17 @@ export async function runTui(
 		} else if (key === 'h') {
 			await jumpToHead()
 			return false
+		} else if (key === 'B') {
+			await openBranches()
+			return false
+		} else if (key === 'p') {
+			await pull()
+			return false
+		} else if (key === 'P') {
+			await push()
+			return false
+		} else if (key === 'y') {
+			await copyHash(state.items[state.selected]?.hash)
 		} else if (key === 'b') {
 			state.branchOnly = !state.branchOnly
 			state.selectHeadOnLoad = true
@@ -1297,14 +1441,15 @@ export function imageFits(graphCols: number, width: number): boolean {
  * changed rows are rewritten. In picture mode (imageCols > 0) body rows are rewritten from just right of the graph,
  * because clearing the graph cells would erase the picture and force it to be sent (and flash) again.
  */
-export function frameUpdate(prev: readonly string[] | null, next: readonly string[], opts: { full: boolean; imageCols: number; bodyRows: number }): string {
+export function frameUpdate(prev: readonly string[] | null, next: readonly string[], opts: { full: boolean; imageCols: number; bodyRows: number; bodyTop?: number }): string {
+	const top = opts.bodyTop ?? 1
 	if (opts.full || !prev || prev.length !== next.length) {
 		return `\x1b[H${next.map((l) => `\x1b[2K${l}`).join('\n')}`
 	}
 	let out = ''
 	for (let i = 0; i < next.length; i++) {
 		if (next[i] === prev[i]) continue
-		const isBody = i >= 1 && i <= opts.bodyRows
+		const isBody = i >= top && i < top + opts.bodyRows
 		if (opts.imageCols > 0 && isBody) {
 			const from = 1 + opts.imageCols
 			out += `\x1b[${i + 1};${from + 1}H\x1b[K${sliceCols(next[i], from)}`

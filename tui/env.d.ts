@@ -76,7 +76,7 @@ declare module 'node:child_process' {
 		args: readonly string[],
 		options?: { cwd?: string; env?: Record<string, string | undefined> }
 	): { toString(): string }
-	export function spawn(file: string, args: readonly string[]): {
+	export function spawn(file: string, args: readonly string[], options?: { env?: Record<string, string | undefined> }): {
 		stdin: { write(data: string): void }
 		stdout: { on(event: 'data', listener: (chunk: unknown) => void): void }
 		kill(): void

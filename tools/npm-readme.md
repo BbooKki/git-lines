@@ -19,7 +19,7 @@ Run it inside any git repository, or pass a folder: `npx git-lines ~/projects/my
 - **Do:** commit, stage, stash, check out, branch, tag, merge, rebase, cherry-pick, revert, reset, fetch, pull, push
 - **CI at a glance:** ✓ ✗ ● beside each commit GitHub has checked, and a list of the latest workflow runs. Needs the
   [GitHub CLI](https://cli.github.com) signed in; `--ci=off` turns it off
-- **Careful:** shows the exact command before it runs, warns before committing secrets or very large files, and never
+- **Careful:** shows the exact command and asks before it runs (`p` and `P` skip that only for a plain fast-forward), warns before committing secrets or very large files, and never
   deletes or force-pushes protected branches such as `main`
 - Crisp drawn lines in iTerm2, WezTerm, Ghostty, kitty and Orca, box characters everywhere else; light and dark terminals
 
@@ -31,6 +31,9 @@ Run it inside any git repository, or pass a folder: `npx git-lines ~/projects/my
 | `a` | All actions |
 | `c` | Commit (on uncommitted changes, after `Enter`) |
 | `/` | Search |
+| `B` | Find a branch by name: jump to it or check it out |
+| `p` / `P` | Pull / push; at once when safe, otherwise it asks |
+| `y` | Copy the commit hash |
 | `s` | Settings: theme (try `mono`), CI marks and more; remembered |
 | `b` / `o` | This branch only / show or hide remote branches |
 | `i` / `w` | Show or hide CI marks / latest workflow runs |
