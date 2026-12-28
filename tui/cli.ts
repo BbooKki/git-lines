@@ -26,7 +26,7 @@ async function main(): Promise<void> {
 			'  --graph=image|text   Force drawn lines or box-drawing characters (default: what the terminal can show)\n' +
 			'  --theme=NAME         Graph colors: vivid (default), pastel, earth, colorblind, midnight, tokyo,\n' +
 			'                       charcoal, clear-glass, frosted-glass or mono (greys)\n' +
-			'  --head-dot=STYLE     Current commit dot: diamond (default), glow, rim or bullseye\n' +
+			'  --head-dot=STYLE     Current commit dot: diamond (default), glow, rim, bullseye or none\n' +
 			'  --ci=column|inline|off  Where ✓ ✗ ● CI marks go (default column; also GIT_LINES_CI)\n' +
 			'  Press s in the app to change these and have them remembered.\n' +
 			'  -v, --version        Print the version\n' +

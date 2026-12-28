@@ -194,10 +194,11 @@ export function renderGraphStripPng(
 		const cx = xAt(row.col)
 		const color = laneHex(row.color)
 		// Dots ~20% larger than the panel's: they are drawn scaled down to the shorter terminal rows.
-		canvas.clearCircle(cx, mid, (!isHead ? 8.5 : headDot === 'diamond' ? 10 : 11) * u)
+		const marked = isHead && headDot !== 'none'
+		canvas.clearCircle(cx, mid, (marked ? 10 : 8.5) * u)
 		if (isSide) {
 			canvas.strokeRoundedSquare(cx, mid, 6 * u, 3 * u, lineW, STASH_HEX)
-		} else if (isHead) {
+		} else if (marked) {
 			drawHeadDot(canvas, headDot, cx, mid, u, lineW, color, isMerge)
 		} else if (isMerge) {
 			canvas.strokeCircle(cx, mid, 5.8 * u, lineW, color)
@@ -213,20 +214,20 @@ export function renderGraphStripPng(
 function drawHeadDot(canvas: Canvas, headDot: HeadDot, cx: number, cy: number, u: number, lineW: number, color: string, isMerge: boolean): void {
 	switch (headDot) {
 		case 'glow':
-			canvas.fillCircle(cx, cy, 9.5 * u, color, 0.22)
-			canvas.fillCircle(cx, cy, 6.2 * u, color)
+			canvas.fillCircle(cx, cy, 7.8 * u, color, 0.3)
+			canvas.fillCircle(cx, cy, 5.6 * u, color)
 			break
 		case 'rim':
-			if (!isMerge) canvas.fillCircle(cx, cy, 6.7 * u, color)
-			canvas.strokeCircle(cx, cy, 6.7 * u, lineW, textHex(TEXT_HEX))
+			if (!isMerge) canvas.fillCircle(cx, cy, 5.3 * u, color)
+			canvas.strokeCircle(cx, cy, (isMerge ? 6.6 : 5.3) * u, lineW, textHex(TEXT_HEX))
 			break
 		case 'diamond':
 			canvas.drawDiamond(cx, cy, (isMerge ? 5.1 : 4.1) * u, (isMerge ? 1.5 : 1.2) * u, lineW, color, !isMerge)
 			break
 		default:
-			canvas.strokeCircle(cx, cy, 8.4 * u, lineW, color)
-			if (isMerge) canvas.strokeCircle(cx, cy, 3.4 * u, 1.9 * u, color)
-			else canvas.fillCircle(cx, cy, 4.1 * u, color)
+			canvas.strokeCircle(cx, cy, 6.7 * u, 2.2 * u, color)
+			if (isMerge) canvas.strokeCircle(cx, cy, 2.4 * u, 1.6 * u, color)
+			else canvas.fillCircle(cx, cy, 3.2 * u, color)
 	}
 }
 

@@ -28,7 +28,7 @@ Prefer to do it yourself? See [Orca panel](#install) or [Terminal app](#terminal
 ## Orca panel
 
 - **Graph:** every branch as a coloured line, with merges and forks drawn as rounded curves; your checked-out
-  commit is a diamond (or a glow, rim or bullseye: your choice)
+  commit is a diamond (or a glow, rim, bullseye or nothing special: your choice)
 - **Status bar button:** **Git Lines** at the bottom of the Orca window opens the panel
 - **Labels with icons:** local branches, remote branches (dashed), tags, pull-request merges (`#174`), stashes and
   uncommitted changes
@@ -81,7 +81,7 @@ The palette button changes the theme. For everything else, open Orca's **Setting
 | Theme | clear-glass | The look of the whole panel (see Themes). |
 | Light or dark | auto | For `clear-glass`, `mono`, `charcoal` and `classic`: `auto` matches Orca, `light` and `dark` stay that way. The other themes are always dark. |
 | Graph colors | auto | Colours of the lines, dots and branch labels: `auto` (matches the Theme), `vivid`, `pastel`, `earth` (muted) or `colorblind` (easy to tell apart with red-green colour blindness). `mono` always uses its own greys. |
-| Current commit dot | diamond | How your checked-out commit is drawn: `diamond`, `glow`, `rim` (bright outline) or `bullseye` (a ring with a dot inside). A merge gets a hollow centre, except with `glow`. |
+| Current commit dot | diamond | How your checked-out commit is drawn: `diamond`, `glow`, `rim` (bright outline), `bullseye` (a ring with a dot inside) or `none` (like any other commit). A merge gets a hollow centre, except with `glow`. |
 | Confirm before pull and push | off | Off: Pull fast-forwards in one click and Push sends new commits in one click. Protected branches, first pushes and diverged histories still open the dialog. On: always ask. |
 | Show pull-request numbers | on | Shows the #123 badge on pull-request merge rows; off leaves just the branch name. The PR button in the toolbar changes it too. |
 | Show CI marks | on | Shows the results of GitHub checks (see CI check marks). The CI button in the toolbar changes it too. |
@@ -111,9 +111,9 @@ To run it from a clone of this repo instead: `node tui/cli.ts [path]` (Node.js 2
 To change the graph colours, pass `--theme=NAME` or set `GIT_LINES_THEME`: `vivid`,
 `pastel`, `earth`, `colorblind`, or the line colours of a panel theme (`midnight`, `tokyo`, `charcoal`, `clear-glass`,
 `frosted-glass`), or `mono` for a grey app. To change how your
-current commit is drawn, pass `--head-dot=diamond|glow|rim|bullseye` or set `GIT_LINES_HEAD_DOT`
+current commit is drawn, pass `--head-dot=diamond|glow|rim|bullseye|none` or set `GIT_LINES_HEAD_DOT`
 (for example in `~/.zshrc`). The app asks the terminal for its background colour and
-adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge) for `diamond` and `◉` for the others.
+adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge) for `diamond`, `●` (`○`) for `none` and `◉` for the others.
 
 | Key | What it does |
 |---|---|

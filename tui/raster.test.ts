@@ -6,7 +6,7 @@ import { inflateSync } from 'node:zlib'
 import { SIDE, layoutGraph } from '../src/core/graph.ts'
 import { detectGraphMode, detectHeadDot, formatIterm2Image, formatKittyImage, imageGraphCols, parseCellSizeResponse, parseKittyReply, pickImageProtocol, renderGraphStripPng } from './image_graph.ts'
 import { Canvas } from './raster.ts'
-import { renderGraphView } from './render.ts'
+import { renderGraphNode, renderGraphView } from './render.ts'
 
 test('Canvas.encodePng writes valid PNG signature, IHDR, IDAT (zlib roundtrip), and IEND', () => {
 	const c = new Canvas(10, 8)
@@ -146,6 +146,42 @@ test('every head dot style draws its own picture, and merges differ except with 
 	).toString('base64')
 	assert.equal(new Set(HEAD_DOTS.map((d) => strip(d, false))).size, HEAD_DOTS.length)
 	for (const d of HEAD_DOTS) assert.equal(strip(d, true) === strip(d, false), d === 'glow', d)
+})
+
+/** Drawn width in pixels of one lone commit, at ten times the usual cell size. */
+function dotWidth(style: HeadDot, isMerge: boolean, isHead = true): number {
+	const png = renderGraphStripPng(
+		[{ kind: 'commit', row: { col: 0, color: 0, segments: [] }, isHead, isMerge, isSide: false }],
+		1, 4, { width: 90, height: 180 }, 1, style
+	)
+	const w = png.readUInt32BE(16), h = png.readUInt32BE(20)
+	const raw = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)))
+	let min = w, max = -1
+	for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+		if (raw[y * (1 + w * 4) + 1 + x * 4 + 3] > 0) { min = Math.min(min, x); max = Math.max(max, x) }
+	}
+	return max - min + 1
+}
+
+test('all head dot styles share one size per shape: solid ones, and slightly larger hollow ones', () => {
+	const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) <= b * 0.04, `${what}: ${a} vs ${b}`)
+	const solid = dotWidth('diamond', false), hollow = dotWidth('diamond', true)
+	assert.ok(dotWidth('none', false) < solid && solid < hollow)
+	near(dotWidth('rim', false), solid, 'rim')
+	for (const d of ['rim', 'glow', 'bullseye'] as const) near(dotWidth(d, true), hollow, `${d} merge`)
+	for (const d of ['glow', 'bullseye'] as const) near(dotWidth(d, false), hollow, d)
+})
+
+test('head dot style none draws the current commit like any other', () => {
+	const strip = (isHead: boolean, isMerge: boolean) => renderGraphStripPng(
+		[{ kind: 'commit', row: { col: 0, color: 0, segments: [] }, isHead, isMerge, isSide: false }],
+		1, 4, { width: 9, height: 18 }, 2, 'none'
+	).toString('base64')
+	for (const isMerge of [false, true]) {
+		assert.equal(strip(true, isMerge), strip(false, isMerge))
+		const node = (isHead: boolean) => renderGraphNode({ col: 0, color: 0, segments: [] }, 1, { isHead, isMerge, isSide: false, headDot: 'none' }, 'truecolor')
+		assert.equal(node(true), node(false))
+	}
 })
 
 test('the headDotStyle setting offers exactly the styles the code draws', () => {

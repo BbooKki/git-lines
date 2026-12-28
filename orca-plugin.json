@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-lines",
   "name": "Git Lines",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "description": "A commit graph for Orca: branches as colored lines, commit details, committing with a warning before risky commits, and quick actions.",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -107,9 +107,9 @@
       {
         "key": "headDotStyle",
         "title": "Current commit dot",
-        "description": "How your checked-out commit is drawn in the graph. diamond: a diamond. glow: a filled dot with a soft glow. rim: a dot with a bright outline. bullseye: a ring with a dot inside. Merge commits get a hollow centre, except with glow.",
+        "description": "How your checked-out commit is drawn in the graph. diamond: a diamond. glow: a filled dot with a soft glow. rim: a dot with a bright outline. bullseye: a ring with a dot inside. none: like any other commit. Merge commits get a hollow centre, except with glow.",
         "type": "string",
-        "enum": ["diamond", "glow", "rim", "bullseye"],
+        "enum": ["diamond", "glow", "rim", "bullseye", "none"],
         "default": "diamond"
       },
       {

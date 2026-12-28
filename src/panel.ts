@@ -437,26 +437,25 @@ function segmentPath(x1: number, y1: number, x2: number, y2: number): string {
 		: `M${x1} ${y1}L${x2 - dir * r} ${y1}A${r} ${r} 0 0 ${dir > 0 ? 1 : 0} ${x2} ${y1 + r}L${x2} ${y2}`
 }
 
-/** The checked-out commit; merges keep a hollow centre so both facts stay visible. */
+/** The checked-out commit; merges keep a hollow centre. Solid shapes are ~11px wide and hollow ones ~13px, which look equally big. */
 function headDotSvg(cx: number, cy: number, color: string, isMerge: boolean): SVGElement[] {
 	const bg = 'var(--row-bg)'
 	const fill = isMerge ? bg : color
 	switch (headDot) {
 		case 'glow': return [
-			s('circle', { cx, cy, r: 8.5, fill: color, 'fill-opacity': 0.22 }),
-			s('circle', { cx, cy, r: 5.2, fill: color })
+			s('circle', { cx, cy, r: 6.5, fill: color, 'fill-opacity': 0.3 }),
+			s('circle', { cx, cy, r: 4.6, fill: color })
 		]
-		case 'rim': return [s('circle', { cx, cy, r: 5.6, fill, stroke: 'var(--fg-strong)', 'stroke-width': LINE_W })]
+		case 'rim': return [s('circle', { cx, cy, r: isMerge ? 5.5 : 4.5, fill, stroke: 'var(--fg-strong)', 'stroke-width': LINE_W })]
 		case 'diamond': {
-			// A solid shape looks bigger than a hollow one of the same size, so it is drawn smaller.
 			const half = isMerge ? 4.25 : 3.4
 			return [s('rect', { x: cx - half, y: cy - half, width: half * 2, height: half * 2, rx: isMerge ? 1.25 : 1, transform: `rotate(45 ${cx} ${cy})`, fill, stroke: color, 'stroke-width': LINE_W })]
 		}
 		default: return [
-			s('circle', { cx, cy, r: 7, fill: bg, stroke: color, 'stroke-width': LINE_W }),
+			s('circle', { cx, cy, r: 5.6, fill: bg, stroke: color, 'stroke-width': 1.8 }),
 			isMerge
-				? s('circle', { cx, cy, r: 2.8, fill: bg, stroke: color, 'stroke-width': 1.6 })
-				: s('circle', { cx, cy, r: 3.4, fill: color })
+				? s('circle', { cx, cy, r: 2, fill: bg, stroke: color, 'stroke-width': 1.3 })
+				: s('circle', { cx, cy, r: 2.7, fill: color })
 		]
 	}
 }
@@ -475,29 +474,30 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 	const color = laneColor(row.color)
 	const cx = x(row.col), cy = y.mid
 	// A ring of row background around every dot keeps lines from touching it.
-	svg.append(s('circle', { cx, cy, r: !isHead ? 7.5 : headDot === 'diamond' ? 8.5 : 9.5, fill: 'var(--row-bg)' }))
+	const marked = isHead && headDot !== 'none'
+	svg.append(s('circle', { cx, cy, r: marked ? 8.5 : 7.5, fill: 'var(--row-bg)' }))
 	if (commit.uncommitted) {
 		svg.append(s('circle', { cx, cy, r: 5.5, fill: 'var(--row-bg)', stroke: WIP, 'stroke-width': 2 }))
 	} else if (commit.stash) {
 		// Stash: a small rounded square, so it never reads as a commit.
 		svg.append(s('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, rx: 2.5, fill: 'var(--row-bg)', stroke: STASH, 'stroke-width': LINE_W }))
-	} else if (isHead) {
+	} else if (marked) {
 		svg.append(...headDotSvg(cx, cy, color, commit.parents.length > 1))
-		// "You are here": a short dashed arrow in its own space at the right edge of the graph column, pointing left at
-		// this row, in the lane colour. It sits right of every lane (ARROW_GAP), so it never touches a line.
-		const tail = width - 6
-		const tip = tail - 20 // three dashes: <---
-		if (headArrow) {
-			const arrow = s('g', { class: 'gl-head-arrow', stroke: color, fill: 'none', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
-			arrow.append(s('path', { d: `M${tail} ${cy}H${tip + 2}`, 'stroke-dasharray': '3 3' }))
-			arrow.append(s('path', { d: `M${tip + 5} ${cy - 4}L${tip} ${cy}L${tip + 5} ${cy + 4}` }))
-			svg.append(arrow)
-		}
 	} else if (commit.parents.length > 1) {
 		// Merge commits: hollow rings.
 		svg.append(s('circle', { cx, cy, r: 4.8, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
 	} else {
 		svg.append(s('circle', { cx, cy, r: 4.6, fill: color }))
+	}
+	// "You are here": a short dashed arrow in its own space at the right edge of the graph column, pointing left at
+	// this row, in the lane colour. It sits right of every lane (ARROW_GAP), so it never touches a line.
+	const tail = width - 6
+	const tip = tail - 20 // three dashes: <---
+	if (isHead && headArrow) {
+		const arrow = s('g', { class: 'gl-head-arrow', stroke: color, fill: 'none', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
+		arrow.append(s('path', { d: `M${tail} ${cy}H${tip + 2}`, 'stroke-dasharray': '3 3' }))
+		arrow.append(s('path', { d: `M${tip + 5} ${cy - 4}L${tip} ${cy}L${tip + 5} ${cy + 4}` }))
+		svg.append(arrow)
 	}
 	return svg
 }

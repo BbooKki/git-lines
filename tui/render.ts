@@ -115,9 +115,11 @@ export function renderGraphNode(
 	}
 
 	// 4. The commit itself.
-	const headGlyph = (opts.headDot ?? DEFAULT_HEAD_DOT) === 'diamond' ? (opts.isMerge ? '◇' : '◆') : '◉'
-	const glyph = opts.isHead ? headGlyph : opts.isSide ? '■' : opts.isMerge ? '○' : '●'
-	if (at(row.col) < n) cells[at(row.col)] = { ch: glyph, hex: laneHex(row.color), bold: opts.isHead }
+	const headDot = opts.headDot ?? DEFAULT_HEAD_DOT
+	const marked = opts.isHead && headDot !== 'none'
+	const headGlyph = headDot === 'diamond' ? (opts.isMerge ? '◇' : '◆') : '◉'
+	const glyph = marked ? headGlyph : opts.isSide ? '■' : opts.isMerge ? '○' : '●'
+	if (at(row.col) < n) cells[at(row.col)] = { ch: glyph, hex: laneHex(row.color), bold: marked }
 
 	return cells.map((c) => (c.ch === ' ' ? ' ' : style(c.ch, mode, fg(c.hex, mode), c.bold ? BOLD : ''))).join('')
 }
