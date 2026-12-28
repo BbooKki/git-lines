@@ -447,7 +447,11 @@ function headDotSvg(cx: number, cy: number, color: string, isMerge: boolean): SV
 			s('circle', { cx, cy, r: 5.2, fill: color })
 		]
 		case 'rim': return [s('circle', { cx, cy, r: 5.6, fill, stroke: 'var(--fg-strong)', 'stroke-width': LINE_W })]
-		case 'diamond': return [s('rect', { x: cx - 4.25, y: cy - 4.25, width: 8.5, height: 8.5, rx: 1.25, transform: `rotate(45 ${cx} ${cy})`, fill, stroke: color, 'stroke-width': LINE_W })]
+		case 'diamond': {
+			// A solid shape looks bigger than a hollow one of the same size, so it is drawn smaller.
+			const half = isMerge ? 4.25 : 3.4
+			return [s('rect', { x: cx - half, y: cy - half, width: half * 2, height: half * 2, rx: isMerge ? 1.25 : 1, transform: `rotate(45 ${cx} ${cy})`, fill, stroke: color, 'stroke-width': LINE_W })]
+		}
 		default: return [
 			s('circle', { cx, cy, r: 7, fill: bg, stroke: color, 'stroke-width': LINE_W }),
 			isMerge

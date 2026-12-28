@@ -221,7 +221,7 @@ function drawHeadDot(canvas: Canvas, headDot: HeadDot, cx: number, cy: number, u
 			canvas.strokeCircle(cx, cy, 6.7 * u, lineW, textHex(TEXT_HEX))
 			break
 		case 'diamond':
-			canvas.drawDiamond(cx, cy, 5.1 * u, 1.5 * u, lineW, color, !isMerge)
+			canvas.drawDiamond(cx, cy, (isMerge ? 5.1 : 4.1) * u, (isMerge ? 1.5 : 1.2) * u, lineW, color, !isMerge)
 			break
 		default:
 			canvas.strokeCircle(cx, cy, 8.4 * u, lineW, color)
