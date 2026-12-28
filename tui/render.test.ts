@@ -1,4 +1,4 @@
-import { APPEARANCES, DEFAULT_PANEL_THEME, GRAPH_THEMES, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme } from '../src/core/themes.ts'
+import { APPEARANCES, DEFAULT_PANEL_THEME, GRAPH_CHOICES, GRAPH_THEMES, isLight, moveOldMono, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme } from '../src/core/themes.ts'
 import { detectGraphTheme } from './image_graph.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -462,7 +462,7 @@ test('theme settings offer only names the code knows, and auto follows the panel
 	const setting = (key: string) => manifest.contributes.settings.find((s: { key: string }) => s.key === key)
 	assert.deepEqual(setting('panelTheme').enum, [...PANEL_THEMES])
 	assert.equal(setting('panelTheme').default, DEFAULT_PANEL_THEME)
-	assert.deepEqual(setting('graphTheme').enum, ['auto', 'vivid', 'pastel', 'earth', 'colorblind'])
+	assert.deepEqual(setting('graphTheme').enum, [...GRAPH_CHOICES])
 	for (const name of setting('graphTheme').enum.slice(1)) assert.equal(resolveGraphTheme(name, 'tokyo', false), name)
 	assert.equal(parsePanelTheme('nope'), 'clear-glass')
 	assert.equal(parsePanelTheme('classic'), 'classic')
@@ -471,8 +471,22 @@ test('theme settings offer only names the code knows, and auto follows the panel
 	assert.equal(resolveGraphTheme(undefined, 'clear-glass', true), 'clear-glass-light')
 	assert.equal(resolveGraphTheme('auto', 'clear-glass', false), 'clear-glass')
 	assert.equal(resolveGraphTheme('auto', 'charcoal', true), 'charcoal-light')
-	assert.equal(resolveGraphTheme('auto', 'mono', true), 'mono-light')
-	assert.equal(resolveGraphTheme('vivid', 'mono', false), 'mono', 'mono stays grey whatever Graph colors says')
+	for (const theme of PANEL_THEMES) {
+		assert.equal(resolveGraphTheme('mono', theme, false), 'mono')
+		assert.equal(resolveGraphTheme('mono', theme, true), 'mono-light')
+	}
+})
+
+test('a saved choice that no longer exists (earth) follows the theme again', () => {
+	assert.equal(resolveGraphTheme('earth', 'tokyo', false), 'tokyo')
+	assert.equal(resolveGraphTheme('earth', 'clear-glass', true), 'clear-glass-light')
+	assert.equal(detectGraphTheme(['--theme=earth'], {}), 'vivid')
+})
+
+test('people who used the old mono theme keep their greys: clear-glass with mono colours', () => {
+	assert.deepEqual(moveOldMono({ panelTheme: 'mono', graphTheme: 'vivid', showCiMarks: true }), { panelTheme: 'clear-glass', graphTheme: 'mono' })
+	assert.equal(moveOldMono({ panelTheme: 'tokyo', graphTheme: 'mono' }), null)
+	assert.equal(moveOldMono({}), null)
 })
 
 test('light or dark: auto follows Orca, a choice wins, dark-only themes stay dark', () => {
@@ -510,15 +524,15 @@ test('every panel theme but classic has styles, and none uses a gradient', () =>
 
 test('setGraphTheme recolours lanes; flag beats env, unknown names fall back to vivid', () => {
 	assert.equal(detectGraphTheme([], {}), 'vivid')
-	assert.equal(detectGraphTheme(['--theme=earth'], { GIT_LINES_THEME: 'pastel' }), 'earth')
+	assert.equal(detectGraphTheme(['--theme=colorblind'], { GIT_LINES_THEME: 'pastel' }), 'colorblind')
 	assert.equal(detectGraphTheme([], { GIT_LINES_THEME: 'Pastel' }), 'pastel')
 	assert.equal(detectGraphTheme(['--theme=toString'], {}), 'vivid')
 	try {
-		setGraphTheme('earth')
-		assert.equal(laneHex(1), GRAPH_THEMES.earth[1])
-		assert.equal(laneHex(5), GRAPH_THEMES.earth[5])
+		setGraphTheme('colorblind')
+		assert.equal(laneHex(1), GRAPH_THEMES.colorblind[1])
+		assert.equal(laneHex(5), GRAPH_THEMES.colorblind[5])
 		for (let i = 1; i < 40; i++) {
-			assert.ok(laneHex(i) !== GRAPH_THEMES.earth[0], `branch ${i} must not take the main line's colour`)
+			assert.ok(laneHex(i) !== GRAPH_THEMES.colorblind[0], `branch ${i} must not take the main line's colour`)
 			assert.ok(laneHex(i) !== laneHex(i + 1), `neighbours ${i} and ${i + 1} differ`)
 		}
 	} finally { setGraphTheme('vivid') }

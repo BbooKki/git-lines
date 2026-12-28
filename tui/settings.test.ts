@@ -24,10 +24,10 @@ test('settings are remembered one by one, and a broken file is ignored', () => {
 })
 
 test('a flag beats a saved choice, which beats the environment', () => {
-	const env = withSaved({ GIT_LINES_THEME: 'earth' }, { theme: 'mono' })
+	const env = withSaved({ GIT_LINES_THEME: 'colorblind' }, { theme: 'mono' })
 	assert.equal(detectGraphTheme([], env), 'mono')
 	assert.equal(detectGraphTheme(['--theme=pastel'], env), 'pastel')
-	assert.equal(detectGraphTheme([], withSaved({ GIT_LINES_THEME: 'earth' }, {})), 'earth')
+	assert.equal(detectGraphTheme([], withSaved({ GIT_LINES_THEME: 'colorblind' }, {})), 'colorblind')
 	assert.equal(withSaved({ GIT_LINES_NO_UPDATE_CHECK: '1' }, { updateNotice: true }).GIT_LINES_NO_UPDATE_CHECK, '1', 'an opt-out in the environment stays')
 })
 

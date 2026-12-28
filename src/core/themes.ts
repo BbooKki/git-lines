@@ -1,8 +1,7 @@
-/** Lane colours, shared by the panel and the terminal app. The first four are the "Graph colors" choices; the rest belong to a panel theme. */
+/** Lane colours, shared by the panel and the terminal app. The first three and mono are "Graph colors" choices; the rest belong to a panel theme. */
 export const GRAPH_THEMES = {
 	vivid: ['#60a5fa', '#f0648f', '#a78bfa', '#2dd4bf', '#fb923c', '#e879f9', '#f87171', '#a3e635'],
 	pastel: ['#8ab4f8', '#f08ba8', '#a5ecc4', '#a88bec', '#6fc3cf', '#f7c79b'],
-	earth: ['#7fb3cf', '#b9553a', '#93a84f', '#3f8273', '#e0b78c', '#94659a'],
 	// Every pair stays apart under protan and deutan vision; re-measure before changing a colour.
 	colorblind: ['#0bcba5', '#c981f8', '#b63e20', '#317181', '#b69820', '#8134f4'],
 	midnight: ['#93a7c4', '#cc8b8a', '#ba95c5', '#d9b480', '#5daeae', '#99c191'],
@@ -23,7 +22,7 @@ export function parseGraphTheme(value: unknown): GraphTheme {
 }
 
 /** Looks for the whole panel. Keep in sync with the panelTheme enum in orca-plugin.json and the styles in src/skins.ts. */
-export const PANEL_THEMES = ['clear-glass', 'mono', 'frosted-glass', 'charcoal', 'midnight', 'tokyo', 'classic'] as const
+export const PANEL_THEMES = ['clear-glass', 'frosted-glass', 'charcoal', 'midnight', 'tokyo', 'classic'] as const
 export type PanelTheme = (typeof PANEL_THEMES)[number]
 export const DEFAULT_PANEL_THEME: PanelTheme = 'clear-glass'
 
@@ -37,16 +36,25 @@ export function parseAppearance(value: unknown): Appearance {
 	return APPEARANCES.find((a) => a === value) ?? 'auto'
 }
 
-export const hasLight = (panel: PanelTheme): boolean => panel === 'classic' || panel === 'charcoal' || panel === 'clear-glass' || panel === 'mono'
+export const hasLight = (panel: PanelTheme): boolean => panel === 'classic' || panel === 'charcoal' || panel === 'clear-glass'
 export function isLight(panel: PanelTheme, appearance: Appearance, orcaLight: boolean): boolean {
 	return hasLight(panel) && (appearance === 'auto' ? orcaLight : appearance === 'light')
 }
 
-/** The lane colours to draw: the person's "Graph colors" choice, or on auto the ones made for the panel theme. mono is always grey. */
+/** The "Graph colors" setting. Keep in sync with the graphTheme enum in orca-plugin.json. */
+export const GRAPH_CHOICES = ['auto', 'vivid', 'pastel', 'colorblind', 'mono'] as const
+
+/** mono was a panel theme until 0.19: clear-glass in greys. What to save instead, or null when there is nothing to move. */
+export function moveOldMono(settings: Record<string, unknown>): { graphTheme: 'mono'; panelTheme: 'clear-glass' } | null {
+	return settings.panelTheme === 'mono' ? { graphTheme: 'mono', panelTheme: 'clear-glass' } : null
+}
+
+/** The lane colours to draw: the person's "Graph colors" choice, or on auto the ones made for the panel theme. */
 export function resolveGraphTheme(choice: unknown, panel: PanelTheme, light: boolean): GraphTheme {
-	if (panel !== 'mono' && typeof choice === 'string' && Object.hasOwn(GRAPH_THEMES, choice)) return choice as GraphTheme
+	if (choice === 'mono') return light ? 'mono-light' : 'mono'
+	if (typeof choice === 'string' && Object.hasOwn(GRAPH_THEMES, choice)) return choice as GraphTheme
 	if (panel === 'classic') return 'vivid'
-	return light && (panel === 'charcoal' || panel === 'clear-glass' || panel === 'mono') ? `${panel}-light` : panel
+	return light && (panel === 'charcoal' || panel === 'clear-glass') ? `${panel}-light` : panel
 }
 
 /** Colours repeat on long histories, but never the first: it belongs to the main line, which runs beside every branch. */

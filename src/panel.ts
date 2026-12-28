@@ -8,7 +8,7 @@ import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { DEFAULT_HEAD_DOT, HEAD_DOTS, parseHeadDot, type HeadDot } from './core/head_dot'
-import { APPEARANCES, DEFAULT_PANEL_THEME, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
+import { APPEARANCES, DEFAULT_PANEL_THEME, GRAPH_CHOICES, moveOldMono, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
 import { SKINS } from './skins'
 import type { CommitRisk } from './core/commit_check'
 import { icon, type IconName } from './icons'
@@ -1416,7 +1416,7 @@ const SETTINGS: [string, Setting[]][] = [
 	['Look', [
 		{ key: 'panelTheme', label: 'Theme', value: () => panelTheme, options: named(PANEL_THEMES) },
 		{ key: 'panelAppearance', label: 'Light or dark', value: () => appearance, options: named(APPEARANCES), off: () => (hasLight(panelTheme) ? null : `${panelTheme} is always dark`) },
-		{ key: 'graphTheme', label: 'Graph colors', value: () => (typeof graphChoice === 'string' ? graphChoice : 'auto'), options: named(['auto', 'vivid', 'pastel', 'earth', 'colorblind']), off: () => (panelTheme === 'mono' ? 'mono uses its own greys' : null) },
+		{ key: 'graphTheme', label: 'Graph colors', value: () => GRAPH_CHOICES.find((c) => c === graphChoice) ?? 'auto', options: named(GRAPH_CHOICES) },
 		{ key: 'headDotStyle', label: 'Current commit', value: () => headDot, options: HEAD_DOTS.map((d) => [d, dotSample(d)]) },
 		{ key: 'showHeadArrow', label: '“You are here” arrow', value: () => headArrow }
 	]],
@@ -2073,6 +2073,7 @@ function applyTheme(): void {
 	data.scheme = light ? 'light' : 'dark'
 	if (panelTheme === 'classic' && light !== orcaLight) data.forced = data.scheme; else delete data.forced
 	const lanes = resolveGraphTheme(graphChoice, panelTheme, light)
+	if (lanes === 'mono' || lanes === 'mono-light') data.tone = 'mono'; else delete data.tone
 	if (lanes === graphTheme) return
 	graphTheme = lanes
 	if (state.results) renderResults(); else if (state.data) renderList()
@@ -2081,6 +2082,11 @@ async function readSettings(): Promise<void> {
 	try {
 		// One call for all of them: Orca allows a panel 120 messages per 10 seconds.
 		settings = await orca.settings.get()
+		const moved = moveOldMono(settings)
+		if (moved) {
+			settings = { ...settings, ...moved }
+			for (const [key, value] of Object.entries(moved)) void orca.settings.set(key, value).catch(() => undefined)
+		}
 		applySettings()
 		fillSettings()
 	} catch { /* no settings access: keep the defaults */ }

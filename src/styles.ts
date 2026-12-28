@@ -350,7 +350,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-pick-menu .gl-menu-item:focus { outline: none; background: var(--orca-accent); color: var(--orca-accent-foreground); }
 .gl-pick-menu .gl-menu-item:focus .gl-menu-check { color: inherit; }
 .gl-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gl-settings { box-sizing: border-box; width: min(330px, calc(100vw - 12px)); padding: 6px 12px 10px; overflow-y: auto; overscroll-behavior: contain; font-size: 12px; }
+.gl-settings { box-sizing: border-box; width: min(346px, calc(100vw - 12px)); padding: 6px 12px 10px; overflow-y: auto; overscroll-behavior: contain; font-size: 12px; }
 .gl-set-title { margin: 8px 0 2px; font-size: 11px; font-weight: 600; color: var(--orca-muted-foreground); }
 .gl-set-title:not(:first-child) { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--orca-border); }
 .gl-set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }

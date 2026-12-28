@@ -59,17 +59,22 @@ Orca shows what the plugin asks for (read your workspaces, keep its own settings
 
 ### Themes
 
-![The seven themes, with clear-glass, mono, charcoal and classic also in light](docs/images/themes.png)
+![The six themes, with clear-glass, charcoal and classic also in light, and three of them with mono colours](docs/images/themes.png)
 
-The panel starts in `clear-glass`, which follows Orca's light and dark mode. `mono` is the same look in calm greys: your
-main line is white (black in light mode), a failed check is the brightest mark, and colour is kept for warnings and diffs. `frosted-glass`, `charcoal`, `midnight` and `tokyo` are
-other looks, and `classic` takes its colours from your own Orca theme. Try them
-with the gear button next to Refresh. `clear-glass`, `mono`, `charcoal` and `classic` also come in white: set **Light or dark** there
-to `light`, or leave it on `auto` to match Orca. The line colours match the theme unless you choose others under **Graph colors**.
+The panel starts in `clear-glass`, which follows Orca's light and dark mode. `frosted-glass`, `charcoal`, `midnight` and
+`tokyo` are other looks, and `classic` takes its colours from your own Orca theme. Try them with the gear button next to
+Refresh. `clear-glass`, `charcoal` and `classic` also come in white: set **Light or dark** there to `light`, or leave it on
+`auto` to match Orca.
+
+The line colours match the theme unless you choose others under **Graph colors**. `mono` there turns any theme into calm
+greys: your main line is white (black in light mode), a failed check is the brightest mark, and colour is kept for warnings
+and diffs.
 
 The `tokyo` colours are based on [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme) by enkia (MIT).
 
 ### Settings
+
+![The settings menu, open over the charcoal theme with mono colours](docs/images/settings.png)
 
 The gear button next to Refresh opens the settings you may want to change while looking at the graph: theme, colors,
 current commit, arrow, date headers, CI marks, and pull, push and fetch. All of them, protected branches included, are in
@@ -81,8 +86,8 @@ Orca's **Settings (⌘,) → Plugins → Git Lines**, under **Settings**.
 | Protected branches | `main, master, dev, develop, release/*, hotfix/*, *-dev, *-prod` | Branch names or globs the panel refuses to delete, rename or force-push. |
 | Show the "you are here" arrow | off | Draws an arrow from the branch label to your checked-out commit. It plays once on Refresh and when you check out another commit. |
 | Theme | clear-glass | The look of the whole panel (see Themes). |
-| Light or dark | auto | For `clear-glass`, `mono`, `charcoal` and `classic`: `auto` matches Orca, `light` and `dark` stay that way. The other themes are always dark. |
-| Graph colors | auto | Colours of the lines, dots and branch labels: `auto` (matches the Theme), `vivid`, `pastel`, `earth` (muted) or `colorblind` (easy to tell apart with red-green colour blindness). `mono` always uses its own greys. |
+| Light or dark | auto | For `clear-glass`, `charcoal` and `classic`: `auto` matches Orca, `light` and `dark` stay that way. The other themes are always dark. |
+| Graph colors | auto | Colours of the lines, dots and branch labels: `auto` (matches the Theme), `vivid`, `pastel`, `colorblind` (easy to tell apart with red-green colour blindness) or `mono` (greys, for the rest of the panel too). |
 | Current commit dot | diamond | How your checked-out commit is drawn: `diamond`, `glow`, `rim` (bright outline), `bullseye` (a ring with a dot inside) or `none` (like any other commit). A merge gets a hollow centre, except with `glow`. |
 | Confirm before pull and push | off | Off: Pull fast-forwards in one click and Push sends new commits in one click. Protected branches, first pushes and diverged histories still open the dialog. On: always ask. |
 | Show pull-request numbers | on | Shows the #123 badge on pull-request merge rows; off leaves just the branch name. The PR button in the toolbar changes it too. |
@@ -111,7 +116,7 @@ You don't need Orca for this one, only git and **Node.js 20 or newer**:
 To run it from a clone of this repo instead: `node tui/cli.ts [path]` (Node.js 22.18 or newer).
 
 To change the graph colours, pass `--theme=NAME` or set `GIT_LINES_THEME`: `vivid`,
-`pastel`, `earth`, `colorblind`, or the line colours of a panel theme (`midnight`, `tokyo`, `charcoal`, `clear-glass`,
+`pastel`, `colorblind`, or the line colours of a panel theme (`midnight`, `tokyo`, `charcoal`, `clear-glass`,
 `frosted-glass`), or `mono` for a grey app. To change how your
 current commit is drawn, pass `--head-dot=diamond|glow|rim|bullseye|none` or set `GIT_LINES_HEAD_DOT`
 (for example in `~/.zshrc`). The app asks the terminal for its background colour and
