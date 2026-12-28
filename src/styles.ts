@@ -167,7 +167,10 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-x-body::before { inset: -29px var(--card-right) 0 -8px; border-radius: var(--card-r); }
 .gl-row-cursor::after { content: ''; position: absolute; inset: 0 var(--card-right) 0 calc(var(--graph-w) - 8px); border: 1.5px solid var(--orca-ring); border-radius: min(13px, var(--card-r)); pointer-events: none; }
 .gl-cell-graph { display: flex; height: 26px; width: var(--graph-w) !important; overflow-x: clip; }
-.gl-head-arrow { transform: translateX(calc(var(--graph-cut, 0px) - 5px)); } .gl-no-arrow .gl-head-arrow { display: none; }
+.gl-cell-graph:has(> .gl-head-arrow) { position: relative; }
+.gl-head-arrow { position: absolute; top: 0; left: var(--arrow-x); width: calc(var(--graph-w) - 11px - var(--arrow-x)); height: 26px; overflow: visible; pointer-events: none; } .gl-no-arrow .gl-head-arrow { display: none; }
+@keyframes gl-arrow-draw { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 -2px 0 -2px); } }
+@media (prefers-reduced-motion: no-preference) { .gl-arrow-draw { animation: gl-arrow-draw .4s ease-out; } }
 .gl-graph-slim .gl-colhead > .gl-cell-graph { font-size: 0; }
 .gl-graph { display: block; overflow: visible; }
 .gl-cell-msg { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
@@ -324,7 +327,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-status-text > span + span::before { content: '·'; margin: 0 5px; }
 /* One line at any width: the branch name gives way first. */
 .gl-status-text > .gl-status-branch { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.gl-btn.gl-theme-btn { width: 22px; height: 18px; margin: -1px 0; padding: 0; border-radius: 5px; }
+.gl-btn.gl-theme-btn { height: 18px; margin: -1px 0; padding: 0 6px; border-radius: 5px; }
 .gl-status-updated { transition: color .6s ease; }
 .gl-status-updated.gl-flash { color: var(--orca-primary); transition: none; }
 /* A thin bar under the toolbar while a refresh runs. */
@@ -383,6 +386,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 	.gl-pill-remote { flex-shrink: 6; min-width: 44px; } .gl-pill-repeat, .gl-pill-short { flex: none; min-width: 0; } .gl-cell-msg > .gl-subject { flex: 1 1 0; min-width: 30%; } }
 /* A remote label that repeats the local branch beside it becomes a titled icon; remote-only branches keep their name. */
 @container (max-width: 900px) { .gl-pill-repeat .gl-pill-text { display: none; } .gl-pill-repeat:has(> .gl-ico) { gap: 0; padding: 0 5px; } }
+@container (max-width: 340px) { .gl-status-text > .gl-status-updated { display: none; } }
 @container (max-width: 440px) { .gl-status-count { display: none; } .gl-status-text > .gl-status-branch::before { display: none; } }
 @container (max-width: 460px) { .gl-x-count > span { display: none; } .gl-dir-files { margin-left: 8px; padding-left: 4px; } .gl-file { gap: 6px; } .gl-file-stat { grid-template-columns: repeat(2, minmax(28px, auto)); gap: 2px; } }
 @container (max-width: 460px) { .gl-name-folder, .gl-name-words { display: none; } .gl-pill:has(.gl-name-key) { flex: none; min-width: 0; } }

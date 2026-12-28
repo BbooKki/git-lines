@@ -64,20 +64,20 @@ Orca shows what the plugin asks for (read your workspaces, keep its own settings
 The panel starts in `clear-glass`, which follows Orca's light and dark mode. `mono` is the same look in calm greys: your
 main line is white (black in light mode), a failed check is the brightest mark, and colour is kept for warnings and diffs. `frosted-glass`, `charcoal`, `midnight` and `tokyo` are
 other looks, and `classic` takes its colours from your own Orca theme. Try them
-with the palette button at the bottom right of the panel. `clear-glass`, `mono`, `charcoal` and `classic` also come in white: set **Light or dark** there
+with the **Theme** button at the bottom right of the panel. `clear-glass`, `mono`, `charcoal` and `classic` also come in white: set **Light or dark** there
 to `light`, or leave it on `auto` to match Orca. The line colours match the theme unless you choose others under **Graph colors**.
 
 The `tokyo` colours are based on [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme) by enkia (MIT).
 
 ### Settings
 
-The palette button changes the theme. For everything else, open Orca's **Settings (⌘,) → Plugins → Git Lines** and scroll to **Settings**.
+The **Theme** button changes the theme. For everything else, open Orca's **Settings (⌘,) → Plugins → Git Lines** and scroll to **Settings**.
 
 | Setting | Default | What it does |
 |---|---|---|
 | Auto fetch (minutes) | 20 | While the panel is open, run `git fetch --all --prune` this often, and right away when you switch to the panel (at most once every 20 seconds). 0 turns automatic fetching off; the Fetch button always works. |
 | Protected branches | `main, master, dev, develop, release/*, hotfix/*, *-dev, *-prod` | Branch names or globs the panel refuses to delete, rename or force-push. |
-| Show the "you are here" arrow | off | Draws an arrow at your checked-out commit. |
+| Show the "you are here" arrow | off | Draws an arrow from the branch label to your checked-out commit. It plays once on Refresh and when you check out another commit. |
 | Theme | clear-glass | The look of the whole panel (see Themes). |
 | Light or dark | auto | For `clear-glass`, `mono`, `charcoal` and `classic`: `auto` matches Orca, `light` and `dark` stay that way. The other themes are always dark. |
 | Graph colors | auto | Colours of the lines, dots and branch labels: `auto` (matches the Theme), `vivid`, `pastel`, `earth` (muted) or `colorblind` (easy to tell apart with red-green colour blindness). `mono` always uses its own greys. |

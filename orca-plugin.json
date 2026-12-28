@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-lines",
   "name": "Git Lines",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "A commit graph for Orca: branches as colored lines, commit details, committing with a warning before risky commits, and quick actions.",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -76,7 +76,7 @@
       {
         "key": "showHeadArrow",
         "title": "Show the “you are here” arrow",
-        "description": "Draw a short arrow pointing at your checked-out commit in the graph.",
+        "description": "Draw an arrow from the branch label to your checked-out commit in the graph.",
         "type": "boolean",
         "default": false
       },

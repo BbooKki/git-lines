@@ -3,6 +3,7 @@ import { SIDE, layoutGraph, type Row } from './core/graph'
 import { CHECK_GLYPH, CHECK_WORD, checkShas, checkSummary, duration, labelledShas, parseCiPlace, rowChecks, runsState, type Run, type ChecksByCommit, type CiPlace, type CommitChecks } from './core/checks'
 import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
+import { LANE_W, dragGraph, graphWidth, naturalGraphWidth, type GraphChoice } from './columns'
 import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
@@ -14,12 +15,9 @@ import { icon, type IconName } from './icons'
 
 const PAGE = 200
 const ROW_H = 26
-const LANE_W = 16
 const LINE_W = 2
-/** Room right of the lanes for the "you are here" arrow (setting showHeadArrow) that points at the checked-out commit. */
-const ARROW_GAP = 26
 /** Width of the graph column in the lane view. */
-const graphPx = () => state.width * LANE_W + 8 + (headArrow ? ARROW_GAP : 0)
+const graphPx = () => naturalGraphWidth(state.width, headArrow)
 /** The "you are here" arrow, off unless the person turned it on in Settings → Git Lines. */
 let headArrow = false
 let headDot: HeadDot = DEFAULT_HEAD_DOT
@@ -136,7 +134,7 @@ const toolbar = h('div', { class: 'gl-toolbar' })
 const list = h('div', { class: 'gl-list', tabindex: 0 })
 const banner = h('div', { class: 'gl-banner', hidden: true })
 const status = h('span', { class: 'gl-status-text' })
-const themeBtn = btn('', { icon: 'palette', variant: 'ghost', size: 'sm', title: 'Change the theme' })
+const themeBtn = btn('Theme', { icon: 'palette', variant: 'ghost', size: 'sm', title: 'Change the theme' })
 themeBtn.classList.add('gl-theme-btn')
 themeBtn.setAttribute('aria-haspopup', 'menu')
 const filterBar = h('div', { class: 'gl-filterbar', hidden: true, role: 'group', 'aria-label': 'History filters' })
@@ -227,6 +225,13 @@ let reloadAgain = false
 
 let updatedAt: Date | null = null
 
+let position: { repo: string; at: string } | null = null
+/** The arrow draws itself once, from the label to the dot: on Refresh, and when another commit or branch is checked out. */
+function playArrow(): void {
+	const arrow = list.querySelector('.gl-head-arrow')
+	arrow?.classList.add('gl-arrow-draw')
+	arrow?.addEventListener('animationend', () => arrow.classList.remove('gl-arrow-draw'), { once: true })
+}
 /** `visible`: a refresh the person asked for keeps the bar and spinner up long enough to be seen
  *  (loads often take under 100 ms), then flashes the "updated" time. */
 async function reload(more = false, visible = false): Promise<void> {
@@ -243,7 +248,15 @@ async function reload(more = false, visible = false): Promise<void> {
 		refreshBtn.classList.remove('gl-busy')
 		loadBar.hidden = true
 	}
-	if (ok) { updatedAt = new Date(); renderStatus(visible); void refreshChecks(visible); void refreshRuns(visible) }
+	if (ok) {
+		updatedAt = new Date()
+		renderStatus(visible)
+		const was = position
+		position = { repo: state.repo, at: `${state.data?.head.branch} ${state.data?.head.hash}` }
+		if (visible || (was?.repo === position.repo && was.at !== position.at)) playArrow()
+		void refreshChecks(visible)
+		void refreshRuns(visible)
+	}
 	if (reloadAgain) { reloadAgain = false; await reload() }
 }
 
@@ -489,16 +502,15 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 	} else {
 		svg.append(s('circle', { cx, cy, r: 4.6, fill: color }))
 	}
-	// "You are here": a short dashed arrow in its own space at the right edge of the graph column, pointing left at
-	// this row, in the lane colour. It sits right of every lane (ARROW_GAP), so it never touches a line.
-	const tail = width - 6
-	const tip = tail - 20 // three dashes: <---
-	if (isHead && headArrow) {
-		const arrow = s('g', { class: 'gl-head-arrow', stroke: color, fill: 'none', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
-		arrow.append(s('path', { d: `M${tail} ${cy}H${tip + 2}`, 'stroke-dasharray': '3 3' }))
-		arrow.append(s('path', { d: `M${tip + 5} ${cy - 4}L${tip} ${cy}L${tip + 5} ${cy + 4}` }))
-		svg.append(arrow)
-	}
+	return svg
+}
+
+/** "You are here": a dashed arrow in the lane colour from the branch label to the checked-out row's dot. */
+function headArrowSvg(color: string): SVGElement {
+	const cy = ROW_H / 2
+	const svg = s('svg', { class: 'gl-head-arrow', stroke: color, fill: 'none', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
+	svg.append(s('line', { x1: '100%', x2: 2, y1: cy, y2: cy, 'stroke-dasharray': '3 3' }))
+	svg.append(s('path', { d: `M5 ${cy - 4}L0 ${cy}L5 ${cy + 4}` }))
 	return svg
 }
 
@@ -565,7 +577,7 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 		class: `gl-row${commit.uncommitted ? ' gl-row-uncommitted' : ''}${commit.stash ? ' gl-row-stash' : ''}${commit.parents.length > 1 ? ' gl-row-merge' : ''}${state.selected === commit.hash ? ' gl-row-selected' : ''}`,
 		'data-hash': commit.hash, role: 'row'
 	},
-		h('div', { class: 'gl-cell-graph' }, graph),
+		h('div', { class: 'gl-cell-graph' }, graph, headArrow && !state.results && commit.hash === data.head.hash ? headArrowSvg(laneColor(laneIndex)) as unknown as Node : null),
 		messageCell(commit, ciPlace === 'inline' ? [...pills, checkMark(commit)].filter((el): el is HTMLElement => el !== null) : pills),
 		h('div', { class: 'gl-cell-ci' }, ciPlace === 'column' ? checkMark(commit) : null),
 		h('div', { class: 'gl-cell-author', title: commit.email }, commit.uncommitted ? '' : commit.author),
@@ -578,41 +590,55 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 type Column = 'graph' | 'author' | 'date' | 'hash'
 const COLUMN_MIN: Record<Column, number> = { graph: LANE_W + 6, author: 44, date: 44, hash: 48 }
 const MESSAGE_MIN = 120
-let columnWidths: Partial<Record<Column, number>> = {}
+/** `graph` cuts off the outer lanes; `graphExtra` is the room right of them. At most one is set. */
+let columnWidths: Partial<Record<Column | 'graphExtra', number>> = {}
 let graphNatural = 0
-/** The graph can be made narrower than its lanes (the outer ones are cut off), never wider. */
+const graphLanes = () => (state.results ? 1 : state.width)
+function setGraphChoice(c: GraphChoice): void {
+	delete columnWidths.graph
+	delete columnWidths.graphExtra
+	if (c.cut !== undefined) columnWidths.graph = c.cut
+	if (c.extra !== undefined) columnWidths.graphExtra = c.extra
+}
+const saveColumnWidths = () => void orca.storage.set('columnWidths', columnWidths as Record<string, number>).catch(() => undefined)
+/** The graph's edge goes where it is dragged; only when it gets narrower than the lanes are the outer ones cut off. */
 function layoutColumns(natural = graphNatural): void {
 	graphNatural = natural
-	// Whole lanes only, so the edge never runs through a dot.
-	const wanted = columnWidths.graph ?? natural
-	const graph = wanted >= natural ? natural : Math.max(1, Math.round((wanted - 6) / LANE_W)) * LANE_W + 6
+	const head = state.rows[state.commits.findIndex((c) => c.hash === state.data?.head.hash)]
+	const headLanes = head ? Math.max(head.col, ...head.segments.flatMap((x) => [x.fromCol, x.toCol])) + 1 : 0
+	const { width: chosen, arrow } = graphWidth({ cut: columnWidths.graph, extra: columnWidths.graphExtra }, graphLanes(), headLanes, headArrow && !state.results)
+	// A column made wide in a wide panel leaves room for the messages in a narrow one.
+	const graph = chosen > natural ? Math.max(natural, Math.min(chosen, Math.round(list.clientWidth * .6))) : chosen
 	list.style.setProperty('--graph-w', `${graph}px`)
-	list.style.setProperty('--graph-cut', `${graph - natural}px`)
+	// The arrow's tip stays a little right of the lanes on its own row; its tail follows the column's edge.
+	list.style.setProperty('--arrow-x', `${headLanes * LANE_W + 8}px`)
 	for (const c of ['author', 'date', 'hash'] as const) {
 		if (columnWidths[c]) list.style.setProperty(`--w-${c}`, `${columnWidths[c]}px`); else list.style.removeProperty(`--w-${c}`)
 	}
-	const head = state.rows[state.commits.findIndex((c) => c.hash === state.data?.head.hash)]
-	const lanes = head ? Math.max(head.col, ...head.segments.flatMap((x) => [x.fromCol, x.toCol])) + 1 : 0
-	list.classList.toggle('gl-no-arrow', graph < natural && graph < lanes * LANE_W + 4 + ARROW_GAP)
+	list.classList.toggle('gl-no-arrow', !arrow)
 	list.classList.toggle('gl-graph-slim', graph < 48)
 }
 function grip(column: Column): HTMLElement {
 	const el = h('i', { class: `gl-grip gl-grip-${column}`, title: 'Drag to resize, double-click to reset' })
-	const save = () => void orca.storage.set('columnWidths', columnWidths as Record<string, number>).catch(() => undefined)
-	el.addEventListener('dblclick', () => { delete columnWidths[column]; layoutColumns(); save() })
+	el.addEventListener('dblclick', () => {
+		if (column === 'graph') setGraphChoice({}); else delete columnWidths[column]
+		layoutColumns()
+		saveColumnWidths()
+	})
 	el.addEventListener('pointerdown', (e) => {
 		if (e.button !== 0) return
 		e.preventDefault()
 		const widthOf = (cls: string) => list.querySelector<HTMLElement>(`.gl-colhead > .gl-cell-${cls}`)?.offsetWidth ?? 0
 		const x = e.clientX, start = widthOf(column)
-		const most = Math.min(start + widthOf('msg') - MESSAGE_MIN, column === 'graph' ? graphNatural : Infinity)
+		const most = start + widthOf('msg') - MESSAGE_MIN
 		let moved = false
 		const move = (m: PointerEvent) => {
 			const dx = m.clientX - x
 			if (!moved && Math.abs(dx) < 3) return
 			moved = true
 			document.body.classList.add('gl-resizing')
-			columnWidths[column] = Math.round(Math.max(COLUMN_MIN[column], Math.min(most, start + (column === 'graph' ? dx : -dx))))
+			const to = Math.max(COLUMN_MIN[column], Math.min(most, start + (column === 'graph' ? dx : -dx)))
+			if (column === 'graph') setGraphChoice(dragGraph(to, graphLanes(), headArrow && !state.results)); else columnWidths[column] = Math.round(to)
 			layoutColumns()
 		}
 		const end = () => {
@@ -620,10 +646,7 @@ function grip(column: Column): HTMLElement {
 			window.removeEventListener('pointerup', end)
 			window.removeEventListener('pointercancel', end)
 			document.body.classList.remove('gl-resizing')
-			if (!moved) return
-			// As wide as it gets: follow the graph again when it gains or loses lanes.
-			if (column === 'graph' && (columnWidths.graph ?? 0) >= graphNatural) delete columnWidths.graph
-			save()
+			if (moved) saveColumnWidths()
 		}
 		window.addEventListener('pointermove', move)
 		window.addEventListener('pointerup', end)
@@ -638,13 +661,15 @@ async function readColumnWidths(): Promise<void> {
 		const w = (saved as Record<string, unknown>)[c]
 		if (typeof w === 'number' && w >= COLUMN_MIN[c] && w < 2000) columnWidths[c] = w
 	}
+	const extra = (saved as Record<string, unknown>).graphExtra
+	if (typeof extra === 'number' && extra >= 0 && extra < 2000 && columnWidths.graph === undefined) columnWidths.graphExtra = extra
 	layoutColumns()
 }
 
 /** Column titles, in the same grid as the rows so each title sits over its column. */
 function columnHeader(graphWidth: number): HTMLElement {
 	return h('div', { class: 'gl-colhead', role: 'row' },
-		h('div', { class: 'gl-cell-graph', style: `width:${graphWidth}px`, role: 'columnheader', 'aria-label': 'Graph' }, graphWidth >= 48 ? 'Graph' : ''),
+		h('div', { class: 'gl-cell-graph', style: `width:${graphWidth}px`, role: 'columnheader', 'aria-label': 'Graph' }, 'Graph'),
 		h('div', { class: 'gl-cell-msg', role: 'columnheader' }, 'Description'),
 		h('div', { class: 'gl-cell-ci', role: 'columnheader', title: 'Results of GitHub checks' }, 'CI'),
 		h('div', { class: 'gl-cell-author', role: 'columnheader' }, 'Author'),
@@ -1977,9 +2002,12 @@ orca.on('workspace.changed', ({ context }) => {
 	void loadRepos()
 })
 
+let settingsRead = false
 function setHeadArrow(on: boolean): void {
 	if (on === headArrow) return
 	headArrow = on
+	// Just turned on: a narrow column from before must not keep the arrow hidden.
+	if (on && settingsRead) { setGraphChoice({}); saveColumnWidths() }
 	if (state.data && !state.results) renderList()
 }
 function setHeadDot(style: HeadDot): void {
@@ -2004,6 +2032,7 @@ async function readSettings(): Promise<void> {
 		// One call for all of them: Orca allows a panel 120 messages per 10 seconds.
 		const all = await orca.settings.get()
 		setHeadArrow(all.showHeadArrow === true)
+		settingsRead = true
 		setShowCi(all.showCiMarks !== false)
 		panelTheme = parsePanelTheme(all.panelTheme)
 		appearance = parseAppearance(all.panelAppearance)
@@ -2055,6 +2084,7 @@ const chromeSize = new ResizeObserver(() => {
 	root.style.setProperty('--chrome-h', `${toolbar.offsetHeight + filterBar.offsetHeight + banner.offsetHeight}px`)
 })
 for (const el of [toolbar, filterBar, banner]) chromeSize.observe(el)
+new ResizeObserver(() => { if (columnWidths.graphExtra) layoutColumns() }).observe(list)
 
 // ---------- start ----------
 const style = document.createElement('style')
