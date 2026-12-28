@@ -7,7 +7,7 @@ import { LANE_W, dragGraph, graphWidth, naturalGraphWidth, type GraphChoice } fr
 import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
-import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from './core/head_dot'
+import { DEFAULT_HEAD_DOT, HEAD_DOTS, parseHeadDot, type HeadDot } from './core/head_dot'
 import { APPEARANCES, DEFAULT_PANEL_THEME, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
 import { SKINS } from './skins'
 import type { CommitRisk } from './core/commit_check'
@@ -23,6 +23,7 @@ let headArrow = false
 let headDot: HeadDot = DEFAULT_HEAD_DOT
 let dateHeaders = true
 let confirmSync = false
+let autoFetch = 20
 let showPrs = true
 let graphTheme: GraphTheme = 'vivid'
 let panelTheme: PanelTheme = DEFAULT_PANEL_THEME
@@ -134,12 +135,9 @@ const toolbar = h('div', { class: 'gl-toolbar' })
 const list = h('div', { class: 'gl-list', tabindex: 0 })
 const banner = h('div', { class: 'gl-banner', hidden: true })
 const status = h('span', { class: 'gl-status-text' })
-const themeBtn = btn('Theme', { icon: 'palette', variant: 'ghost', size: 'sm', title: 'Change the theme' })
-themeBtn.classList.add('gl-theme-btn')
-themeBtn.setAttribute('aria-haspopup', 'menu')
 const filterBar = h('div', { class: 'gl-filterbar', hidden: true, role: 'group', 'aria-label': 'History filters' })
 const loadBar = h('div', { class: 'gl-loadbar', hidden: true, role: 'progressbar', 'aria-label': 'Refreshing' })
-root.append(toolbar, filterBar, loadBar, banner, list, h('div', { class: 'gl-status' }, status, themeBtn))
+root.append(toolbar, filterBar, loadBar, banner, list, h('div', { class: 'gl-status' }, status))
 
 const repoSelect = h('select', { class: 'gl-select', title: 'Repository', 'aria-label': 'Repository' })
 const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 'aria-label': 'Branches shown' })
@@ -153,6 +151,9 @@ prBtn.setAttribute('aria-pressed', 'true')
 remotesBtn.setAttribute('aria-pressed', 'true')
 const fetchBtn = btn('Fetch', { icon: 'fetch', title: 'Fetch: download new commits and branches from the remote. Never changes your files. (git fetch --all --prune)' })
 const refreshBtn = btn('', { icon: 'refresh', variant: 'ghost', title: 'Refresh' })
+const settingsBtn = btn('', { icon: 'settings', variant: 'ghost', title: 'Settings' })
+settingsBtn.classList.add('gl-settings-btn')
+settingsBtn.setAttribute('aria-haspopup', 'dialog')
 const pullBtn = btn('Pull', { icon: 'pull', title: 'Pull: bring new remote commits into your current branch (fast-forward at once; asks when histories differ)', onClick: () => void quickSync('pull') })
 // Counts live in their own badge so they stay visible when the label collapses on narrow panels.
 const pullCount = h('span', { class: 'gl-count' })
@@ -191,7 +192,7 @@ fetchBtn.classList.add('gl-collapsible-late'); pullBtn.classList.add('gl-collaps
 toolbar.append(
 	pickerOf(repoSelect, 'folder'), pickerOf(branchSelect, 'branch'),
 	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
-	h('div', { class: 'gl-view-cluster' }, filterBtn, ciBtn, prBtn, remotesBtn), h('div', { class: 'gl-sync' }, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), runsBtn, refreshBtn)
+	h('div', { class: 'gl-view-cluster' }, filterBtn, ciBtn, prBtn, remotesBtn), h('div', { class: 'gl-sync' }, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), runsBtn, refreshBtn, settingsBtn)
 )
 
 // ---------- data loading ----------
@@ -451,10 +452,10 @@ function segmentPath(x1: number, y1: number, x2: number, y2: number): string {
 }
 
 /** The checked-out commit; merges keep a hollow centre. Solid shapes are ~11px wide and hollow ones ~13px, which look equally big. */
-function headDotSvg(cx: number, cy: number, color: string, isMerge: boolean): SVGElement[] {
+function headDotSvg(cx: number, cy: number, color: string, isMerge: boolean, style = headDot): SVGElement[] {
 	const bg = 'var(--row-bg)'
 	const fill = isMerge ? bg : color
-	switch (headDot) {
+	switch (style) {
 		case 'glow': return [
 			s('circle', { cx, cy, r: 6.5, fill: color, 'fill-opacity': 0.3 }),
 			s('circle', { cx, cy, r: 4.6, fill: color })
@@ -1402,38 +1403,87 @@ for (const sel of [repoSelect, branchSelect]) {
 }
 
 /** Stays open after a pick, so themes can be compared; anchored by its bottom edge just above the button. */
-function openThemeMenu(focus?: string): void {
-	closeMenu()
-	const el = h('div', { class: 'gl-menu gl-theme-menu', role: 'menu', 'aria-label': 'Theme' })
-	const add = (name: string, label: string, on: boolean, run: () => void) => {
-		const item = h('button', { class: 'gl-menu-item gl-menu-choice', type: 'button', role: 'menuitemradio', 'aria-checked': String(on), 'data-choice': name },
-			h('span', { class: 'gl-menu-check' }, on ? icon('check', 13) : null), label)
-		item.addEventListener('click', (e) => { e.stopPropagation(); run(); applyTheme(); openThemeMenu(name) })
-		el.append(item)
+// ---------- settings: the ones worth changing while looking at the graph; Orca's own page has all of them ----------
+let settings: Record<string, unknown> = {}
+interface Setting { key: string; label: string; value: () => string | number | boolean; options?: [string | number, string | Node][]; off?: () => string | null }
+const dotSample = (style: HeadDot): Node => {
+	const svg = s('svg', { width: 18, height: 18, viewBox: '0 0 18 18', 'aria-hidden': 'true' })
+	svg.append(...(style === 'none' ? [s('circle', { cx: 9, cy: 9, r: 4.6, fill: 'currentColor' })] : headDotSvg(9, 9, 'currentColor', false, style)))
+	return svg as unknown as Node
+}
+const named = (names: readonly string[]) => names.map((n): [string, string] => [n, n])
+const SETTINGS: [string, Setting[]][] = [
+	['Look', [
+		{ key: 'panelTheme', label: 'Theme', value: () => panelTheme, options: named(PANEL_THEMES) },
+		{ key: 'panelAppearance', label: 'Light or dark', value: () => appearance, options: named(APPEARANCES), off: () => (hasLight(panelTheme) ? null : `${panelTheme} is always dark`) },
+		{ key: 'graphTheme', label: 'Graph colors', value: () => (typeof graphChoice === 'string' ? graphChoice : 'auto'), options: named(['auto', 'vivid', 'pastel', 'earth', 'colorblind']), off: () => (panelTheme === 'mono' ? 'mono uses its own greys' : null) },
+		{ key: 'headDotStyle', label: 'Current commit', value: () => headDot, options: HEAD_DOTS.map((d) => [d, dotSample(d)]) },
+		{ key: 'showHeadArrow', label: '“You are here” arrow', value: () => headArrow }
+	]],
+	['List', [
+		{ key: 'showDateHeaders', label: 'Date headers', value: () => dateHeaders },
+		{ key: 'ciMarks', label: 'CI marks', value: () => ciPlace, options: named(['column', 'inline', 'off']) }
+	]],
+	['Sync', [
+		{ key: 'confirmPullPush', label: 'Confirm before pull and push', value: () => confirmSync },
+		{ key: 'autoFetchMinutes', label: 'Auto fetch', value: () => autoFetch, options: [[0, 'off'], [5, '5 min'], [20, '20 min'], [60, '1 h']] }
+	]]
+]
+async function changeSetting(key: string, value: string | number | boolean): Promise<void> {
+	settings = { ...settings, [key]: value }
+	applySettings()
+	const saved = await orca.settings.set(key, value).then(() => true, () => false)
+	if (!saved) { toast('Could not save this setting.', true); return }
+	// The worker reads this one itself, so ask again once it is saved.
+	if (key === 'ciMarks') { void refreshChecks(); void refreshRuns() }
+}
+function settingRow(st: Setting): HTMLElement {
+	const now = st.value(), off = st.off?.() ?? null
+	const id = `gl-set-${st.key}`
+	const change = (value: string | number | boolean, focus: string) => (e: Event) => {
+		e.stopPropagation()
+		void changeSetting(st.key, value)
+		fillSettings(focus)
 	}
-	// Above the themes: the menu stands on the status bar, so the theme rows stay put when this part comes and goes.
-	if (hasLight(panelTheme)) {
-		el.append(h('div', { class: 'gl-menu-label' }, 'Light or dark'))
-		for (const name of APPEARANCES) add(name, name === 'auto' ? 'auto (same as Orca)' : name, name === appearance, () => {
-			appearance = name
-			void orca.settings.set('panelAppearance', name).catch(() => undefined)
-		})
-		el.append(h('div', { class: 'gl-menu-sep' }))
+	if (!st.options) {
+		const toggle = h('button', { class: 'gl-switch', type: 'button', role: 'switch', 'aria-checked': String(now), 'aria-labelledby': id, 'data-choice': st.key })
+		toggle.addEventListener('click', change(!now, st.key))
+		return h('label', { class: 'gl-set-row' }, h('span', { id, class: 'gl-set-label' }, st.label), toggle)
 	}
-	for (const name of PANEL_THEMES) add(name, name, name === panelTheme, () => {
-		panelTheme = name
-		void orca.settings.set('panelTheme', name).catch(() => undefined)
-	})
-	root.append(el)
-	menu = el
-	const at = themeBtn.getBoundingClientRect(), box = el.getBoundingClientRect()
-	el.style.left = `${Math.max(4, at.right - box.width)}px`
-	el.style.top = `${Math.max(4, at.top - box.height - 4)}px`
+	const known = st.options.some(([v]) => v === now)
+	const options = known ? st.options : [...st.options, [now as string | number, `${now}`] as [string | number, string]]
+	return h('div', { class: `gl-set-row gl-set-pick${off ? ' gl-set-off' : ''}`, title: off ?? undefined },
+		h('span', { id, class: 'gl-set-label' }, st.label),
+		h('div', { class: 'gl-chips', role: 'radiogroup', 'aria-labelledby': id }, ...options.map(([value, label]) => {
+			const choice = `${st.key}:${value}`
+			const chip = h('button', { class: 'gl-chip', type: 'button', role: 'radio', 'aria-checked': String(value === now), 'data-choice': choice, title: typeof label === 'string' ? undefined : String(value), 'aria-label': typeof label === 'string' ? undefined : String(value) }, label)
+			if (off) chip.disabled = true
+			chip.addEventListener('click', change(value, choice))
+			return chip
+		})))
+}
+function fillSettings(focus?: string): void {
+	const el = menu
+	if (!el?.classList.contains('gl-settings')) return
+	const top = el.scrollTop
+	el.replaceChildren(
+		...SETTINGS.flatMap(([title, list]) => [h('div', { class: 'gl-set-title' }, title), ...list.map(settingRow)]))
+	el.scrollTop = top
 	if (focus) el.querySelector<HTMLElement>(`[data-choice="${focus}"]`)?.focus()
 }
-themeBtn.addEventListener('click', (e) => {
+settingsBtn.addEventListener('click', (e) => {
 	e.stopPropagation()
-	if (menu?.classList.contains('gl-theme-menu')) closeMenu(); else openThemeMenu()
+	const open = menu?.classList.contains('gl-settings')
+	closeMenu()
+	if (open) return
+	menu = h('div', { class: 'gl-menu gl-settings', role: 'dialog', 'aria-label': 'Settings' })
+	menu.addEventListener('click', (ev) => ev.stopPropagation())
+	root.append(menu)
+	fillSettings()
+	const at = settingsBtn.getBoundingClientRect(), box = menu.getBoundingClientRect(), below = window.innerHeight - at.bottom - 12
+	menu.style.left = `${Math.max(6, Math.min(at.left, window.innerWidth - box.width - 8))}px`
+	if (below >= Math.min(box.height, at.top)) { menu.style.top = `${at.bottom + 6}px`; menu.style.maxHeight = `${below}px` }
+	else { menu.style.bottom = `${window.innerHeight - at.top + 6}px`; menu.style.maxHeight = `${at.top - 12}px` }
 })
 
 function rowMenu(commit: DisplayCommit, x: number, y: number, clickedRef: { name: string; kind: string } | null): void {
@@ -2030,28 +2080,34 @@ function applyTheme(): void {
 async function readSettings(): Promise<void> {
 	try {
 		// One call for all of them: Orca allows a panel 120 messages per 10 seconds.
-		const all = await orca.settings.get()
-		setHeadArrow(all.showHeadArrow === true)
-		settingsRead = true
-		setShowCi(all.showCiMarks !== false)
-		panelTheme = parsePanelTheme(all.panelTheme)
-		appearance = parseAppearance(all.panelAppearance)
-		graphChoice = all.graphTheme
-		applyTheme()
-		setHeadDot(parseHeadDot(all.headDotStyle))
-		confirmSync = all.confirmPullPush === true
-		setShowPrs(all.showPullRequests !== false)
-		const place = parseCiPlace(all.ciMarks)
-		if (place !== ciPlace) {
-			ciPlace = place
-			if (state.results) renderResults(); else if (state.data) renderList()
-		}
-		const headers = all.showDateHeaders !== false
-		if (headers !== dateHeaders) {
-			dateHeaders = headers
-			if (state.results) renderResults(); else if (state.data) renderList()
-		}
+		settings = await orca.settings.get()
+		applySettings()
+		fillSettings()
 	} catch { /* no settings access: keep the defaults */ }
+}
+function applySettings(): void {
+	const all = settings
+	setHeadArrow(all.showHeadArrow === true)
+	settingsRead = true
+	setShowCi(all.showCiMarks !== false)
+	panelTheme = parsePanelTheme(all.panelTheme)
+	appearance = parseAppearance(all.panelAppearance)
+	graphChoice = all.graphTheme
+	applyTheme()
+	setHeadDot(parseHeadDot(all.headDotStyle))
+	confirmSync = all.confirmPullPush === true
+	autoFetch = typeof all.autoFetchMinutes === 'number' ? all.autoFetchMinutes : 20
+	setShowPrs(all.showPullRequests !== false)
+	const place = parseCiPlace(all.ciMarks)
+	if (place !== ciPlace) {
+		ciPlace = place
+		if (state.results) renderResults(); else if (state.data) renderList()
+	}
+	const headers = all.showDateHeaders !== false
+	if (headers !== dateHeaders) {
+		dateHeaders = headers
+		if (state.results) renderResults(); else if (state.data) renderList()
+	}
 }
 function setShowPrs(on: boolean): void {
 	prBtn.setAttribute('aria-pressed', String(on))

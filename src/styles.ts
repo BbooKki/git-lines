@@ -327,7 +327,6 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-status-text > span + span::before { content: '·'; margin: 0 5px; }
 /* One line at any width: the branch name gives way first. */
 .gl-status-text > .gl-status-branch { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.gl-btn.gl-theme-btn { height: 18px; margin: -1px 0; padding: 0 6px; border-radius: 5px; }
 .gl-status-updated { transition: color .6s ease; }
 .gl-status-updated.gl-flash { color: var(--orca-primary); transition: none; }
 /* A thin bar under the toolbar while a refresh runs. */
@@ -351,7 +350,20 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-pick-menu .gl-menu-item:focus { outline: none; background: var(--orca-accent); color: var(--orca-accent-foreground); }
 .gl-pick-menu .gl-menu-item:focus .gl-menu-check { color: inherit; }
 .gl-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gl-theme-menu { max-height: calc(100vh - 8px); overflow-y: auto; }
+.gl-settings { box-sizing: border-box; width: min(330px, calc(100vw - 12px)); padding: 6px 12px 10px; overflow-y: auto; overscroll-behavior: contain; font-size: 12px; }
+.gl-set-title { margin: 8px 0 2px; font-size: 11px; font-weight: 600; color: var(--orca-muted-foreground); }
+.gl-set-title:not(:first-child) { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--orca-border); }
+.gl-set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
+.gl-set-pick { flex-wrap: wrap; row-gap: 4px; padding: 4px 0; }
+.gl-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.gl-chip { display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 8px; border: 1px solid var(--orca-border); border-radius: 11px; background: none; color: var(--orca-muted-foreground); font: inherit; font-size: 11.5px; cursor: pointer; }
+.gl-chip:has(svg) { padding: 0 5px; }
+.gl-chip:hover:not(:disabled) { color: var(--orca-foreground); background: var(--hover); }
+.gl-chip[aria-checked="true"] { color: var(--orca-foreground); border-color: color-mix(in srgb, var(--orca-foreground) 45%, transparent); background: color-mix(in srgb, var(--orca-foreground) 12%, transparent); }
+.gl-set-off { opacity: .45; } .gl-set-off .gl-chip { cursor: default; }
+.gl-switch { position: relative; flex: none; width: 36px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: color-mix(in srgb, var(--orca-foreground) 22%, transparent); cursor: pointer; transition: background-color .12s ease; }
+.gl-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--orca-popover); transition: transform .12s ease; }
+.gl-switch[aria-checked="true"] { background: var(--orca-foreground); } .gl-switch[aria-checked="true"]::after { transform: translateX(14px); }
 .gl-menu-label { padding: 4px 10px; font-size: 11.5px; color: var(--orca-muted-foreground); }
 .gl-menu-sep { height: 1px; margin: 4px 2px; background: var(--orca-border); }
 

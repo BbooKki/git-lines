@@ -150,7 +150,6 @@ ${CLEAR} .gl-list { padding-bottom: 46px; margin-bottom: -38px; scroll-padding-b
 /* Commits stay visible around the capsule; only what is right behind its text is blurred. */
 ${CLEAR} .gl-status { position: relative; z-index: 5; margin: 0 10px 8px; height: 30px; padding: 0 6px 0 14px; border-radius: 15px; background: color-mix(in srgb, var(--orca-card) 50%, transparent); backdrop-filter: blur(9px) saturate(1.4); box-shadow: var(--lift); }
 ${CLEAR} .gl-toast { bottom: 48px; border-radius: 15px; }
-${CLEAR} .gl-status .gl-theme-btn { height: 22px; border-radius: 11px; }
 ${CLEAR} .gl-row { border-radius: 13px; }
 /* Quieter than the buttons on it: the card groups, it does not ask for attention. */
 ${CLEAR} .gl { --card-r: 19px; --card: color-mix(in srgb, var(--orca-card) 72%, var(--orca-background));

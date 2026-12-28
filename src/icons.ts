@@ -6,7 +6,7 @@ export const ICONS = {
 	alert: ['M12 4.5l8.5 14.5H3.5z', 'M12 10v4.2', 'M12 16.6v.1'],
 	// Actions: a play button in a circle, as on GitHub's Actions tab.
 	actions: [circle(12, 12, 8.5), 'M10 8.5l5.5 3.5-5.5 3.5z'],
-	palette: ['M12 4a8 8 0 1 0 0 16c1.3 0 1.9-.9 1.6-1.9-.4-1.3.4-2.4 1.8-2.4h1.8A2.8 2.8 0 0 0 20 12.9A8.3 8.3 0 0 0 12 4z', circle(8.2, 11.5, .7), circle(11, 8, .7), circle(15.3, 9, .7)],
+	settings: ['M10.2 5.6L10.5 3.2L13.5 3.2L13.8 5.6L15.3 6.3L17.1 4.7L19.3 6.9L17.7 8.7L18.4 10.2L20.8 10.5L20.8 13.5L18.4 13.8L17.7 15.3L19.3 17.1L17.1 19.3L15.3 17.7L13.8 18.4L13.5 20.8L10.5 20.8L10.2 18.4L8.7 17.7L6.9 19.3L4.7 17.1L6.3 15.3L5.6 13.8L3.2 13.5L3.2 10.5L5.6 10.2L6.3 8.7L4.7 6.9L6.9 4.7L8.7 6.3z', circle(12, 12, 2.7)],
 	dot: [circle(12, 12, 4)],
 	// Smaller than `close`, so a failed check is as tall as a passed one.
 	cross: ['M7.3 7.3l9.4 9.4', 'M16.7 7.3l-9.4 9.4'],

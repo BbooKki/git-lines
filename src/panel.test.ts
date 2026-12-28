@@ -47,3 +47,16 @@ test('panel import graph never reaches node: modules or core/runner', () => {
 	assert.deepEqual(forbidden, [])
 	assert.ok(seen.size >= 5, 'expected to walk panel.ts and its local dependencies')
 })
+
+test('the settings menu only offers settings and values that Orca knows', () => {
+	const src = fs.readFileSync('src/panel.ts', 'utf8')
+	const menu = src.slice(src.indexOf('const SETTINGS:'), src.indexOf('async function changeSetting'))
+	const known = new Map(JSON.parse(fs.readFileSync('orca-plugin.json', 'utf8')).contributes.settings.map((s: { key: string; enum?: string[] }) => [s.key, s.enum]))
+	const rows = [...menu.matchAll(/key: '(\w+)'(.*)/g)]
+	assert.ok(rows.length >= 9)
+	for (const [, key, rest] of rows) {
+		assert.ok(known.has(key), key)
+		const list = /named\(\[([^\]]*)\]\)/.exec(rest)
+		if (list) assert.deepEqual(list[1].split(',').map((v) => v.trim().replace(/'/g, '')), known.get(key), key)
+	}
+})

@@ -64,14 +64,16 @@ Orca shows what the plugin asks for (read your workspaces, keep its own settings
 The panel starts in `clear-glass`, which follows Orca's light and dark mode. `mono` is the same look in calm greys: your
 main line is white (black in light mode), a failed check is the brightest mark, and colour is kept for warnings and diffs. `frosted-glass`, `charcoal`, `midnight` and `tokyo` are
 other looks, and `classic` takes its colours from your own Orca theme. Try them
-with the **Theme** button at the bottom right of the panel. `clear-glass`, `mono`, `charcoal` and `classic` also come in white: set **Light or dark** there
+with the gear button next to Refresh. `clear-glass`, `mono`, `charcoal` and `classic` also come in white: set **Light or dark** there
 to `light`, or leave it on `auto` to match Orca. The line colours match the theme unless you choose others under **Graph colors**.
 
 The `tokyo` colours are based on [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme) by enkia (MIT).
 
 ### Settings
 
-The **Theme** button changes the theme. For everything else, open Orca's **Settings (⌘,) → Plugins → Git Lines** and scroll to **Settings**.
+The gear button next to Refresh opens the settings you may want to change while looking at the graph: theme, colors,
+current commit, arrow, date headers, CI marks, and pull, push and fetch. All of them, protected branches included, are in
+Orca's **Settings (⌘,) → Plugins → Git Lines**, under **Settings**.
 
 | Setting | Default | What it does |
 |---|---|---|
