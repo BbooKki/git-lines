@@ -115,7 +115,7 @@ You don't need Orca for this one, only git and **Node.js 20 or newer**:
 
 To run it from a clone of this repo instead: `node tui/cli.ts [path]` (Node.js 22.18 or newer).
 
-To change the graph colours, pass `--theme=NAME` or set `GIT_LINES_THEME`: `vivid`,
+To change the graph colours, pass `--colors=NAME` (`--theme=NAME` still works) or set `GIT_LINES_THEME`: `vivid`,
 `pastel`, `colorblind`, or the line colours of a panel theme (`midnight`, `tokyo`, `charcoal`, `clear-glass`,
 `frosted-glass`), or `mono` for a grey app. To change how your
 current commit is drawn, pass `--head-dot=diamond|glow|rim|bullseye|none` or set `GIT_LINES_HEAD_DOT`
@@ -136,13 +136,13 @@ adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge
 | `c` | Commit, after `Enter` on uncommitted changes; warns about secrets and very large files first |
 | `a` | Git actions, each with the exact command and a confirmation |
 | `/` | Search message, author or hash |
-| `s` | Settings: theme, current-commit style, CI marks, remote branches, update notice |
+| `s` | Settings: graph colors, current-commit style, CI marks, remote branches, update notice |
 | `i` / `w` | Show or hide CI marks / latest workflow runs |
 | `f` / `r` | Fetch / refresh |
 | `?` / `q` | Help / quit |
 
 **Settings (`s`)** open under the graph, so you see each change at once. They are remembered in
-`~/.config/git-lines/settings.json`. A command-line option such as `--theme=mono` still wins for that run, and a saved
+`~/.config/git-lines/settings.json`. A command-line option such as `--colors=mono` still wins for that run, and a saved
 choice wins over the `GIT_LINES_…` variables.
 
 In commit details, a row of buttons (stage, discard, stash, checkout, cherry-pick, revert, reset…) runs with its key

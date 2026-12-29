@@ -12,7 +12,7 @@ export interface Settings { theme: GraphTheme; headDot: HeadDot; ci: CiPlace; re
 export const THEME_CHOICES = (Object.keys(GRAPH_THEMES) as GraphTheme[]).filter((t) => !t.endsWith('-light'))
 
 export const SETTINGS: { key: keyof Settings; label: string; values: readonly (string | boolean)[]; words?: [on: string, off: string]; help: string }[] = [
-	{ key: 'theme', label: 'Theme', values: THEME_CHOICES, help: 'Colours of the graph; mono turns the whole app grey' },
+	{ key: 'theme', label: 'Graph colors', values: THEME_CHOICES, help: 'Lines, dots and labels; mono turns the whole app grey' },
 	{ key: 'headDot', label: 'Current commit', values: HEAD_DOTS, help: 'How your checked-out commit is drawn' },
 	{ key: 'ci', label: 'CI marks', values: CI_PLACES, help: 'Own column, next to the message, or never ask GitHub' },
 	{ key: 'remotes', label: 'Remote branches', values: [true, false], words: ['shown', 'hidden'], help: 'Branches such as origin/main' },

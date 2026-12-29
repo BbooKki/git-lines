@@ -42,3 +42,9 @@ test('the settings strip fits the window', () => {
 	const values = { theme: 'colorblind', headDot: 'bullseye', ci: 'column', remotes: true, updateNotice: false } as const
 	for (const width of [50, 80, 140]) for (const line of renderSettingsBar(values, 2, width, 'truecolor')) assert.ok(visibleWidth(line) <= width, `${width}: ${line}`)
 })
+
+test('the terminal setting has the same name as the panel one: graph colors, not a theme', () => {
+	const manifest = JSON.parse(fs.readFileSync('orca-plugin.json', 'utf8'))
+	const panel = manifest.contributes.settings.find((s: { key: string }) => s.key === 'graphTheme')
+	assert.equal(SETTINGS.find((s) => s.key === 'theme')?.label, panel.title)
+})

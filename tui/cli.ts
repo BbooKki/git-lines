@@ -19,12 +19,12 @@ async function main(): Promise<void> {
 	const args = process.argv.slice(2)
 	if (args.includes('--help') || args.includes('-h')) {
 		process.stdout.write(
-			'Usage: git-lines [path] [--snapshot] [--no-remotes] [--graph=image|text] [--theme=NAME] [--head-dot=STYLE] [--ci=column|inline|off]\n\n' +
+			'Usage: git-lines [path] [--snapshot] [--no-remotes] [--graph=image|text] [--colors=NAME] [--head-dot=STYLE] [--ci=column|inline|off]\n\n' +
 			'Options:\n' +
 			'  --snapshot           Print one rendered graph frame and exit (non-interactive)\n' +
 			'  --no-remotes         Start with remote branches hidden (press o to toggle)\n' +
 			'  --graph=image|text   Force drawn lines or box-drawing characters (default: what the terminal can show)\n' +
-			'  --theme=NAME         Graph colors: vivid (default), pastel, colorblind, midnight, tokyo,\n' +
+			'  --colors=NAME        Graph colors: vivid (default), pastel, colorblind, midnight, tokyo,\n' +
 			'                       charcoal, clear-glass, frosted-glass or mono (greys)\n' +
 			'  --head-dot=STYLE     Current commit dot: diamond (default), glow, rim, bullseye or none\n' +
 			'  --ci=column|inline|off  Where ✓ ✗ ● CI marks go (default column; also GIT_LINES_CI)\n' +

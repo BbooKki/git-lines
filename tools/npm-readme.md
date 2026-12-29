@@ -34,7 +34,7 @@ Run it inside any git repository, or pass a folder: `npx git-lines ~/projects/my
 | `B` | Find a branch by name: jump to it or check it out |
 | `p` / `P` | Pull / push; at once when safe, otherwise it asks |
 | `y` | Copy the commit hash |
-| `s` | Settings: theme (try `mono`), CI marks and more; remembered |
+| `s` | Settings: graph colors (try `mono`), CI marks and more; remembered |
 | `b` / `o` | This branch only / show or hide remote branches |
 | `i` / `w` | Show or hide CI marks / latest workflow runs |
 | `f` / `r` | Fetch / refresh |

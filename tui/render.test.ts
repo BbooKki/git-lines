@@ -535,6 +535,8 @@ test('setGraphTheme recolours lanes; flag beats env, unknown names fall back to 
 	assert.equal(detectGraphTheme(['--theme=colorblind'], { GIT_LINES_THEME: 'pastel' }), 'colorblind')
 	assert.equal(detectGraphTheme([], { GIT_LINES_THEME: 'Pastel' }), 'pastel')
 	assert.equal(detectGraphTheme(['--theme=toString'], {}), 'vivid')
+	assert.equal(detectGraphTheme(['--colors=mono'], { GIT_LINES_THEME: 'pastel' }), 'mono')
+	assert.equal(detectGraphTheme(['--theme=pastel', '--colors=mono'], {}), 'mono')
 	try {
 		setGraphTheme('colorblind')
 		assert.equal(laneHex(1), GRAPH_THEMES.colorblind[1])

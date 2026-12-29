@@ -657,7 +657,7 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text', u
 		['', `${CHECK_GLYPH.success} passed  ${CHECK_GLYPH.failure} failed  ${CHECK_GLYPH.pending} running: automatic checks on GitHub`],
 		['r', 'Refresh repository'],
 		['w', 'Latest workflow runs (Actions)'],
-		['s', 'Settings: theme, CI marks and more'],
+		['s', 'Settings: graph colors, CI marks and more'],
 		['M', 'Load more commits'],
 		['Esc', 'Back / clear search'],
 		['?', 'Toggle this help'],

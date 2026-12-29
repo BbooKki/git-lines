@@ -65,13 +65,13 @@ export function detectHeadDot(
 	return parseHeadDot((flag?.slice('--head-dot='.length) ?? env.GIT_LINES_HEAD_DOT ?? '').toLowerCase())
 }
 
-/** `--theme=` wins over GIT_LINES_THEME; anything unknown falls back to the default. */
+/** `--colors=` (or its older name `--theme=`) wins over GIT_LINES_THEME; anything unknown falls back to the default. */
 export function detectGraphTheme(
 	args: readonly string[] = process.argv.slice(2),
 	env: Record<string, string | undefined> = process.env
 ): GraphTheme {
-	const flag = args.find((a) => a.startsWith('--theme='))
-	return parseGraphTheme((flag?.slice('--theme='.length) ?? env.GIT_LINES_THEME ?? '').toLowerCase())
+	const flag = args.find((a) => a.startsWith('--colors=')) ?? args.find((a) => a.startsWith('--theme='))
+	return parseGraphTheme((flag?.slice(flag.indexOf('=') + 1) ?? env.GIT_LINES_THEME ?? '').toLowerCase())
 }
 
 export function parseCellSizeResponse(data: string, cols?: number, rows?: number): CellSize | null {
