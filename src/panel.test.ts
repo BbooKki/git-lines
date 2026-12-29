@@ -48,6 +48,12 @@ test('panel import graph never reaches node: modules or core/runner', () => {
 	assert.ok(seen.size >= 5, 'expected to walk panel.ts and its local dependencies')
 })
 
+test('the panel imports JSON with a type, or the browser refuses it and the panel stays blank', () => {
+	const lines = fs.readFileSync('src/panel.ts', 'utf8').split('\n').filter((l) => /^import .*\.json'/.test(l))
+	assert.ok(lines.length > 0)
+	for (const line of lines) assert.match(line, /^import \w+ from .* with \{ type: 'json' \}/)
+})
+
 test('the settings menu only offers settings and values that Orca knows', () => {
 	const src = fs.readFileSync('src/panel.ts', 'utf8')
 	const menu = src.slice(src.indexOf('const SETTINGS:'), src.indexOf('async function changeSetting'))

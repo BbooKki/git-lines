@@ -91,7 +91,7 @@ async function main(): Promise<void> {
 
 	const command = updateCommand(fileURLToPath(import.meta.url), env)
 	const update = command ? findUpdate(ownVersion(), command, updateCacheFile()) : undefined
-	await runTui(root, detectGraphMode(args), { settingsFile: settingsFile(), theme, updateNotice: saved.updateNotice, remotes, headDot: detectHeadDot(args, env), ci: parseCiPlace(args.find((a) => a.startsWith('--ci='))?.slice(5) ?? env.GIT_LINES_CI), update })
+	await runTui(root, detectGraphMode(args), { settingsFile: settingsFile(), theme, updateNotice: saved.updateNotice, remotes, headDot: detectHeadDot(args, env), ci: parseCiPlace(args.find((a) => a.startsWith('--ci='))?.slice(5) ?? env.GIT_LINES_CI), version: ownVersion(), update })
 }
 
 void main()

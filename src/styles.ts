@@ -327,6 +327,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-status-text > span + span::before { content: '·'; margin: 0 5px; }
 /* One line at any width: the branch name gives way first. */
 .gl-status-text > .gl-status-branch { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gl-status-version { flex: none; white-space: nowrap; }
 .gl-status-updated { transition: color .6s ease; }
 .gl-status-updated.gl-flash { color: var(--orca-primary); transition: none; }
 /* A thin bar under the toolbar while a refresh runs. */
@@ -398,7 +399,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 	.gl-pill-remote { flex-shrink: 6; min-width: 44px; } .gl-pill-repeat, .gl-pill-short { flex: none; min-width: 0; } .gl-cell-msg > .gl-subject { flex: 1 1 0; min-width: 30%; } }
 /* A remote label that repeats the local branch beside it becomes a titled icon; remote-only branches keep their name. */
 @container (max-width: 900px) { .gl-pill-repeat .gl-pill-text { display: none; } .gl-pill-repeat:has(> .gl-ico) { gap: 0; padding: 0 5px; } }
-@container (max-width: 340px) { .gl-status-text > .gl-status-updated { display: none; } }
+@container (max-width: 340px) { .gl-status-text > .gl-status-updated, .gl-status-version { display: none; } }
 @container (max-width: 440px) { .gl-status-count { display: none; } .gl-status-text > .gl-status-branch::before { display: none; } }
 @container (max-width: 460px) { .gl-x-count > span { display: none; } .gl-dir-files { margin-left: 8px; padding-left: 4px; } .gl-file { gap: 6px; } .gl-file-stat { grid-template-columns: repeat(2, minmax(28px, auto)); gap: 2px; } }
 @container (max-width: 460px) { .gl-name-folder, .gl-name-words { display: none; } .gl-pill:has(.gl-name-key) { flex: none; min-width: 0; } }

@@ -316,7 +316,7 @@ for (const mode of ['none', 'truecolor'] as const) {
 			const header = renderHeaderBar({ repoName: 'my-app', branch: 'main', upstream: 'origin/main', ahead: 2, behind: 1, remotes: true, searchQuery: null, inProgress: null, width, mode })
 			assert.ok(visibleWidth(header) <= width, `header at ${width}: ${visibleWidth(header)}`)
 			for (const view of ['graph', 'details', 'diff', 'help', 'settings', 'actions', 'confirm', 'prompt', 'search-input'] as const) {
-				const footer = renderFooterBar({ view, statusText: '200+ commits · M: load more', searchDraft: 'abc', width, mode })
+				const footer = renderFooterBar({ view, statusText: '200+ commits · M: load more', searchDraft: 'abc', version: '1.2.3', width, mode })
 				assert.ok(visibleWidth(footer) <= width, `footer ${view} at ${width}: ${visibleWidth(footer)}`)
 			}
 		}
@@ -344,6 +344,14 @@ test('footer keeps the status visible and shortens the key hints instead', () =>
 	assert.ok(footer.includes('↑↓/jk move') && footer.includes('? help') && footer.includes('q quit'), footer)
 	assert.ok(!footer.includes('…'), 'whole hints are dropped, never cut mid-word: ' + footer)
 	assert.equal(visibleWidth(footer), 50)
+})
+
+test('footer ends with the version, which gives way first in a narrow window', () => {
+	const footer = (width: number, statusText = '200+ commits', view: 'graph' | 'help' = 'graph') => stripAnsi(renderFooterBar({ view, statusText, version: '1.2.3', width, mode: 'none' }))
+	assert.match(footer(100), /200\+ commits · v1\.2\.3\s*$/)
+	assert.match(footer(100, '', 'help'), /[^·] v1\.2\.3\s*$/)
+	const narrow = footer(50)
+	assert.ok(!narrow.includes('v1.2.3') && narrow.includes('200+ commits') && narrow.includes('q quit'), narrow)
 })
 
 test('graph footer advertises h HEAD, B branches and b this branch when there is room', () => {

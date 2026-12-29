@@ -12,6 +12,7 @@ import { APPEARANCES, DEFAULT_PANEL_THEME, GRAPH_CHOICES, moveOldMono, hasLight,
 import { SKINS } from './skins'
 import type { CommitRisk } from './core/commit_check'
 import { icon, type IconName } from './icons'
+import manifest from '../orca-plugin.json' with { type: 'json' }
 
 const PAGE = 200
 const ROW_H = 26
@@ -137,7 +138,7 @@ const banner = h('div', { class: 'gl-banner', hidden: true })
 const status = h('span', { class: 'gl-status-text' })
 const filterBar = h('div', { class: 'gl-filterbar', hidden: true, role: 'group', 'aria-label': 'History filters' })
 const loadBar = h('div', { class: 'gl-loadbar', hidden: true, role: 'progressbar', 'aria-label': 'Refreshing' })
-root.append(toolbar, filterBar, loadBar, banner, list, h('div', { class: 'gl-status' }, status))
+root.append(toolbar, filterBar, loadBar, banner, list, h('div', { class: 'gl-status' }, status, h('span', { class: 'gl-status-version', title: `Git Lines ${manifest.version}` }, `v${manifest.version}`)))
 
 const repoSelect = h('select', { class: 'gl-select', title: 'Repository', 'aria-label': 'Repository' })
 const branchSelect = h('select', { class: 'gl-select', title: 'Branches shown', 'aria-label': 'Branches shown' })

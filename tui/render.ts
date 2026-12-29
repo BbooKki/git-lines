@@ -813,11 +813,14 @@ export function renderInputPromptView(
 	return lines
 }
 
+const VERSION_HINT_ROOM = 36
+
 export function renderFooterBar(
 	opts: {
 		view: 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'settings' | 'branches' | 'search-input' | 'actions' | 'confirm' | 'prompt'
 		statusText: string
 		searchDraft?: string
+		version?: string
 		width: number
 		mode: ColorMode
 	}
@@ -827,6 +830,11 @@ export function renderFooterBar(
 	// does not fit. The search input is never shortened from the left: the typed text must stay visible.
 	let right = style(opts.statusText, mode, fg(MUTED_HEX, mode))
 	if (visibleWidth(right) + 3 > width) right = ''
+	// The version is the first thing to go: it shows only when the key hints keep a useful amount of room.
+	if (opts.version && opts.view !== 'search-input') {
+		const withVersion = `${right}${style(`${right ? ' · ' : ''}v${opts.version}`, mode, fg(MUTED_HEX, mode))}`
+		if (width - visibleWidth(withVersion) - 4 >= VERSION_HINT_ROOM) right = withVersion
+	}
 	const room = Math.max(0, width - visibleWidth(right) - (right ? 2 : 0) - 2)
 	let left: string
 	if (opts.view === 'search-input') {

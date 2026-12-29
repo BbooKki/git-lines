@@ -249,7 +249,7 @@ export function createInitialState(repo: string, mode: ColorMode = detectColorMo
 export async function runTui(
 	repo: string,
 	requestedGraphMode: GraphRequest = detectGraphMode(),
-	opts: { settingsFile?: string; theme?: GraphTheme; updateNotice?: boolean; remotes?: boolean; headDot?: HeadDot; ci?: CiPlace; update?: Promise<Update | null> } = {}
+	opts: { settingsFile?: string; theme?: GraphTheme; updateNotice?: boolean; remotes?: boolean; headDot?: HeadDot; ci?: CiPlace; version?: string; update?: Promise<Update | null> } = {}
 ): Promise<void> {
 	if (!process.stdin.isTTY || !process.stdout.isTTY) {
 		throw new Error('git-lines TUI requires an interactive terminal (TTY).')
@@ -549,6 +549,7 @@ export async function runTui(
 			view: state.searchingInput ? 'search-input' : state.view,
 			statusText,
 			searchDraft: state.searchDraft,
+			version: opts.version,
 			width,
 			mode: state.mode
 		})
