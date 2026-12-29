@@ -30,8 +30,10 @@ Prefer to do it yourself? See [Orca panel](#install) or [Terminal app](#terminal
 - **Graph:** every branch as a coloured line, with merges and forks drawn as rounded curves; your checked-out
   commit is a diamond (or a glow, rim, bullseye or nothing special: your choice)
 - **Status bar button:** **Git Lines** at the bottom of the Orca window opens the panel
-- **Labels with icons:** local branches, remote branches (dashed), tags, pull-request merges (`#174`), stashes and
+- **Labels with icons:** local branches, remote branches (dashed), tags, pull-request merges (`#174`; GitLab: `!12`), stashes and
   uncommitted changes
+- **Open pull requests:** the PR button counts and lists them, and a badge marks each one's latest commit (see
+  [Open pull requests](#open-pull-requests))
 - **History filters:** author (with suggestions), file or folder, and date range, combined with each other and
   with search (message, author or hash)
 - **Commit details in place:** message, author, files with +/- counts, and each file's diff
@@ -77,7 +79,7 @@ The `tokyo` colours are based on [Tokyo Night](https://github.com/tokyo-night/to
 ![The settings menu, open over the charcoal theme with mono colours](docs/images/settings.png)
 
 The gear button next to Refresh opens the settings you may want to change while looking at the graph: theme, colors,
-current commit, arrow, date headers, CI marks, and pull, push and fetch. All of them, protected branches included, are in
+current commit, arrow, date headers, PR numbers, CI marks, and pull, push and fetch. All of them, protected branches included, are in
 Orca's **Settings (⌘,) → Plugins → Git Lines**, under **Settings**.
 
 | Setting | Default | What it does |
@@ -90,9 +92,9 @@ Orca's **Settings (⌘,) → Plugins → Git Lines**, under **Settings**.
 | Graph colors | auto | Colours of the lines, dots and branch labels: `auto` (matches the Theme), `vivid`, `pastel`, `colorblind` (easy to tell apart with red-green colour blindness) or `mono` (greys, for the rest of the panel too). |
 | Current commit dot | diamond | How your checked-out commit is drawn: `diamond`, `glow`, `rim` (bright outline), `bullseye` (a ring with a dot inside) or `none` (like any other commit). A merge gets a hollow centre, except with `glow`. |
 | Confirm before pull and push | off | Off: Pull fast-forwards in one click and Push sends new commits in one click. Protected branches, first pushes and diverged histories still open the dialog. On: always ask. |
-| Show pull-request numbers | on | Shows the #123 badge on pull-request merge rows; off leaves just the branch name. The PR button in the toolbar changes it too. |
+| Show pull-request numbers | on | Shows the #123 badges on the commits of open and merged pull requests. Off leaves the rows without them; the PR button keeps its list. |
 | Show CI marks | on | Shows the results of GitHub checks (see CI check marks). The CI button in the toolbar changes it too. |
-| Where CI marks go | column | `column`: their own narrow column. `inline`: next to the message. `off`: never asks GitHub; no marks and no Actions button. |
+| Where CI marks go | column | `column`: their own narrow column. `inline`: next to the message. `off`: never asks GitHub; no marks, no Actions button and no open pull requests. |
 | Show date headers | on | Groups commits under Today, Yesterday, This month and month names. Off gives a plain list; the Date column stays. |
 
 ## Terminal app
@@ -138,6 +140,7 @@ adjusts its text for light ones. Box-drawing mode shows `◆` (`◇` for a merge
 | `/` | Search message, author or hash |
 | `s` | Settings: graph colors, current-commit style, CI marks, remote branches, update notice |
 | `i` / `w` | Show or hide CI marks / latest workflow runs |
+| `v` | Open pull requests; `Enter` opens one on GitHub, `g` shows it in the graph |
 | `f` / `r` | Fetch / refresh |
 | `?` / `q` | Help / quit |
 
@@ -153,6 +156,18 @@ Wheel or clicks not working in Mac Terminal? Turn on **View → Allow Mouse Repo
 When a new version is out, the bottom bar says so. For this the app asks npm for the latest version at most once a day
 and sends nothing about you or your project. Set `GIT_LINES_NO_UPDATE_CHECK=1` to turn it off. To update:
 `npm i -g git-lines@latest`.
+
+## Open pull requests
+
+For repos on GitHub, the **PR** button in the panel (`v` in the terminal) lists the open pull requests: title, author, branch
+and where it goes, review state and checks. Click one (`Enter`) to open it on
+GitHub, where you review and merge it. The branch button beside it (`g`) shows its latest commit in the graph, which carries
+a badge: draft, open, approved or changes requested.
+
+![The list of open pull requests in the panel](docs/images/pulls.png)
+
+It uses the [GitHub CLI](https://cli.github.com) (`gh`), signed in, like the CI marks below. Git Lines only reads: it never
+creates, reviews or merges a pull request. The list shows the 50 most recently updated.
 
 ## CI check marks
 

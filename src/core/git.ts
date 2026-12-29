@@ -17,6 +17,8 @@ export interface LogCommit {
 	/** Commit date, unix seconds: the order `--date-order` sorts by, used for date groups. */
 	committed: number
 	subject: string
+	/** GitLab merge request number, which GitLab writes below the subject. */
+	mr?: number
 }
 
 export interface RefInfo {
@@ -39,7 +41,7 @@ export interface FileChange {
 	unstaged?: boolean
 }
 
-export const LOG_FORMAT = `--format=%H${FIELD}%P${FIELD}%an${FIELD}%ae${FIELD}%at${FIELD}%ct${FIELD}%s${RECORD}`
+export const LOG_FORMAT = `--format=%H${FIELD}%P${FIELD}%an${FIELD}%ae${FIELD}%at${FIELD}%ct${FIELD}%s${FIELD}%b${RECORD}`
 
 export interface LogOptions {
 	max: number
@@ -73,7 +75,8 @@ export function parseLog(out: string): LogCommit[] {
 		const rec = raw.replace(/^\n/, '')
 		if (!rec) continue
 		const [hash, parents, author, email, date, committed, ...rest] = rec.split(FIELD)
-		const subject = rest.join(FIELD)
+		const [subject = '', body = ''] = rest
+		const mr = /^See merge request \S*!(\d+)\s*$/m.exec(body)
 		if (!hash) continue
 		commits.push({
 			hash,
@@ -82,7 +85,8 @@ export function parseLog(out: string): LogCommit[] {
 			email: email ?? '',
 			date: Number(date) || 0,
 			committed: Number(committed) || Number(date) || 0,
-			subject
+			subject,
+			...(mr ? { mr: Number(mr[1]) } : {})
 		})
 	}
 	return commits

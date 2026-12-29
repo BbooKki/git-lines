@@ -57,8 +57,8 @@ export function checksQuery(owner: string, name: string, shas: readonly string[]
 
 interface Node { name?: string; status?: string; conclusion?: string | null; detailsUrl?: string | null; context?: string; state?: string; targetUrl?: string | null }
 
-const overall = (state: string): CommitChecks['state'] => (state === 'SUCCESS' ? 'success' : state === 'FAILURE' || state === 'ERROR' ? 'failure' : 'pending')
-const webUrl = (url: string | null | undefined) => (url && /^https:\/\/\S+$/.test(url) ? url : null)
+export const overall = (state: string): CommitChecks['state'] => (state === 'SUCCESS' ? 'success' : state === 'FAILURE' || state === 'ERROR' ? 'failure' : 'pending')
+export const webUrl = (url: string | null | undefined) => (url && /^https:\/\/\S+$/.test(url) ? url : null)
 
 function toCheck(n: Node): Check {
 	if (n.context !== undefined) return { name: n.context, state: overall(n.state ?? ''), url: webUrl(n.targetUrl) }

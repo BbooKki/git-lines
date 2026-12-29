@@ -405,4 +405,25 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 @container (max-width: 460px) { .gl-name-folder, .gl-name-words { display: none; } .gl-pill:has(.gl-name-key) { flex: none; min-width: 0; } }
 @container (max-width: 520px) { .gl-x-fhint { visibility: hidden; } }
 @container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) var(--ci, ); } .gl-cell-date, .gl-grip-date { display: none !important; } }
+/* Open pull requests are outlined or tinted; merged ones keep the filled badge. */
+.gl .gl-pr { --pr: var(--orca-muted-foreground); background: none !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pr) 55%, transparent); color: color-mix(in srgb, var(--pr) 30%, var(--fg-strong)); }
+.gl .gl-pr-draft { color: var(--orca-muted-foreground); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pr) 30%, transparent); }
+.gl .gl-pr-approved { --pr: #2ea043; background: color-mix(in srgb, var(--pr) 16%, transparent) !important; }
+.gl .gl-pr-changes { --pr: #d29922; background: color-mix(in srgb, var(--pr) 16%, transparent) !important; }
+.gl-pr-word { font-weight: 400; opacity: .85; }
+.gl-pr-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; }
+.gl-pr-detail > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; } .gl-pr-detail > .gl-btn { flex: 0 1 auto; overflow: hidden; }
+.gl-toolbar .gl-sync > .gl-prs-btn.gl-btn { width: auto; padding: 0 9px; gap: 5px; }
+.gl-prs-btn > .gl-count { background: color-mix(in srgb, var(--orca-foreground) 16%, transparent); color: var(--fg-strong); }
+.gl-prs-state { color: var(--orca-muted-foreground); }
+.gl-prs-open { color: inherit; }
+.gl-prs-approved { color: color-mix(in srgb, #2ea043 70%, var(--fg-strong)); }
+.gl-prs-changes { color: color-mix(in srgb, #d29922 70%, var(--fg-strong)); }
+.gl-prs-row { display: flex; align-items: center; gap: 2px; padding-right: 4px; } .gl-prs-row > .gl-run { flex: 1; min-width: 0; } .gl-prs-row > .gl-btn { flex: none; }
+/* The branch gives way first, so where the pull request goes stays readable. */
+.gl-run-main .gl-prs-sub { display: flex; gap: 4px; }
+.gl-prs-sub > span { overflow: hidden; text-overflow: ellipsis; }
+.gl-prs-by { flex: none; max-width: 50%; } .gl-prs-branch { flex: 0 1 auto; min-width: 0; } .gl-prs-base { flex: none; max-width: 40%; }
+/* Beside a pull request, the cloud icon says nothing new: that branch is on the remote. */
+@container (max-width: 680px) { .gl-row .gl-pr-word { display: none; } .gl-row .gl-pill-repeat:has(~ .gl-pr) { display: none; } }
 `

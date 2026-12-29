@@ -4,6 +4,7 @@ import fs, { type FSWatcher } from 'node:fs'
 import path from 'node:path'
 import { BRANCHES_ARGS, parseBranches, type Branch } from './branches.ts'
 import { DEFAULT_PROTECTED, commands, protectionProblem, validate, type Action, type InProgress } from './actions.ts'
+import { parsePulls, pullsQuery, type PullList } from './prs.ts'
 import { checksQuery, githubRepo, parseChecks, parseRuns, CHECK_BATCH, MAX_CHECKED, MAX_RUNS, type ChecksByCommit, type CommitChecks, type Run } from './checks.ts'
 import { BIG_FILE, addedLines, isSecretFile, secretInText, type CommitRisk } from './commit_check.ts'
 import { escapeRegex, looksLikeHash } from './format.ts'
@@ -175,13 +176,15 @@ export interface RepoPage {
 	untracked: number
 	more: boolean
 	inProgress: InProgress | null
+	/** Has a remote on github.com. */
+	github: boolean
 }
 
 export async function loadRepo(
 	input: { repo: string; branches: string[]; remotes: boolean; max: number; skip: number },
 	protectedPatterns: readonly string[] = DEFAULT_PROTECTED
 ): Promise<RepoPage | { error: string }> {
-	const [log, refs, head, branch, status, upstream, counts, remotes, stashes] = await Promise.all([
+	const [log, refs, head, branch, status, upstream, counts, remotes, stashes, urls] = await Promise.all([
 		git(logArgs({ ...input, max: input.max + 1 }), input.repo),
 		git(REFS_ARGS, input.repo),
 		git(['rev-parse', '--verify', '-q', 'HEAD'], input.repo),
@@ -190,7 +193,8 @@ export async function loadRepo(
 		git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], input.repo),
 		git(['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], input.repo),
 		git(['remote'], input.repo),
-		git(STASH_ARGS, input.repo)
+		git(STASH_ARGS, input.repo),
+		git(['config', '--get-regexp', '^remote\\..*\\.url$'], input.repo)
 	])
 	const [ahead, behind] = counts.ok ? counts.out.trim().split(/\s+/).map(Number) : [0, 0]
 	if (!log.ok && head.ok) return { error: log.err }
@@ -213,7 +217,8 @@ export async function loadRepo(
 		uncommitted: changed.length,
 		untracked: changed.filter((f) => f.status === 'U').length,
 		more,
-		inProgress: await inProgress(input.repo)
+		inProgress: await inProgress(input.repo),
+		github: urls.out.split('\n').some((line) => githubRepo(line.slice(line.indexOf(' ') + 1)) !== null)
 	}
 }
 
@@ -440,6 +445,26 @@ export async function loadRuns(repo: string, fresh = false, ask: GhQuery = askRu
 		return runs
 	} catch {
 		return hit?.runs ?? []
+	}
+}
+
+const pullCache = new Map<string, { at: number; list: PullList }>()
+
+/** Open pull requests, or null when GitHub can't be asked, for the same reasons as loadChecks. */
+export async function loadPulls(repo: string, fresh = false, ask: GhQuery = askGh): Promise<PullList | null> {
+	const github = await githubRemote(repo)
+	if (!github) return null
+	const slug = `${github.owner}/${github.name}`
+	const hit = pullCache.get(slug)
+	if (!fresh && hit && Date.now() - hit.at < WAITING_TTL) return hit.list
+	const res = await ask(pullsQuery(github.owner, github.name), repo)
+	if (!res.ok) return hit?.list ?? null
+	try {
+		const list = parsePulls(res.out)
+		pullCache.set(slug, { at: Date.now(), list })
+		return list
+	} catch {
+		return hit?.list ?? null
 	}
 }
 

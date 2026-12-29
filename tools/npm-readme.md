@@ -17,6 +17,7 @@ Run it inside any git repository, or pass a folder: `npx git-lines ~/projects/my
 - **Works next to any editor or AI tool:** open it in a second terminal tab
 - **Read:** branches, tags, stashes, commit details, files and diffs; search by message, author or hash
 - **Do:** commit, stage, stash, check out, branch, tag, merge, rebase, cherry-pick, revert, reset, fetch, pull, push
+- **Open pull requests:** `v` lists them with review state and checks; `Enter` opens one on GitHub
 - **CI at a glance:** ✓ ✗ ● beside each commit GitHub has checked, and a list of the latest workflow runs. Needs the
   [GitHub CLI](https://cli.github.com) signed in; `--ci=off` turns it off
 - **Careful:** shows the exact command and asks before it runs (`p` and `P` skip that only for a plain fast-forward), warns before committing secrets or very large files, and never
@@ -37,6 +38,7 @@ Run it inside any git repository, or pass a folder: `npx git-lines ~/projects/my
 | `s` | Settings: graph colors (try `mono`), CI marks and more; remembered |
 | `b` / `o` | This branch only / show or hide remote branches |
 | `i` / `w` | Show or hide CI marks / latest workflow runs |
+| `v` | Open pull requests on GitHub |
 | `f` / `r` | Fetch / refresh |
 | `?` / `q` | Help / quit |
 

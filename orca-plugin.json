@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-lines",
   "name": "Git Lines",
-  "version": "0.21.1",
+  "version": "0.22.0",
   "description": "A commit graph for Orca: branches as colored lines, commit details, committing with a warning before risky commits, and quick actions.",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -115,7 +115,7 @@
       {
         "key": "showPullRequests",
         "title": "Show pull-request numbers",
-        "description": "Show the #123 badge on pull-request merge rows. Off leaves just the branch name; the rows stay. The PR button in the toolbar changes it too.",
+        "description": "Show the #123 badges on the commits of open and merged pull requests. Off leaves the rows without them; the PR button keeps its list.",
         "type": "boolean",
         "default": true
       },
@@ -129,7 +129,7 @@
       {
         "key": "ciMarks",
         "title": "Where CI marks go",
-        "description": "column: in their own narrow column. inline: next to the commit message. off: never ask GitHub, so no marks, no CI button and no Actions button. Needs the GitHub CLI (gh) signed in.",
+        "description": "column: in their own narrow column. inline: next to the commit message. off: never ask GitHub, so no marks, no CI button, no Actions button and no open pull requests. Needs the GitHub CLI (gh) signed in.",
         "type": "string",
         "enum": ["column", "inline", "off"],
         "default": "column"

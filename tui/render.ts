@@ -4,7 +4,8 @@ import { SETTINGS, settingWord, type Settings } from './settings.ts'
 import { DEFAULT_HEAD_DOT, type HeadDot } from '../src/core/head_dot.ts'
 import { themeColor, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_PROTECTED, isProtected } from '../src/core/actions.ts'
-import { buildFileTree, dateGroup, mergeInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from '../src/core/format.ts'
+import { PULL_SHORT, PULL_WORD, pullBy, pullsAt, type Pull, type PullList, type PullState } from '../src/core/prs.ts'
+import { buildFileTree, dateGroup, landedInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from '../src/core/format.ts'
 import type { Branch } from '../src/core/branches.ts'
 import { UNCOMMITTED, type CommitInfo, type FileChange, type LogCommit, type RefInfo, type StashEntry } from '../src/core/git.ts'
 import { SIDE, layoutGraph, type Row } from '../src/core/graph.ts'
@@ -131,6 +132,8 @@ export function renderConnector(_row: Row, _nextRow: Row | undefined, _graphWidt
 }
 
 const checkHex = (state: CheckState) => (graphTheme === 'mono' ? MONO_CHECK_HEX : CHECK_HEX)[state]
+const PULL_HEX: Record<PullState, string> = { draft: MUTED_HEX, open: TEXT_HEX, approved: '#2ea043', changes: '#d29922' }
+const pullHex = (state: PullState) => (graphTheme === 'mono' ? (state === 'draft' ? MUTED_HEX : TEXT_HEX) : PULL_HEX[state])
 /** A failure is the brightest mark, not a red one. */
 const MONO_CHECK_HEX = { success: MUTED_HEX, failure: TEXT_HEX, pending: MUTED_HEX, skipped: MUTED_HEX } as const
 const CHECK_HEX = { success: '#2ea043', failure: '#f85149', pending: '#d29922', skipped: '#8b949e' } as const
@@ -250,11 +253,12 @@ export interface GraphViewOptions {
 	important?: readonly string[]
 	headDot?: HeadDot
 	checks?: ChecksByCommit
+	pulls?: PullList | null
 	ciPlace?: CiPlace
 }
 
 export function renderGraphView(
-	page: Pick<RepoPage, 'commits' | 'refs' | 'head' | 'stashes' | 'uncommitted'>,
+	page: Pick<RepoPage, 'commits' | 'refs' | 'head' | 'stashes' | 'uncommitted'> & { github?: boolean },
 	opts: GraphViewOptions
 ): GraphViewOutput {
 	const { width, selectedIndex, mode } = opts
@@ -357,13 +361,17 @@ export function renderGraphView(
 		const ciCell = column ? ciMark || ' ' : ''
 
 		// The message keeps up to 60% of the row; labels take what it leaves, and at least enough for a short name.
-		const mi = mergeInfo(c.subject)
+		const mi = item.stash ? null : landedInfo(c, page.github === true)
 		const subjectWidth = visibleWidth(mi ? `${mi.badge} ${mi.branch}` : c.subject)
-		const extras = [headBadge, column ? '' : ciMark].filter(Boolean)
-		const extrasWidth = extras.reduce((n, p) => n + visibleWidth(p) + 1, 0)
-		const labelRoom = Math.max(content - Math.min(subjectWidth, Math.ceil(content * 0.6)) - 2, Math.min(20, Math.floor(content / 2))) - extrasWidth
+		const at = pullsAt(opts.pulls ?? null, c.hash)
+		const badges = (words: boolean) => at.map((p) => style(`PR #${p.number}${words ? ` ${PULL_SHORT[p.state].toLowerCase()}` : ''}`, mode, fg(pullHex(p.state), mode), p.state === 'draft' ? '' : BOLD))
+		const widthOf = (parts: string[]) => parts.reduce((n, p) => n + visibleWidth(p) + 1, 0)
+		const room = Math.max(content - Math.min(subjectWidth, Math.ceil(content * 0.6)) - 2, Math.min(20, Math.floor(content / 2))) - widthOf([headBadge, column ? '' : ciMark].filter(Boolean))
+		// The state in words only when the branch name keeps its place; the list (v) always has them.
+		const prs = badges(room - widthOf(badges(true)) >= 22)
+		const labelRoom = room - widthOf(prs)
 		const refPills = renderRefPills(labelRoom, c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode, opts.important)
-		const pills = [headBadge, refPills, column ? '' : ciMark].filter(Boolean).join(' ')
+		const pills = [headBadge, refPills, ...prs, column ? '' : ciMark].filter(Boolean).join(' ')
 
 		const metaParts = [
 			padRight(truncateText(c.author, 12), 12),
@@ -376,7 +384,7 @@ export function renderGraphView(
 		if (mi) {
 			const badge = style(truncateText(mi.badge, availSubject), mode, fg(BADGE_PR_HEX, mode), BOLD)
 			const branchWidth = availSubject - (mi.badge.length + 1)
-			const branchText = style(truncateText(mi.branch, branchWidth), mode, fg(MUTED_HEX, mode), DIM)
+			const branchText = mi.title ? style(truncateText(mi.branch, branchWidth), mode, fg(TEXT_HEX, mode)) : style(truncateText(mi.branch, branchWidth), mode, fg(MUTED_HEX, mode), DIM)
 			subjectStyled = branchWidth > 0 ? `${badge} ${branchText}` : badge
 		} else {
 			subjectStyled = style(truncateText(c.subject, availSubject), mode, fg(TEXT_HEX, mode))
@@ -448,7 +456,7 @@ export function renderDetailsView(
 	info: CommitInfo | null,
 	files: FileChange[],
 	refs: RefInfo,
-	opts: { width: number; selectedFileIndex: number; mode: ColorMode; checks?: CommitChecks }
+	opts: { width: number; selectedFileIndex: number; mode: ColorMode; checks?: CommitChecks; pulls?: readonly Pull[] }
 ): DetailsViewOutput {
 	const { width, selectedFileIndex, mode } = opts
 	const lines: string[] = []
@@ -473,6 +481,10 @@ export function renderDetailsView(
 		lines.push(` ${style('Date:    ', mode, fg(MUTED_HEX, mode), BOLD)} ${style(dateStr, mode, fg(TEXT_HEX, mode))}`)
 		if (refNames.length > 0) {
 			lines.push(` ${style('Branches:', mode, fg(MUTED_HEX, mode), BOLD)} ${style(refNames.join(', '), mode, fg(LANE_HEX[0], mode))}`)
+		}
+		for (const p of opts.pulls ?? []) {
+			const start = ` ${style('PR:      ', mode, fg(MUTED_HEX, mode), BOLD)} ${style(`#${p.number} ${PULL_WORD[p.state].toLowerCase()}`, mode, fg(pullHex(p.state), mode), BOLD)} `
+			lines.push(`${start}${style(truncateText(`${p.title} → ${p.base}`, Math.max(10, width - visibleWidth(start) - 1)), mode, fg(TEXT_HEX, mode))}`)
 		}
 		lines.push('')
 		for (const bLine of info.body.trimEnd().split('\n')) {
@@ -618,6 +630,25 @@ export function renderRunsView(runs: readonly Run[], opts: { width: number; sele
 	return lines
 }
 
+/** Two lines per pull request, like the runs. */
+export function renderPullsView(list: PullList | null, opts: { width: number; selected: number; mode: ColorMode; now?: number; loading?: boolean }): string[] {
+	const { width, selected, mode } = opts
+	const room = Math.max(10, width - 5)
+	const lines = [` ${style('Open pull requests', mode, fg(HEADER_HEX, mode), BOLD)}`, '']
+	if (!list?.pulls.length) lines.push(`  ${style(opts.loading ? 'Loading…' : list ? 'No open pull requests.' : 'Nothing to show. Needs a GitHub remote and the GitHub CLI signed in.', mode, fg(MUTED_HEX, mode))}`)
+	list?.pulls.forEach((p, i) => {
+		const word = PULL_WORD[p.state]
+		const title = truncateText(p.title, Math.max(5, room - word.length - 2))
+		lines.push(`${i === selected ? '›' : ' '} ${p.ci ? style(CHECK_GLYPH[p.ci], mode, fg(checkHex(p.ci), mode), BOLD) : ' '} ${style(title, mode, fg(TEXT_HEX, mode), i === selected ? BOLD : '')}  ${style(word, mode, fg(pullHex(p.state), mode))}`)
+		// The branch gives way first, so where the pull request goes stays readable.
+		const start = `${pullBy(p)} · `, end = ` → ${p.base} · ${shortTime(p.updated, opts.now ?? Date.now())}`
+		lines.push(`    ${style(truncateText(`${start}${truncateText(p.branch, Math.max(6, room - visibleWidth(start) - visibleWidth(end)))}${end}`, room), mode, fg(MUTED_HEX, mode))}`)
+	})
+	const rest = (list?.total ?? 0) - (list?.pulls.length ?? 0)
+	if (rest > 0) lines.push('', `    ${style(`and ${rest} older`, mode, fg(MUTED_HEX, mode))}`)
+	return lines
+}
+
 /** The strip above the footer; the graph stays visible over it, so every change shows at once. */
 export function renderSettingsBar(values: Settings, selected: number, width: number, mode: ColorMode): string[] {
 	const label = Math.max(...SETTINGS.map((s) => s.label.length))
@@ -656,6 +687,7 @@ export function renderHelpView(mode: ColorMode, graphMode: GraphMode = 'text', u
 		['i', 'Show / hide CI marks'],
 		['', `${CHECK_GLYPH.success} passed  ${CHECK_GLYPH.failure} failed  ${CHECK_GLYPH.pending} running: automatic checks on GitHub`],
 		['r', 'Refresh repository'],
+		['v', 'Open pull requests on GitHub'],
 		['w', 'Latest workflow runs (Actions)'],
 		['s', 'Settings: graph colors, CI marks and more'],
 		['M', 'Load more commits'],
@@ -817,7 +849,7 @@ const VERSION_HINT_ROOM = 36
 
 export function renderFooterBar(
 	opts: {
-		view: 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'settings' | 'branches' | 'search-input' | 'actions' | 'confirm' | 'prompt'
+		view: 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'pulls' | 'settings' | 'branches' | 'search-input' | 'actions' | 'confirm' | 'prompt'
 		statusText: string
 		searchDraft?: string
 		version?: string
@@ -850,9 +882,10 @@ export function renderFooterBar(
  * first) so the last two (`? help`, `q quit` on most screens) always stay: help is how people find everything else.
  */
 const FOOTER_HINTS: Record<Exclude<Parameters<typeof renderFooterBar>[0]['view'], 'search-input'>, string[]> = {
-	graph: ['↑↓/jk move', 'Enter details', 'a actions', '/ search', 'B branches', 'p/P pull/push', 's settings', 'h HEAD', 'b this branch', 'y copy hash', 'w runs', 'd diff', 'o remotes', 'r refresh', '? help', 'q quit'],
+	graph: ['↑↓/jk move', 'Enter details', 'a actions', '/ search', 'B branches', 'p/P pull/push', 's settings', 'h HEAD', 'b this branch', 'y copy hash', 'v PRs', 'w runs', 'd diff', 'o remotes', 'r refresh', '? help', 'q quit'],
 	settings: ['↑↓/jk choose', '←→ change', 'Esc done', 'q quit'],
 	branches: ['Type to find', '↑↓ choose', 'Enter show in graph', 'Tab check out', 'Esc back'],
+	pulls: ['↑↓/jk move', 'Enter open on GitHub', 'g show in graph', 'r refresh', 'Esc back', 'q quit'],
 	runs: ['↑↓/jk move', 'Enter open on GitHub', 'r refresh', 'Esc back', 'q quit'],
 	details: ['↑↓/jk file', 'Enter/d diff', 'a actions', 'Esc back', '? help', 'q quit'],
 	diff: ['↑↓/jk scroll', 'n/p next/prev file', 'Esc back', '? help', 'q quit'],

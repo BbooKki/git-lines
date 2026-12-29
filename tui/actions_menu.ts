@@ -3,6 +3,7 @@ import {
 	DEFAULT_PROTECTED, describe, isDestructive, protectionProblem,
 	type Action, type InProgress
 } from '../src/core/actions.ts'
+import { pullsAt, type PullList } from '../src/core/prs.ts'
 import { CHECK_GLYPH, rowChecks, type ChecksByCommit } from '../src/core/checks.ts'
 import type { FileChange, RefInfo, StashEntry } from '../src/core/git.ts'
 import type { ListItem } from './render.ts'
@@ -66,6 +67,7 @@ export interface ActionMenuContext {
 	inProgress: InProgress | null
 	protectedPatterns?: readonly string[]
 	checks?: ChecksByCommit
+	pulls?: PullList | null
 }
 
 function actionEntry(
@@ -232,6 +234,9 @@ export function buildActionMenu(ctx: ActionMenuContext): MenuEntry[] {
 	}
 
 	if (ctx.item?.kind === 'commit') {
+		for (const p of pullsAt(ctx.pulls ?? null, ctx.item.hash)) {
+			if (p.url) entries.push({ kind: 'openUrl', group: 'Pull request', label: `Open PR #${p.number} on GitHub`, url: p.url, command: p.url, destructive: false, blocked: null })
+		}
 		for (const check of (ctx.checks && ctx.item.commit ? rowChecks(ctx.item.commit, ctx.checks)?.checks : null) ?? []) {
 			if (check.url) entries.push({ kind: 'openUrl', group: 'Checks', label: `Open ${CHECK_GLYPH[check.state]} ${check.name}`, url: check.url, command: check.url, destructive: false, blocked: null })
 		}

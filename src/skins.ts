@@ -185,6 +185,8 @@ ${MONO}[data-scheme="light"] .gl-pill-current::before { background: var(--orca-p
 ${MONO}[data-scheme="light"] .gl-badge:not(.gl-badge-wip) { background: color-mix(in srgb, var(--orca-foreground) 10%, transparent); }
 ${MONO} .gl-mark-success { --mark: var(--orca-muted-foreground); }
 ${MONO} .gl-mark-failure { --mark: var(--fg-strong); } ${MONO} .gl-mark-pending { --mark: var(--wip); }
+${MONO} .gl .gl-pr-approved { --pr: var(--fg-strong); } ${MONO} .gl .gl-pr-changes { --pr: var(--fg-strong); background: none !important; outline: 1.5px solid var(--fg-strong); outline-offset: -1.5px; }
+${MONO} .gl-prs-approved { color: inherit; } ${MONO} .gl-prs-changes { color: var(--fg-strong); font-weight: 600; }
 ${MONO} .gl-runs-btn[data-state="failure"]::after { background: var(--fg-strong); } ${MONO} .gl-runs-btn[data-state="pending"]::after { background: var(--wip); }
 `
 

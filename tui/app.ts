@@ -5,7 +5,7 @@ import { DEFAULT_PROTECTED, describe, isDestructive, isProtected, protectionProb
 import type { CommitRisk } from '../src/core/commit_check.ts'
 import type { CommitInfo, FileChange } from '../src/core/git.ts'
 import {
-	RepoWatcher, checkAction, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, listBranches, loadChecks, loadRepo, loadRuns, openUrl, runAction, searchCommits, uncommittedFiles,
+	RepoWatcher, checkAction, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, listBranches, loadChecks, loadPulls, loadRepo, loadRuns, openUrl, runAction, searchCommits, uncommittedFiles,
 	type RepoPage
 } from '../src/core/runner.ts'
 import { buildActionMenu, buildQuickButtons, type MenuEntry, type QuickButton } from './actions_menu.ts'
@@ -17,7 +17,7 @@ import {
 } from './image_graph.ts'
 import {
 	buildItems, highlightRow, renderActionMenuView, renderButtonBar, renderConfirmView, renderDetailsView, renderDiffView,
-	renderBranchesView, renderFooterBar, renderGraphView, renderHeaderBar, renderHelpView, renderRunsView, renderSettingsBar, setGraphTheme, renderInputPromptView,
+	renderBranchesView, renderFooterBar, renderGraphView, renderHeaderBar, renderHelpView, renderPullsView, renderRunsView, renderSettingsBar, setGraphTheme, renderInputPromptView,
 	type ButtonBarOutput, type GraphViewOutput, type ListItem
 } from './render.ts'
 import type { Update } from './update_check.ts'
@@ -26,9 +26,10 @@ import { findBranches, type Branch } from '../src/core/branches.ts'
 import { UNCOMMITTED } from '../src/core/git.ts'
 import { SETTINGS, saveSetting, stepValue, type Settings } from './settings.ts'
 import type { GraphTheme } from '../src/core/themes.ts'
+import { pullsAt, type Pull, type PullList } from '../src/core/prs.ts'
 import { checkShas, labelledShas, rowChecks, type CiPlace, type ChecksByCommit, type Run } from '../src/core/checks.ts'
 
-type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'settings' | 'branches' | 'actions' | 'confirm' | 'prompt'
+type ViewMode = 'graph' | 'details' | 'diff' | 'help' | 'runs' | 'pulls' | 'settings' | 'branches' | 'actions' | 'confirm' | 'prompt'
 
 interface DetailsState {
 	hash: string
@@ -284,6 +285,29 @@ export async function runTui(
 		runSelected = Math.min(runSelected, Math.max(0, runs.length - 1))
 		if (state.view === 'runs') render()
 	}
+	let pulls: PullList | null = null
+	let pullsLoaded = false
+	let pullSelected = 0
+	let pullScroll = 0
+	const refreshPulls = async (fresh = false) => {
+		if (settings.ci === 'off') return
+		const found = await loadPulls(repo, fresh)
+		if (cleanedUp) return
+		const same = pullsLoaded && JSON.stringify(found) === JSON.stringify(pulls)
+		pulls = found
+		pullsLoaded = true
+		pullSelected = Math.min(pullSelected, Math.max(0, (pulls?.pulls.length ?? 0) - 1))
+		if (same) return
+		state.graphCache = null
+		state.imageStripCache = null
+		render()
+	}
+	const openPull = async (p: Pull) => {
+		if (!p.url) return
+		const { error } = await openUrl(p.url)
+		if (error) state.error = error
+		else state.notice = 'Opened in the browser'
+	}
 	const refreshChecks = async (fresh = false) => {
 		const page = state.page
 		if (!page || cleanedUp || settings.ci === 'off') return
@@ -335,7 +359,7 @@ export async function runTui(
 			return c.output
 		}
 		// Render with selectedIndex: -1 once so scrolling only highlights the active row.
-		const base = { width, selectedIndex: -1, mode: state.mode, showRemotes: state.remotes, important: page.protected, headDot: settings.headDot, checks, ciPlace: showCi ? settings.ci : 'off' }
+		const base = { width, selectedIndex: -1, mode: state.mode, showRemotes: state.remotes, important: page.protected, headDot: settings.headDot, checks, pulls, ciPlace: showCi ? settings.ci : 'off' }
 		let output = renderGraphView(page, base)
 		let graphMode: GraphMode = 'text'
 		if (wantImage && state.cellSize) {
@@ -450,6 +474,10 @@ export async function runTui(
 			bodyLines = renderRunsView(runs, { loading: !runsLoaded && settings.ci !== 'off', width, selected: runSelected, mode: state.mode })
 			runScroll = keepInView(runScroll, 3 + runSelected * 2, bodyHeight, bodyLines.length)
 			scroll = runScroll
+		} else if (state.view === 'pulls') {
+			bodyLines = renderPullsView(pulls, { loading: !pullsLoaded && settings.ci !== 'off', width, selected: pullSelected, mode: state.mode })
+			pullScroll = keepInView(pullScroll, 3 + pullSelected * 2, bodyHeight, bodyLines.length)
+			scroll = pullScroll
 		} else if (state.view === 'branches' && state.branches) {
 			const b = state.branches
 			const found = shownBranches()
@@ -473,6 +501,7 @@ export async function runTui(
 				width,
 				selectedFileIndex: state.details.selectedFile,
 				mode: state.mode,
+				pulls: state.details.info ? pullsAt(pulls, state.details.info.hash) : [],
 				checks: state.details.info ? rowChecks({ ...state.details.info, subject: state.details.info.body.split('\n')[0] }, checks) ?? undefined : undefined
 			})
 			bodyLines = out.lines
@@ -599,6 +628,7 @@ export async function runTui(
 		state.graphCache = null
 		state.imageStripCache = null
 		void refreshChecks()
+		void refreshPulls()
 		state.items = buildItems(state.page)
 		state.selected = Math.min(state.selected, Math.max(0, state.items.length - 1))
 		if (state.selectHeadOnLoad) {
@@ -766,6 +796,7 @@ export async function runTui(
 			file,
 			headBranch: state.page.head.branch,
 			checks,
+			pulls,
 			remotes: state.page.remotes,
 			refs: state.page.refs,
 			stashes: state.page.stashes,
@@ -862,7 +893,7 @@ export async function runTui(
 			res = done
 		} else {
 			res = await fetchAll(state.repo)
-			if (!res.error) void refreshChecks(true)
+			if (!res.error) { void refreshChecks(true); void refreshPulls(true) }
 		}
 		state.loading = false
 		if (res.error) {
@@ -1032,7 +1063,7 @@ export async function runTui(
 		Object.assign(settings, { [s.key]: value })
 		const problem = opts.settingsFile ? saveSetting(opts.settingsFile, s.key, value) : null
 		if (s.key === 'theme') setGraphTheme(settings.theme)
-		if (s.key === 'ci') { showCi = true; if (settings.ci !== 'off') void refreshChecks() }
+		if (s.key === 'ci') { showCi = true; if (settings.ci !== 'off') { void refreshChecks(); void refreshPulls() } else pulls = null }
 		if (s.key === 'remotes') { state.remotes = settings.remotes; await reload() }
 		state.graphCache = null
 		state.imageStripCache = null
@@ -1143,6 +1174,21 @@ export async function runTui(
 			else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') settingRow = Math.max(0, settingRow - 1)
 			else if (['\x1b[C', '\x1bOC', 'l', ' ', '\r', '\n'].includes(key)) await changeSetting(1)
 			else if (['\x1b[D', '\x1bOD', 'h'].includes(key)) await changeSetting(-1)
+			return true
+		}
+
+		if (state.view === 'pulls') {
+			const p = pulls?.pulls[pullSelected]
+			if (key === '\x1b' || key === 'v') state.view = 'graph'
+			else if (key === 'j' || key === '\x1b[B' || key === 'wheel-down') pullSelected = Math.min(Math.max(0, (pulls?.pulls.length ?? 0) - 1), pullSelected + 1)
+			else if (key === 'k' || key === '\x1b[A' || key === 'wheel-up') pullSelected = Math.max(0, pullSelected - 1)
+			else if (key === 'r') void refreshPulls(true)
+			else if (p && (key === '\r' || key === '\n')) await openPull(p)
+			else if (p && key === 'g') {
+				const idx = state.items.findIndex((i) => i.hash === p.hash)
+				if (idx < 0) state.notice = 'Its commit is not in the loaded history'
+				else { state.selected = idx; state.view = 'graph' }
+			}
 			return true
 		}
 
@@ -1337,6 +1383,9 @@ export async function runTui(
 			}
 		} else if (key === 's') {
 			state.view = 'settings'
+		} else if (key === 'v') {
+			state.view = 'pulls'
+			void refreshPulls(true)
 		} else if (key === 'w') {
 			state.view = 'runs'
 			void refreshRuns(true)
@@ -1357,6 +1406,7 @@ export async function runTui(
 		} else if (key === 'r' || key === 'R') {
 			await reload()
 			void refreshChecks(true)
+			void refreshPulls(true)
 			if (!state.error) state.notice = 'Refreshed'
 			render()
 			return false

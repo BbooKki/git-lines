@@ -1,11 +1,12 @@
 // Git Lines panel: an HTML panel drawn with plain DOM and SVG.
 import { SIDE, layoutGraph, type Row } from './core/graph'
 import { CHECK_GLYPH, CHECK_WORD, checkShas, checkSummary, duration, labelledShas, parseCiPlace, rowChecks, runsState, type Run, type ChecksByCommit, type CiPlace, type CommitChecks } from './core/checks'
+import { PULL_SHORT, PULL_WORD, pullBy, pullsAt, type Pull, type PullList } from './core/prs'
 import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { LANE_W, dragGraph, graphWidth, naturalGraphWidth, type GraphChoice } from './columns'
 import { STYLES } from './styles'
-import { authorSuggestions, buildFileTree, dateGroup, mergeInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
+import { authorSuggestions, buildFileTree, dateGroup, landedInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { DEFAULT_HEAD_DOT, HEAD_DOTS, parseHeadDot, type HeadDot } from './core/head_dot'
 import { APPEARANCES, DEFAULT_PANEL_THEME, GRAPH_CHOICES, moveOldMono, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
@@ -147,8 +148,14 @@ const remotesBtn = btn('Remotes', { icon: 'cloud', variant: 'ghost', title: 'Sho
 const ciBtn = btn('', { icon: 'ci', variant: 'ghost', title: 'Show or hide CI results (✓ ✗ ●)' })
 ciBtn.setAttribute('aria-pressed', 'true')
 ciBtn.hidden = true
-const prBtn = btn('', { icon: 'pr', variant: 'ghost', title: 'Show or hide the pull-request number badges (#123)' })
-prBtn.setAttribute('aria-pressed', 'true')
+// Open pull requests; hidden where GitHub can't be asked.
+let pulls: PullList | null = null
+const prBtn = btn('PR', { icon: 'pr', variant: 'ghost', onClick: () => openPulls() })
+prBtn.classList.add('gl-prs-btn')
+prBtn.setAttribute('aria-haspopup', 'dialog')
+prBtn.hidden = true
+const prCount = h('span', { class: 'gl-count' })
+prBtn.append(prCount)
 remotesBtn.setAttribute('aria-pressed', 'true')
 const fetchBtn = btn('Fetch', { icon: 'fetch', title: 'Fetch: download new commits and branches from the remote. Never changes your files. (git fetch --all --prune)' })
 const refreshBtn = btn('', { icon: 'refresh', variant: 'ghost', title: 'Refresh' })
@@ -193,7 +200,7 @@ fetchBtn.classList.add('gl-collapsible-late'); pullBtn.classList.add('gl-collaps
 toolbar.append(
 	pickerOf(repoSelect, 'folder'), pickerOf(branchSelect, 'branch'),
 	h('label', { class: 'gl-search-wrap' }, icon('search', 13), searchBox),
-	h('div', { class: 'gl-view-cluster' }, filterBtn, ciBtn, prBtn, remotesBtn), h('div', { class: 'gl-sync' }, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), runsBtn, refreshBtn, settingsBtn)
+	h('div', { class: 'gl-view-cluster' }, filterBtn, ciBtn, remotesBtn), h('div', { class: 'gl-sync' }, h('div', { class: 'gl-btn-cluster' }, fetchBtn, pullBtn, pushBtn), prBtn, runsBtn, refreshBtn, settingsBtn)
 )
 
 // ---------- data loading ----------
@@ -258,6 +265,7 @@ async function reload(more = false, visible = false): Promise<void> {
 		if (visible || (was?.repo === position.repo && was.at !== position.at)) playArrow()
 		void refreshChecks(visible)
 		void refreshRuns(visible)
+		void refreshPulls(visible)
 	}
 	if (reloadAgain) { reloadAgain = false; await reload() }
 }
@@ -347,11 +355,82 @@ function openRuns(): void {
 	})
 	menu = h('div', { class: 'gl-menu gl-runs', role: 'dialog', 'aria-label': 'Latest workflow runs' }, h('div', { class: 'gl-runs-head' }, 'Actions'), ...rows)
 	root.append(menu)
-	const at = runsBtn.getBoundingClientRect()
-	menu.style.top = `${at.bottom + 4}px`
-	menu.style.left = `${Math.max(4, Math.min(at.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 4))}px`
-	menu.style.maxHeight = `${window.innerHeight - at.bottom - 12}px`
+	placeUnder(runsBtn, menu)
 	void refreshRuns(true)
+}
+
+function placeUnder(button: HTMLElement, el: HTMLElement): void {
+	const at = button.getBoundingClientRect()
+	el.style.top = `${at.bottom + 4}px`
+	el.style.left = `${Math.max(4, Math.min(at.right - el.offsetWidth, window.innerWidth - el.offsetWidth - 4))}px`
+	el.style.maxHeight = `${window.innerHeight - at.bottom - 12}px`
+}
+
+let pullsFor = ''
+async function refreshPulls(fresh = false): Promise<void> {
+	const repo = state.repo
+	if (!repo) return
+	if (repo !== pullsFor) { pullsFor = repo; showPulls(null) }
+	const r = await orca.plugin.request('lanes.pulls', { repo, fresh }, { timeoutMs: 30000 }).catch(() => null)
+	if (r && repo === state.repo) showPulls(r.list)
+}
+
+function showPulls(next: PullList | null): void {
+	const same = JSON.stringify(next) === JSON.stringify(pulls)
+	pulls = next
+	prBtn.hidden = !pulls
+	prCount.textContent = pulls?.total ? String(pulls.total) : ''
+	prBtn.title = !pulls?.total ? 'No open pull requests' : pulls.total === 1 ? '1 open pull request' : `${pulls.total} open pull requests`
+	if (same) return
+	if (state.results) renderResults(); else if (state.data) renderList()
+	if (menu?.classList.contains('gl-prs')) { closeMenu(); if (pulls) drawPulls() }
+}
+
+function pullBadge(p: Pull): HTMLElement {
+	return h('span', { class: `gl-badge gl-pr gl-pr-${p.state}`, title: `Pull request #${p.number}: ${p.title} (${PULL_WORD[p.state].toLowerCase()})` },
+		icon('pr', 12), h('span', { class: 'gl-t' }, `#${p.number}`), p.state === 'open' ? null : h('span', { class: 'gl-t gl-pr-word' }, PULL_SHORT[p.state]))
+}
+
+const openPull = (p: Pull) => { if (p.url) void runAction(orca.plugin.request('lanes.openUrl', { url: p.url }), 'Opened on GitHub') }
+
+function openPulls(): void {
+	if (menu?.classList.contains('gl-prs')) { closeMenu(); return }
+	closeMenu()
+	drawPulls()
+	void refreshPulls(true)
+}
+
+/** A row opens the pull request on GitHub, where it is reviewed and merged; the button beside it finds its commit in the graph. */
+function drawPulls(): void {
+	const listed = pulls?.pulls ?? []
+	const rows = listed.map((p) => {
+		const loaded = (state.results ?? state.commits).some((c) => c.hash === p.hash)
+		const row = h('button', { class: 'gl-menu-item gl-run', type: 'button', title: `${p.title} — open on GitHub` },
+			h('span', { class: `gl-mark gl-mark-${p.ci ?? 'skipped'}`, 'aria-label': p.ci ? CHECK_WORD[p.ci] : undefined }, p.ci ? icon(CHECK_ICON[p.ci]) : null),
+			h('span', { class: 'gl-run-main' },
+				h('span', { class: 'gl-run-title' }, p.title),
+				h('span', { class: 'gl-run-sub gl-prs-sub' }, h('span', { class: 'gl-prs-by' }, `${pullBy(p)} ·`), h('span', { class: 'gl-prs-branch' }, p.branch), h('span', { class: 'gl-prs-base' }, `→ ${p.base}`))),
+			h('span', { class: 'gl-run-time' },
+				h('span', { class: `gl-prs-state gl-prs-${p.state}` }, PULL_WORD[p.state]),
+				h('span', { class: 'gl-run-sub gl-prs-when' }, relativeTime(p.updated))))
+		row.addEventListener('click', () => {
+			closeMenu()
+			openPull(p)
+		})
+		const find = btn('', { icon: 'branch', variant: 'ghost', size: 'sm', title: loaded ? 'Show in the graph' : 'Its commit is not in the loaded history', onClick: () => {
+			closeMenu()
+			if (state.selected === p.hash && expansion) list.querySelector('.gl-row-selected')?.scrollIntoView({ block: 'nearest' })
+			else showInGraph(p.hash)
+		} })
+		find.disabled = !loaded
+		return h('div', { class: 'gl-prs-row' }, row, find)
+	})
+	const rest = (pulls?.total ?? 0) - listed.length
+	menu = h('div', { class: 'gl-menu gl-runs gl-prs', role: 'dialog', 'aria-label': 'Open pull requests' },
+		h('div', { class: 'gl-runs-head' }, rows.length ? 'Open pull requests' : 'No open pull requests'), ...rows,
+		rest > 0 ? h('div', { class: 'gl-menu-label' }, `and ${rest} older`) : null)
+	root.append(menu)
+	placeUnder(prBtn, menu)
 }
 
 async function load(more: boolean): Promise<boolean> {
@@ -530,13 +609,14 @@ function groupHeader(label: string, passing: Row['segments'], width = graphPx(),
 }
 
 function messageCell(commit: DisplayCommit, pills: HTMLElement[]): HTMLElement {
-	const merge = commit.parents.length > 1 ? mergeInfo(commit.subject) : null
-	if (merge) {
+	const landed = commit.uncommitted || commit.stash ? null : landedInfo(commit, state.data?.github === true)
+	const request = landed ? /^[PM]R ([#!]\d+)$/.exec(landed.badge)?.[1] : undefined
+	// Without its badge a squashed pull request is a plain commit, number and all.
+	if (landed && (landed.title ? showPrs : commit.parents.length > 1)) {
 		// A merge icon says "pull request", so the badge only needs the number: "#174".
-		const pr = /^PR (#\d+)$/.exec(merge.badge)
 		return h('div', { class: 'gl-cell-msg', title: commit.subject }, ...pills,
-			pr && !showPrs ? null : h('span', { class: 'gl-badge', title: pr ? `Pull request ${pr[1]}` : merge.badge }, icon(pr ? 'pr' : 'merge', 12), h('span', { class: 'gl-t' }, pr ? pr[1] : merge.badge)),
-			h('span', { class: 'gl-subject' }, merge.branch))
+			request && !showPrs ? null : h('span', { class: 'gl-badge', title: request ? `${landed.badge.startsWith('MR') ? 'Merge' : 'Pull'} request ${request}` : landed.badge }, icon(request ? 'pr' : 'merge', 12), h('span', { class: 'gl-t' }, request ?? landed.badge)),
+			h('span', { class: 'gl-subject' }, landed.branch))
 	}
 	if (commit.uncommitted) {
 		return h('div', { class: 'gl-cell-msg' }, h('span', { class: 'gl-badge gl-badge-wip' }, icon('pencil', 12), h('span', { class: 'gl-t' }, 'Uncommitted')), h('span', { class: 'gl-subject' }, commit.subject))
@@ -575,6 +655,7 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 		current ? null : icon(ref.kind === 'tag' ? 'tag' : ref.kind === 'remote' ? 'cloud' : 'branch', 12),
 		...branchName(ref.name, ref.kind === 'remote'))
 	})
+	if (showPrs) pills.push(...pullsAt(pulls, commit.hash).map(pullBadge))
 	return h('div', {
 		class: `gl-row${commit.uncommitted ? ' gl-row-uncommitted' : ''}${commit.stash ? ' gl-row-stash' : ''}${commit.parents.length > 1 ? ' gl-row-merge' : ''}${state.selected === commit.hash ? ' gl-row-selected' : ''}`,
 		'data-hash': commit.hash, role: 'row'
@@ -983,6 +1064,7 @@ function renderDetails(hash: string, d: DetailsOutput, smooth = false): void {
 		const body = i ? i.body.split('\n').slice(1).join('\n').trim() : ''
 		info = h('div', { class: 'gl-x-info' },
 			h('div', { class: 'gl-x-title' }, (i?.body ?? commit.subject).split('\n')[0]),
+			...pullsAt(pulls, hash).map(pullDetail),
 			i ? kvTable([
 				['Commit', copyable(i.hash, i.hash)],
 				[i.parents.length > 1 ? 'Parents' : 'Parent', i.parents.length ? h('span', { class: 'gl-kv-list' }, ...i.parents.map(commitLink)) : 'none (first commit)'],
@@ -1068,13 +1150,20 @@ function dateValue(seconds: number): HTMLElement {
 }
 
 /** A short hash that opens that commit when it is in the list, else copies it. */
+function pullDetail(p: Pull): HTMLElement {
+	return h('div', { class: 'gl-pr-detail' }, pullBadge(p), h('span', {}, p.title), h('span', { class: 'gl-muted' }, `into ${p.base}`),
+		p.url ? btn('Open on GitHub', { icon: 'open', size: 'sm', onClick: () => openPull(p) }) : null)
+}
+
+const showInGraph = (hash: string) => void showDetails(hash).then(() => list.querySelector(`.gl-row[data-hash="${CSS.escape(hash)}"]`)?.scrollIntoView({ block: 'nearest' }))
+
 function commitLink(full: string): HTMLElement {
 	const loaded = state.commits.some((c) => c.hash === full)
 	const el = h('button', { class: 'gl-link', title: loaded ? 'Show this commit' : 'Copy hash (not in the loaded history)' }, full.slice(0, 7))
 	el.addEventListener('click', (e) => {
 		e.stopPropagation()
 		if (!loaded) { void runAction(orca.plugin.request('lanes.copy', { text: full }), 'Hash copied'); return }
-		void showDetails(full).then(() => list.querySelector(`.gl-row[data-hash="${CSS.escape(full)}"]`)?.scrollIntoView({ block: 'nearest' }))
+		showInGraph(full)
 	})
 	return el
 }
@@ -1423,6 +1512,7 @@ const SETTINGS: [string, Setting[]][] = [
 	]],
 	['List', [
 		{ key: 'showDateHeaders', label: 'Date headers', value: () => dateHeaders },
+		{ key: 'showPullRequests', label: 'PR numbers', value: () => showPrs },
 		{ key: 'ciMarks', label: 'CI marks', value: () => ciPlace, options: named(['column', 'inline', 'off']) }
 	]],
 	['Sync', [
@@ -1436,7 +1526,7 @@ async function changeSetting(key: string, value: string | number | boolean): Pro
 	const saved = await orca.settings.set(key, value).then(() => true, () => false)
 	if (!saved) { toast('Could not save this setting.', true); return }
 	// The worker reads this one itself, so ask again once it is saved.
-	if (key === 'ciMarks') { void refreshChecks(); void refreshRuns() }
+	if (key === 'ciMarks') { void refreshChecks(); void refreshRuns(); void refreshPulls() }
 }
 function settingRow(st: Setting): HTMLElement {
 	const now = st.value(), off = st.off?.() ?? null
@@ -2041,6 +2131,8 @@ setInterval(() => {
 function panelFocused(): void {
 	void ensureWatching()
 	if (state.repo) orca.plugin.request('lanes.focused', { repo: state.repo }).catch(() => undefined)
+	// A review changes nothing on disk.
+	void refreshPulls()
 }
 window.addEventListener('focus', panelFocused)
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') panelFocused() })
@@ -2117,15 +2209,10 @@ function applySettings(): void {
 	}
 }
 function setShowPrs(on: boolean): void {
-	prBtn.setAttribute('aria-pressed', String(on))
 	if (on === showPrs) return
 	showPrs = on
 	if (state.results) renderResults(); else if (state.data) renderList()
 }
-prBtn.addEventListener('click', () => {
-	setShowPrs(!showPrs)
-	void orca.settings.set('showPullRequests', showPrs).catch(() => undefined)
-})
 // The toolbar button and Settings → Git Lines share one value, so either place changes both.
 ciBtn.addEventListener('click', () => {
 	setShowCi(!showCi)
@@ -2137,7 +2224,7 @@ orca.settings.onDidChange(() => {
 	settingsTimer = setTimeout(async () => {
 		const before = ciPlace
 		await readSettings()
-		if (ciPlace !== before) { void refreshChecks(); void refreshRuns() }
+		if (ciPlace !== before) { void refreshChecks(); void refreshRuns(); void refreshPulls() }
 	}, 150)
 })
 // Orca switched between light and dark: some themes have line colours for each.

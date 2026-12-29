@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_PROTECTED } from './core/actions'
 import {
-	RepoWatcher, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, git, loadChecks, loadRepo, loadRuns, openUrl, repoRoot, run, runAction, searchCommits, toActionResult
+	RepoWatcher, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, git, loadChecks, loadPulls, loadRepo, loadRuns, openUrl, repoRoot, run, runAction, searchCommits, toActionResult
 } from './core/runner'
 import { UNCOMMITTED, type ActionResult, type RepoEntry } from './protocol'
 
@@ -237,6 +237,11 @@ export default function activate(orca: OrcaWorkerApi): void {
 	orca.panels.handle('lanes.runs', async ({ repo, fresh }) => {
 		try { if ((await orca.settings.get('ciMarks')) === 'off') return { runs: [] } } catch { /* no settings access: on */ }
 		return { runs: await loadRuns(repo, fresh) }
+	})
+
+	orca.panels.handle('lanes.pulls', async ({ repo, fresh }) => {
+		try { if ((await orca.settings.get('ciMarks')) === 'off') return { list: null } } catch { /* no settings access: on */ }
+		return { list: await loadPulls(repo, fresh) }
 	})
 
 	orca.panels.handle('lanes.openUrl', ({ url }) => openUrl(url))

@@ -3,6 +3,7 @@ import type { CommitInfo, FileChange, HistoryFilter, LogCommit, RefInfo, StashEn
 import type { Action, InProgress } from './core/actions'
 import type { CommitRisk } from './core/commit_check'
 import type { ChecksByCommit, Run } from './core/checks'
+import type { PullList } from './core/prs'
 // Re-exported from a module with no Node imports: the panel (a browser frame) imports this file.
 export { UNCOMMITTED } from './core/git'
 
@@ -35,6 +36,8 @@ export interface LoadOutput {
 	more: boolean
 	/** A merge, rebase, cherry-pick or revert waiting to be finished or aborted. */
 	inProgress: InProgress | null
+	/** Has a remote on github.com. */
+	github: boolean
 }
 
 export interface DetailsOutput {
@@ -68,6 +71,8 @@ declare module 'orca' {
 		'lanes.fileDiff': { input: { repo: string; hash: string; path: string; oldPath?: string; untracked?: boolean }; output: { diff: string; truncated: boolean } | { error: string } }
 		'lanes.checks': { input: { repo: string; shas: string[]; tips: string[]; fresh: boolean }; output: { checks: ChecksByCommit } }
 		'lanes.runs': { input: { repo: string; fresh: boolean }; output: { runs: Run[] } }
+		/** Null when GitHub can't be asked. */
+		'lanes.pulls': { input: { repo: string; fresh: boolean }; output: { list: PullList | null } }
 		'lanes.openUrl': { input: { url: string }; output: ActionResult }
 		'lanes.copy': { input: { text: string }; output: ActionResult }
 	}

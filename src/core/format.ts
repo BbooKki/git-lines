@@ -1,7 +1,7 @@
 // Display helpers for commit rows: merge subjects and date groups. Pure, unit-tested.
 
 export interface MergeInfo {
-	/** Badge text: `PR #174` or `Merge`. */
+	/** Badge text: `PR #174`, `MR !12` or `Merge`. */
 	badge: string
 	/** What was merged, e.g. `fix/APP-1360-offline-nonfatal`. */
 	branch: string
@@ -48,6 +48,14 @@ export function mergeInfo(subject: string): MergeInfo | null {
 	m = /^Merge (?:remote-tracking )?branch '([^']+)'/.exec(subject) // git merge
 	if (m) return { badge: 'Merge', branch: m[1] }
 	return null
+}
+
+/** What a commit brought in: a merge, or on GitHub a squashed pull request (`title`), whose subject ends in its number. */
+export function landedInfo(c: { subject: string; parents: readonly string[]; mr?: number }, github: boolean): (MergeInfo & { title?: true }) | null {
+	const merge = mergeInfo(c.subject)
+	if (merge) return c.mr && merge.badge === 'Merge' ? { ...merge, badge: `MR !${c.mr}` } : merge
+	const squash = github && c.parents.length === 1 ? /^(.*\S) \(#(\d+)\)$/.exec(c.subject) : null
+	return squash ? { badge: `PR #${squash[2]}`, branch: squash[1], title: true } : null
 }
 
 /** `org-name/fix/x` -> `fix/x`: GitHub prefixes the source repo owner. */
