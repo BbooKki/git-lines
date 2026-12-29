@@ -214,7 +214,8 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-x-graph svg { height: calc(100% + 11px) !important; }
 .gl-expand .gl-cell-graph { height: auto; flex: none; position: relative; }
 .gl-x-graph svg { position: absolute; top: 0; left: 0; height: 100%; }
-.gl-x-body { flex: 1; min-width: 0; position: relative; z-index: 0; }
+/* Measured by itself: a wide graph can leave it little room in a wide panel. */
+.gl-x-body { flex: 1; min-width: 0; position: relative; z-index: 0; container: details / inline-size; }
 /* Shorter than its content: text and files scroll on their own side by side, together when stacked. */
 .gl-x-limited :is(.gl-x-info, .gl-x-files) { max-height: calc(var(--x-h) - 12px); padding-right: 8px; padding-bottom: 12px; overflow: hidden auto; }
 /* The inner scrollbars show only while the mouse is there. */
@@ -229,7 +230,7 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-x-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; padding: 8px 40px 14px 0; }
 .gl-x-limited .gl-x-cols { padding-bottom: 2px; }
 /* Below the text the list may use the room the close button needs beside it. */
-@container (max-width: 760px) { .gl-x-cols { grid-template-columns: minmax(0, 1fr); } .gl-x-limited .gl-x-cols { max-height: calc(var(--x-h) - 2px); margin-bottom: 2px; padding-bottom: 14px; overflow: hidden auto; } .gl-x-limited :is(.gl-x-info, .gl-x-files) { max-height: none; padding-right: 0; padding-bottom: 0; overflow: visible; } .gl-x-files { margin-right: -26px; } }
+@container details (max-width: 690px) { .gl-x-cols { grid-template-columns: minmax(0, 1fr); } .gl-x-limited .gl-x-cols { max-height: calc(var(--x-h) - 2px); margin-bottom: 2px; padding-bottom: 14px; overflow: hidden auto; } .gl-x-limited :is(.gl-x-info, .gl-x-files) { max-height: none; padding-right: 0; padding-bottom: 0; overflow: visible; } .gl-x-files { margin-right: -26px; } }
 .gl-x-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .gl-x-title { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; color: var(--fg-strong); }
 .gl-x-meta { color: var(--orca-muted-foreground); font-size: 12.5px; }
@@ -401,9 +402,9 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 @container (max-width: 900px) { .gl-pill-repeat .gl-pill-text { display: none; } .gl-pill-repeat:has(> .gl-ico) { gap: 0; padding: 0 5px; } }
 @container (max-width: 340px) { .gl-status-text > .gl-status-updated, .gl-status-version { display: none; } }
 @container (max-width: 440px) { .gl-status-count { display: none; } .gl-status-text > .gl-status-branch::before { display: none; } }
-@container (max-width: 460px) { .gl-x-count > span { display: none; } .gl-dir-files { margin-left: 8px; padding-left: 4px; } .gl-file { gap: 6px; } .gl-file-stat { grid-template-columns: repeat(2, minmax(28px, auto)); gap: 2px; } }
+@container details (max-width: 400px) { .gl-x-count > span { display: none; } .gl-dir-files { margin-left: 8px; padding-left: 4px; } .gl-file { gap: 6px; } .gl-file-stat { grid-template-columns: repeat(2, minmax(28px, auto)); gap: 2px; } }
 @container (max-width: 460px) { .gl-name-folder, .gl-name-words { display: none; } .gl-pill:has(.gl-name-key) { flex: none; min-width: 0; } }
-@container (max-width: 520px) { .gl-x-fhint { visibility: hidden; } }
+@container details (max-width: 460px) { .gl-x-fhint { visibility: hidden; } }
 @container (max-width: 420px) { .gl-row, .gl-colhead { grid-template-columns: auto minmax(0, 1fr) var(--ci, ); } .gl-cell-date, .gl-grip-date { display: none !important; } }
 /* Open pull requests are outlined or tinted; merged ones keep the filled badge. */
 .gl .gl-pr { --pr: var(--orca-muted-foreground); background: none !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pr) 55%, transparent); color: color-mix(in srgb, var(--pr) 30%, var(--fg-strong)); }
