@@ -6,7 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { UNCOMMITTED } from '../src/core/git.ts'
-import { createBranch, loadRepo, runAction, searchCommits } from '../src/core/runner.ts'
+import { createBranch, fileDiff, loadRepo, runAction, searchCommits } from '../src/core/runner.ts'
 import { buildActionMenu, buildQuickButtons } from './actions_menu.ts'
 import { stripAnsi, visibleWidth } from './ansi.ts'
 import { parseInputKeys } from './app.ts'
@@ -291,4 +291,41 @@ test('a click selects a commit, a second click opens it, and a click beside the 
 	assert.match(selected, /Message body 17\./)
 	assert.match(opened, /Message body 17\./)
 	for (const out of [header, titles, date, below]) assert.match(out, /Message body 20\./)
+})
+
+test('a file whose name git could read as a pattern is the only one touched, and a rename is undone whole', async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-lines-names-'))
+	const g = (...args: string[]) => execFileSync('git', args, { cwd: dir }).toString()
+	const write = (name: string, text: string) => { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text) }
+	const read = (name: string) => fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), 'utf8') : null
+	try {
+		g('init', '-q'); g('config', 'user.email', 't@example.com'); g('config', 'user.name', 't')
+		write('app/[id]/page', '1\n'); write('app/i/page', '1\n'); write('old', '1\n')
+		g('add', '.'); g('commit', '-qm', 'one')
+
+		write('app/[id]/page', 'mine\n'); write('app/i/page', 'mine\n')
+		const shown = await fileDiff(dir, { hash: UNCOMMITTED, path: 'app/[id]/page' })
+		assert.ok('diff' in shown && !shown.diff.includes('app/i/page'), 'the diff is of that file alone')
+		assert.equal((await runAction(dir, { kind: 'stage', path: 'app/[id]/page' })).error, null)
+		assert.equal(g('diff', '--cached', '--name-only').trim(), 'app/[id]/page')
+		g('add', '.')
+		assert.equal((await runAction(dir, { kind: 'unstage', path: 'app/[id]/page' })).error, null)
+		assert.equal(g('diff', '--cached', '--name-only').trim(), 'app/i/page')
+		assert.equal((await runAction(dir, { kind: 'discardFile', path: 'app/[id]/page', untracked: false })).error, null)
+		assert.deepEqual([read('app/[id]/page'), read('app/i/page')], ['1\n', 'mine\n'])
+
+		write('[ab]', 'new'); write('a', 'new'); write('b', 'new')
+		assert.equal((await runAction(dir, { kind: 'discardFile', path: '[ab]', untracked: true })).error, null)
+		assert.deepEqual([read('[ab]'), read('a'), read('b')], [null, 'new', 'new'])
+
+		g('reset', '-q', '--hard'); g('clean', '-fdq'); g('mv', 'old', 'new')
+		assert.equal((await runAction(dir, { kind: 'unstage', path: 'new', oldPath: 'old' })).error, null)
+		assert.equal(g('diff', '--cached', '--name-only').trim(), '')
+		g('add', '-A')
+		assert.equal((await runAction(dir, { kind: 'discardFile', path: 'new', oldPath: 'old', untracked: false })).error, null)
+		assert.equal(g('status', '--porcelain'), '')
+		assert.deepEqual([read('old'), read('new')], ['1\n', null])
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true })
+	}
 })

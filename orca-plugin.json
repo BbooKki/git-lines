@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-lines",
   "name": "Git Lines",
-  "version": "0.22.1",
+  "version": "0.22.2",
   "description": "A commit graph for Orca: branches as colored lines, commit details, committing with a warning before risky commits, and quick actions.",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -99,7 +99,7 @@
       {
         "key": "graphTheme",
         "title": "Graph colors",
-        "description": "Colors of the branch lines, dots and branch labels. auto: made to match the Theme. vivid: bright. pastel: soft. colorblind: easy to tell apart with red-green color blindness. mono: calm greys for the lines and the rest of the panel, with color only for warnings and diffs.",
+        "description": "Colors of the branch lines, dots and branch labels. auto: the colors of the Theme above, so they change with it (called theme in the panel's own settings). vivid: bright. pastel: soft. colorblind: easy to tell apart with red-green color blindness. mono: calm greys for the lines and the rest of the panel, with color only for warnings and diffs.",
         "type": "string",
         "enum": ["auto", "vivid", "pastel", "colorblind", "mono"],
         "default": "auto"

@@ -5,7 +5,7 @@ import {
 } from '../src/core/actions.ts'
 import { pullsAt, type PullList } from '../src/core/prs.ts'
 import { CHECK_GLYPH, rowChecks, type ChecksByCommit } from '../src/core/checks.ts'
-import type { FileChange, RefInfo, StashEntry } from '../src/core/git.ts'
+import { renamedFrom, type FileChange, type RefInfo, type StashEntry } from '../src/core/git.ts'
 import type { ListItem } from './render.ts'
 
 export type MenuEntry =
@@ -99,9 +99,9 @@ export function buildActionMenu(ctx: ActionMenuContext): MenuEntry[] {
 			entries.push(actionEntry('File', `Stage ${f.path}`, { kind: 'stage', path: f.path }, patterns))
 		}
 		if (f.staged) {
-			entries.push(actionEntry('File', `Unstage ${f.path}`, { kind: 'unstage', path: f.path }, patterns))
+			entries.push(actionEntry('File', `Unstage ${f.path}`, { kind: 'unstage', path: f.path, ...renamedFrom(f) }, patterns))
 		}
-		entries.push(actionEntry('File', `Discard changes in ${f.path}`, { kind: 'discardFile', path: f.path, untracked: f.status === 'U' }, patterns))
+		entries.push(actionEntry('File', `Discard changes in ${f.path}`, { kind: 'discardFile', path: f.path, ...renamedFrom(f), untracked: f.status === 'U' }, patterns))
 	}
 
 	// Working tree actions (when on Uncommitted row)

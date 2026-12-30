@@ -56,9 +56,10 @@ export type Action =
 	| { kind: 'stash'; message: string; untracked: boolean }
 	| { kind: 'discardAll'; clean: boolean }
 	| { kind: 'clean' }
-	| { kind: 'discardFile'; path: string; untracked: boolean }
+	/** `oldPath` is the name before a staged rename: undoing only the new name leaves the old one deleted. */
+	| { kind: 'discardFile'; path: string; oldPath?: string; untracked: boolean }
 	| { kind: 'stage'; path: string }
-	| { kind: 'unstage'; path: string }
+	| { kind: 'unstage'; path: string; oldPath?: string }
 	| { kind: 'abort'; op: InProgress }
 	| { kind: 'renameBranch'; from: string; to: string }
 	| { kind: 'deleteBranch'; name: string; force: boolean }
@@ -89,7 +90,7 @@ const HASH = /^[0-9a-f]{4,64}$/i
 export function validate(a: Action): string | null {
 	if ('hash' in a && !HASH.test(a.hash)) return 'Invalid commit.'
 	if ('ref' in a && (!a.ref || a.ref.startsWith('-'))) return 'Invalid branch or commit.'
-	if ('path' in a && (!a.path || a.path.startsWith('/') || a.path.split('/').includes('..'))) return 'Invalid file path.'
+	if ('path' in a && [a.path, ...('oldPath' in a && a.oldPath !== undefined ? [a.oldPath] : [])].some((p) => !p || p.startsWith('/') || p.split('/').includes('..'))) return 'Invalid file path.'
 	if (a.kind === 'createTag' && (!a.name || a.name.startsWith('-'))) return 'Enter a tag name.'
 	const names: string[] = []
 	if (a.kind === 'renameBranch') names.push(a.from, a.to)
@@ -102,6 +103,12 @@ export function validate(a: Action): string | null {
 	if ('ref' in a && a.kind.startsWith('stash') && !/^stash@\{\d+\}$/.test(a.ref)) return 'Invalid stash.'
 	return null
 }
+
+/** Arguments for a git command on exactly these files. Git reads `[id]`, `*` or `?` in a path as a pattern, which reaches other files too. */
+export const onPaths = (args: string[], paths: string[]): string[] =>
+	[...(paths.some((p) => /[*?[\]\\]|^:/.test(p)) ? ['--literal-pathspecs'] : []), ...args, '--', ...paths]
+
+const bothNames = (a: { path: string; oldPath?: string }) => (a.oldPath ? [a.oldPath, a.path] : [a.path])
 
 /** The git argument lists to run, in order. */
 export function commands(a: Action): string[][] {
@@ -116,9 +123,9 @@ export function commands(a: Action): string[][] {
 		case 'stash': return [['stash', 'push', ...(a.untracked ? ['--include-untracked'] : []), ...(a.message.trim() ? ['-m', a.message.trim()] : [])]]
 		case 'discardAll': return [['reset', '--hard', 'HEAD'], ...(a.clean ? [['clean', '-fd']] : [])]
 		case 'clean': return [['clean', '-fd']]
-		case 'discardFile': return a.untracked ? [['clean', '-f', '--', a.path]] : [['restore', '--source=HEAD', '--staged', '--worktree', '--', a.path]]
-		case 'stage': return [['add', '--', a.path]]
-		case 'unstage': return [['restore', '--staged', '--', a.path]]
+		case 'discardFile': return [a.untracked ? onPaths(['clean', '-f'], [a.path]) : onPaths(['restore', '--source=HEAD', '--staged', '--worktree'], bothNames(a))]
+		case 'stage': return [onPaths(['add'], [a.path])]
+		case 'unstage': return [onPaths(['restore', '--staged'], bothNames(a))]
 		case 'abort': return [[a.op, '--abort']]
 		case 'renameBranch': return [['branch', '-m', a.from, a.to]]
 		case 'deleteBranch': return [['branch', a.force ? '-D' : '-d', a.name]]

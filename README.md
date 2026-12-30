@@ -89,7 +89,7 @@ Orca's **Settings (⌘,) → Plugins → Git Lines**, under **Settings**.
 | Show the "you are here" arrow | off | Draws an arrow from the branch label to your checked-out commit. It plays once on Refresh and when you check out another commit. |
 | Theme | clear-glass | The look of the whole panel (see Themes). |
 | Light or dark | auto | For `clear-glass`, `charcoal` and `classic`: `auto` matches Orca, `light` and `dark` stay that way. The other themes are always dark. |
-| Graph colors | auto | Colours of the lines, dots and branch labels: `auto` (matches the Theme), `vivid`, `pastel`, `colorblind` (easy to tell apart with red-green colour blindness) or `mono` (greys, for the rest of the panel too). |
+| Graph colors | theme | Colours of the lines, dots and branch labels: `theme` (the colours of the Theme; saved as `auto`), `vivid`, `pastel`, `colorblind` (easy to tell apart with red-green colour blindness) or `mono` (greys, for the rest of the panel too). |
 | Current commit dot | diamond | How your checked-out commit is drawn: `diamond`, `glow`, `rim` (bright outline), `bullseye` (a ring with a dot inside) or `none` (like any other commit). A merge gets a hollow centre, except with `glow`. |
 | Confirm before pull and push | off | Off: Pull fast-forwards in one click and Push sends new commits in one click. Protected branches, first pushes and diverged histories still open the dialog. On: always ask. |
 | Show pull-request numbers | on | Shows the #123 badges on the commits of open and merged pull requests. Off leaves the rows without them; the PR button keeps its list. |

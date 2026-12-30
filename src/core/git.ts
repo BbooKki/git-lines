@@ -134,6 +134,9 @@ export function parseStatus(out: string): FileChange[] {
 	return files
 }
 
+/** The other name of a staged rename. A copy leaves its original alone, so it has none. */
+export const renamedFrom = (f: FileChange): { oldPath?: string } => (f.status === 'R' && f.oldPath ? { oldPath: f.oldPath } : {})
+
 /** `--name-status -z` output of diff / diff-tree. */
 export function parseNameStatus(out: string): FileChange[] {
 	const files: FileChange[] = []

@@ -2,7 +2,7 @@
 import { SIDE, layoutGraph, type Row } from './core/graph'
 import { CHECK_GLYPH, CHECK_WORD, checkShas, checkSummary, duration, labelledShas, parseCiPlace, rowChecks, runsState, type Run, type ChecksByCommit, type CiPlace, type CommitChecks } from './core/checks'
 import { PULL_SHORT, PULL_WORD, pullBy, pullsAt, type Pull, type PullList } from './core/prs'
-import { SINCE_CHOICES, cleanPath, hasFilter, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
+import { SINCE_CHOICES, cleanPath, hasFilter, renamedFrom, type FileChange, type HistoryFilter, type LogCommit, type RefInfo, type StashEntry } from './core/git'
 import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from './protocol'
 import { LANE_W, dragGraph, graphWidth, naturalGraphWidth, type GraphChoice } from './columns'
 import { STYLES } from './styles'
@@ -1319,10 +1319,10 @@ function fileRow(hash: string, f: FileChange, showDir = true, depth = 0): HTMLEl
 		}
 		add('open', 'Open the diff in an Orca tab', () => void runAction(orca.plugin.request('lanes.openDiff', { repo: state.repo as string, path: f.path, status: f.status })))
 		if (f.unstaged) add('plus', 'Stage (git add)', () => void runAndReload({ kind: 'stage', path: f.path }))
-		if (f.staged) add('minus', 'Unstage (git restore --staged)', () => void runAndReload({ kind: 'unstage', path: f.path }))
+		if (f.staged) add('minus', 'Unstage (git restore --staged)', () => void runAndReload({ kind: 'unstage', path: f.path, ...renamedFrom(f) }))
 		add('undo', 'Discard this file’s changes', () => confirmAction({
 			title: 'Discard changes', text: f.status === 'U' ? `Deletes the untracked file ${f.path}.` : `Restores ${f.path} to the last commit. Your changes to it are lost.`,
-			build: () => ({ kind: 'discardFile', path: f.path, untracked: f.status === 'U' })
+			build: () => ({ kind: 'discardFile', path: f.path, ...renamedFrom(f), untracked: f.status === 'U' })
 		}), true)
 	}
 	const dot = name.lastIndexOf('.')
@@ -1506,7 +1506,7 @@ const SETTINGS: [string, Setting[]][] = [
 	['Look', [
 		{ key: 'panelTheme', label: 'Theme', value: () => panelTheme, options: named(PANEL_THEMES) },
 		{ key: 'panelAppearance', label: 'Light or dark', value: () => appearance, options: named(APPEARANCES), off: () => (hasLight(panelTheme) ? null : `${panelTheme} is always dark`) },
-		{ key: 'graphTheme', label: 'Graph colors', value: () => GRAPH_CHOICES.find((c) => c === graphChoice) ?? 'auto', options: named(GRAPH_CHOICES) },
+		{ key: 'graphTheme', label: 'Graph colors', value: () => GRAPH_CHOICES.find((c) => c === graphChoice) ?? 'auto', options: GRAPH_CHOICES.map((c) => [c, c === 'auto' ? 'theme' : c]) },
 		{ key: 'headDotStyle', label: 'Current commit', value: () => headDot, options: HEAD_DOTS.map((d) => [d, dotSample(d)]) },
 		{ key: 'showHeadArrow', label: '“You are here” arrow', value: () => headArrow }
 	]],

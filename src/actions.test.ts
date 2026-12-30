@@ -97,3 +97,13 @@ test('the panel setting starts with the same protected branches as the code', ()
 	const manifest = JSON.parse(fs.readFileSync('orca-plugin.json', 'utf8'))
 	assert.ok(JSON.stringify(manifest).includes(JSON.stringify(DEFAULT_PROTECTED.join(', '))))
 })
+
+test('file actions name exactly the files they mean', () => {
+	assert.deepEqual(commands({ kind: 'discardFile', path: 'app/[id]/page.tsx', untracked: false }), [['--literal-pathspecs', 'restore', '--source=HEAD', '--staged', '--worktree', '--', 'app/[id]/page.tsx']])
+	assert.deepEqual(commands({ kind: 'discardFile', path: 'what?.txt', untracked: true }), [['--literal-pathspecs', 'clean', '-f', '--', 'what?.txt']])
+	assert.deepEqual(commands({ kind: 'stage', path: 'a*.ts' }), [['--literal-pathspecs', 'add', '--', 'a*.ts']])
+	assert.deepEqual(commands({ kind: 'stage', path: 'src/a.ts' }), [['add', '--', 'src/a.ts']])
+	assert.equal(describe({ kind: 'discardFile', path: 'new.ts', oldPath: 'old.ts', untracked: false }), 'git restore --source=HEAD --staged --worktree -- old.ts new.ts')
+	assert.deepEqual(commands({ kind: 'unstage', path: 'new.ts', oldPath: 'old.ts' }), [['restore', '--staged', '--', 'old.ts', 'new.ts']])
+	assert.equal(validate({ kind: 'discardFile', path: 'new.ts', oldPath: '../old.ts', untracked: false }), 'Invalid file path.')
+})

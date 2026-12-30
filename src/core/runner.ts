@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import fs, { type FSWatcher } from 'node:fs'
 import path from 'node:path'
 import { BRANCHES_ARGS, parseBranches, type Branch } from './branches.ts'
-import { DEFAULT_PROTECTED, commands, protectionProblem, validate, type Action, type InProgress } from './actions.ts'
+import { DEFAULT_PROTECTED, commands, onPaths, protectionProblem, validate, type Action, type InProgress } from './actions.ts'
 import { parsePulls, pullsQuery, type PullList } from './prs.ts'
 import { checksQuery, githubRepo, parseChecks, parseRuns, CHECK_BATCH, MAX_CHECKED, MAX_RUNS, type ChecksByCommit, type CommitChecks, type Run } from './checks.ts'
 import { BIG_FILE, addedLines, isSecretFile, secretInText, type CommitRisk } from './commit_check.ts'
@@ -283,11 +283,11 @@ export async function fileDiff(
 		// Untracked files have no history: diff against an empty file (exit code 1 means "differs").
 		r = opts.untracked
 			? await git(['diff', '--no-color', '--no-index', '--', '/dev/null', opts.path], repo)
-			: await git(['diff', '--no-color', 'HEAD', '--', opts.path], repo)
+			: await git(onPaths(['diff', '--no-color', 'HEAD'], [opts.path]), repo)
 	} else {
 		if (!/^[0-9a-f]{4,64}$/i.test(opts.hash)) return { error: 'Invalid commit.' }
 		const paths = opts.oldPath && opts.oldPath !== opts.path ? [opts.oldPath, opts.path] : [opts.path]
-		r = await git(['show', '--no-color', '--format=', '-M', '--diff-merges=first-parent', opts.hash, '--', ...paths], repo)
+		r = await git(onPaths(['show', '--no-color', '--format=', '-M', '--diff-merges=first-parent', opts.hash], paths), repo)
 	}
 	if (!r.ok && !r.out) return { error: r.err || 'git diff failed' }
 	return { diff: r.out.slice(0, DIFF_LIMIT), truncated: r.out.length > DIFF_LIMIT }

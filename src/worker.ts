@@ -2,7 +2,7 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import fs from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_PROTECTED } from './core/actions'
+import { DEFAULT_PROTECTED, onPaths } from './core/actions'
 import {
 	RepoWatcher, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, git, loadChecks, loadPulls, loadRepo, loadRuns, openUrl, repoRoot, run, runAction, searchCommits, toActionResult
 } from './core/runner'
@@ -191,7 +191,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 			return orcaCli(['file', 'open', abs, '--worktree', `path:${repo}`, '--focus'])
 		}
 		// Orca diffs unstaged changes; use the staged diff when the file has only staged ones.
-		const unstaged = await git(['diff', '--name-only', '--', file], repo)
+		const unstaged = await git(onPaths(['diff', '--name-only'], [file]), repo)
 		return orcaCli(['file', 'diff', abs, ...(unstaged.out.trim() === '' ? ['--staged'] : []), '--worktree', `path:${repo}`, '--focus'])
 	})
 
