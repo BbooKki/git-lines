@@ -924,13 +924,18 @@ function slideCards(open: HTMLElement | null, still: HTMLElement | null, startHe
 	let scrolled = 0
 	const draw = (p: number) => {
 		const at = ([from, to]: number[]) => from + (to - from) * p
+		// Edges are rounded, not each height: single roundings add up to a shake of a pixel.
+		let end = 0
+		const upTo = (part: number) => { const from = Math.round(end); end += part; return Math.round(end) - from }
+		let left = 0
 		for (const m of moves) {
-			m.box.style.height = `${Math.round(at(m.height))}px`
-			m.box.style.marginBottom = `${Math.round(at(m.margin))}px`
+			const height = upTo(at(m.height)), margin = upTo(at(m.margin))
+			m.box.style.height = `${height}px`
+			m.box.style.marginBottom = `${margin}px`
 			m.box.style.opacity = String(at(m.opacity))
+			if (m.above) left += height + margin
 		}
 		if (!gap) return
-		const left = moves.reduce((sum, m) => sum + (m.above ? Math.round(at(m.height)) + Math.round(at(m.margin)) : 0), 0)
 		const target = Math.round((gap - left) * scrollBack / gap)
 		if (target !== scrolled) list.scrollTop -= target - scrolled
 		scrolled = target
@@ -942,7 +947,7 @@ function slideCards(open: HTMLElement | null, still: HTMLElement | null, startHe
 	const step = (now: number) => {
 		start ||= now
 		const t = Math.min(1, (now - start) / SLIDE_MS)
-		draw(1 - (1 - t) ** 3)
+		draw(t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2)
 		if (t < 1) { slideFrame = requestAnimationFrame(step); return }
 		for (const { box } of moves) {
 			if (box !== open) { removeCard(box); continue }
@@ -967,8 +972,19 @@ function closeDetails(smooth = false): void {
 	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
 }
 
-const loadDetails = (hash: string) => call(orca.plugin.request('lanes.details', { repo: state.repo as string, hash }))
-async function showDetails(hash: string, refresh = false, smooth = false, loading?: ReturnType<typeof loadDetails>): Promise<void> {
+/** Commits never change, so one that was read before opens at once. */
+const loaded = new Map<string, Promise<DetailsOutput | { error: string } | null>>()
+function loadDetails(hash: string): Promise<DetailsOutput | { error: string } | null> {
+	const had = loaded.get(hash)
+	if (had) return had
+	const reading = call(orca.plugin.request('lanes.details', { repo: state.repo as string, hash }))
+	if (hash === UNCOMMITTED) return reading
+	loaded.set(hash, reading)
+	if (loaded.size > 50) loaded.delete(loaded.keys().next().value as string)
+	void reading.then((r) => { if (!r || 'error' in r) loaded.delete(hash) })
+	return reading
+}
+async function showDetails(hash: string, refresh = false, smooth = false): Promise<void> {
 	if (!state.repo) return
 	if (!refresh && state.selected === hash && expansion) { closeDetails(smooth); return }
 	if (!refresh) { openDiffs.clear(); diffCache.clear() }
@@ -976,7 +992,7 @@ async function showDetails(hash: string, refresh = false, smooth = false, loadin
 	// A row whose card is still open keeps its look until the card is gone.
 	list.querySelectorAll('.gl-row-selected').forEach((r) => { if (!r.nextElementSibling?.classList.contains('gl-expand')) r.classList.remove('gl-row-selected') })
 	list.querySelector(`.gl-row[data-hash="${CSS.escape(hash)}"]`)?.classList.add('gl-row-selected')
-	const r = await (loading ?? loadDetails(hash))
+	const r = await loadDetails(hash)
 	if (composing) await composing
 	if (!r || state.selected !== hash) return
 	if ('error' in r) { toast(r.error, true); return }
@@ -1122,7 +1138,7 @@ function renderDetails(hash: string, d: DetailsOutput, smooth = false): void {
 			...pullsAt(pulls, hash).map(pullDetail),
 			i ? kvTable([
 				['Commit', copyable(i.hash, i.hash)],
-				[i.parents.length > 1 ? 'Parents' : 'Parent', i.parents.length ? h('span', { class: 'gl-kv-list' }, ...i.parents.map(commitLink)) : 'none (first commit)'],
+				[i.parents.length > 1 ? 'Parents' : 'Parent', i.parents.length ? i.parents.map((p) => p.slice(0, 7)).join('  ') : 'none (first commit)'],
 				['Author', person(i.author, i.authorEmail)],
 				['Date', dateValue(i.authorDate)],
 				...(i.committer !== i.author || i.committerEmail !== i.authorEmail ? [['Committer', person(i.committer, i.committerEmail)] as [string, Node | string]] : []),
@@ -1995,14 +2011,25 @@ function switchablePill(e: Event): HTMLElement | null {
 	const pill = (e.target as HTMLElement).closest<HTMLElement>('.gl-pill')
 	return pill && pill.dataset.kind !== 'tag' && !pill.classList.contains('gl-pill-current') ? pill : null
 }
-/** Counted from the first click to the second press, which is much shorter than between two clicks. */
-const DOUBLE_CLICK_MS = 170
-let pillTimer: ReturnType<typeof setTimeout> | undefined
-/** The commit a label's first click opened, so a slower double-click can close it again. */
-let pillOpened: string | null = null
-list.addEventListener('mousedown', () => clearTimeout(pillTimer))
+/**
+ * The branch label clicked last, and whether that click opened its commit. A second press checks it out wherever the mouse
+ * is by then: a card folding away above can slide the label from under it.
+ */
+let pressed: { ref: string; remote: boolean; opened: string | null } | null = null
+list.addEventListener('mousedown', (e) => {
+	if (e.button !== 0) return
+	if (e.detail > 1) {
+		if (e.detail > 2 || !pressed) return
+		if (pressed.opened && state.selected === pressed.opened) closeDetails(true)
+		void checkout(pressed.ref, pressed.remote)
+		return
+	}
+	pressed = null
+	// Reading starts with the press, so the details are often there when the button comes up.
+	const hash = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')?.dataset.hash
+	if (hash && hash !== UNCOMMITTED && hash !== state.selected) void loadDetails(hash)
+})
 list.addEventListener('click', (e) => {
-	clearTimeout(pillTimer)
 	const mark = (e.target as HTMLElement).closest<HTMLElement>('.gl-mark')
 	if (mark) {
 		e.stopPropagation() // the document listener would close the menu again
@@ -2015,20 +2042,10 @@ list.addEventListener('click', (e) => {
 	if (!row?.dataset.hash) return
 	const hash = row.dataset.hash
 	cursor = hash
-	if (!switchablePill(e)) { void showDetails(hash, false, true); return }
-	// Wait for a possible second click: a double-click checks out and must not open the details.
-	if (e.detail > 1) return
-	pillOpened = null
-	const loading = state.selected === hash ? undefined : loadDetails(hash)
-	pillTimer = setTimeout(() => {
-		if (loading) pillOpened = hash
-		void showDetails(hash, false, true, loading)
-	}, DOUBLE_CLICK_MS)
-})
-list.addEventListener('dblclick', (e) => {
+	if (pressed && e.detail > 1) return
 	const pill = switchablePill(e)
-	if (pill && pillOpened && state.selected === pillOpened) closeDetails(true)
-	if (pill) void checkout(pill.dataset.ref as string, pill.dataset.kind === 'remote')
+	if (pill) pressed = { ref: pill.dataset.ref as string, remote: pill.dataset.kind === 'remote', opened: state.selected === hash ? null : hash }
+	void showDetails(hash, false, true)
 })
 list.addEventListener('contextmenu', (e) => {
 	const row = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')
