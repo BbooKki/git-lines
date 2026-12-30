@@ -967,7 +967,8 @@ function closeDetails(smooth = false): void {
 	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
 }
 
-async function showDetails(hash: string, refresh = false, smooth = false): Promise<void> {
+const loadDetails = (hash: string) => call(orca.plugin.request('lanes.details', { repo: state.repo as string, hash }))
+async function showDetails(hash: string, refresh = false, smooth = false, loading?: ReturnType<typeof loadDetails>): Promise<void> {
 	if (!state.repo) return
 	if (!refresh && state.selected === hash && expansion) { closeDetails(smooth); return }
 	if (!refresh) { openDiffs.clear(); diffCache.clear() }
@@ -975,7 +976,7 @@ async function showDetails(hash: string, refresh = false, smooth = false): Promi
 	// A row whose card is still open keeps its look until the card is gone.
 	list.querySelectorAll('.gl-row-selected').forEach((r) => { if (!r.nextElementSibling?.classList.contains('gl-expand')) r.classList.remove('gl-row-selected') })
 	list.querySelector(`.gl-row[data-hash="${CSS.escape(hash)}"]`)?.classList.add('gl-row-selected')
-	const r = await call(orca.plugin.request('lanes.details', { repo: state.repo, hash }))
+	const r = await (loading ?? loadDetails(hash))
 	if (composing) await composing
 	if (!r || state.selected !== hash) return
 	if ('error' in r) { toast(r.error, true); return }
@@ -1994,8 +1995,12 @@ function switchablePill(e: Event): HTMLElement | null {
 	const pill = (e.target as HTMLElement).closest<HTMLElement>('.gl-pill')
 	return pill && pill.dataset.kind !== 'tag' && !pill.classList.contains('gl-pill-current') ? pill : null
 }
-const DOUBLE_CLICK_MS = 300
+/** Counted from the first click to the second press, which is much shorter than between two clicks. */
+const DOUBLE_CLICK_MS = 170
 let pillTimer: ReturnType<typeof setTimeout> | undefined
+/** The commit a label's first click opened, so a slower double-click can close it again. */
+let pillOpened: string | null = null
+list.addEventListener('mousedown', () => clearTimeout(pillTimer))
 list.addEventListener('click', (e) => {
 	clearTimeout(pillTimer)
 	const mark = (e.target as HTMLElement).closest<HTMLElement>('.gl-mark')
@@ -2012,10 +2017,17 @@ list.addEventListener('click', (e) => {
 	cursor = hash
 	if (!switchablePill(e)) { void showDetails(hash, false, true); return }
 	// Wait for a possible second click: a double-click checks out and must not open the details.
-	if (e.detail < 2) pillTimer = setTimeout(() => void showDetails(hash, false, true), DOUBLE_CLICK_MS)
+	if (e.detail > 1) return
+	pillOpened = null
+	const loading = state.selected === hash ? undefined : loadDetails(hash)
+	pillTimer = setTimeout(() => {
+		if (loading) pillOpened = hash
+		void showDetails(hash, false, true, loading)
+	}, DOUBLE_CLICK_MS)
 })
 list.addEventListener('dblclick', (e) => {
 	const pill = switchablePill(e)
+	if (pill && pillOpened && state.selected === pillOpened) closeDetails(true)
 	if (pill) void checkout(pill.dataset.ref as string, pill.dataset.kind === 'remote')
 })
 list.addEventListener('contextmenu', (e) => {
