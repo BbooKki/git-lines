@@ -9,7 +9,7 @@ import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, landedInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
 import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
 import { DEFAULT_HEAD_DOT, HEAD_DOTS, parseHeadDot, type HeadDot } from './core/head_dot'
-import { APPEARANCES, DEFAULT_PANEL_THEME, GRAPH_CHOICES, moveOldMono, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
+import { APPEARANCES, DEFAULT_PANEL_THEME, GRAPH_CHOICES, headLane, moveOldMono, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
 import { SKINS } from './skins'
 import type { CommitRisk } from './core/commit_check'
 import { icon, type IconName } from './icons'
@@ -576,7 +576,7 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 		// Stash: a small rounded square, so it never reads as a commit.
 		svg.append(s('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, rx: 2.5, fill: 'var(--row-bg)', stroke: STASH, 'stroke-width': LINE_W }))
 	} else if (marked) {
-		svg.append(...headDotSvg(cx, cy, color, commit.parents.length > 1))
+		svg.append(...headDotSvg(cx, cy, laneColor(headLane(graphTheme, row.color)), commit.parents.length > 1))
 	} else if (commit.parents.length > 1) {
 		// Merge commits: hollow rings.
 		svg.append(s('circle', { cx, cy, r: 4.8, fill: 'var(--row-bg)', stroke: color, 'stroke-width': LINE_W }))
@@ -586,7 +586,7 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 	return svg
 }
 
-/** "You are here": a dashed arrow in the lane colour from the branch label to the checked-out row's dot. */
+/** "You are here": a dashed arrow in the dot's colour from the branch label to the checked-out row's dot. */
 function headArrowSvg(color: string): SVGElement {
 	const cy = ROW_H / 2
 	const svg = s('svg', { class: 'gl-head-arrow', stroke: color, fill: 'none', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
@@ -647,7 +647,7 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 		const current = ref.kind === 'head' && ref.name === data.head.branch
 		return h('span', {
 			class: `gl-pill gl-pill-${ref.kind}${current ? ' gl-pill-current' : ''}${ref.name.length <= 8 ? ' gl-pill-short' : ''}${ref.kind === 'remote' && repeatsLocalBranch(ref.name, refs) ? ' gl-pill-repeat' : ''}`,
-			style: `--lane:${laneColor(laneIndex)};--chars:${nameLength(ref.name)}`,
+			style: `--lane:${laneColor(current ? headLane(graphTheme, laneIndex) : laneIndex)};--chars:${nameLength(ref.name)}`,
 			title: ref.kind === 'tag' ? `Tag ${ref.name}` : ref.kind === 'remote' ? `Remote branch ${ref.name}` : current ? `${ref.name} (checked out)` : `Branch ${ref.name}`,
 			'data-ref': ref.name, 'data-kind': ref.kind
 		},
@@ -660,7 +660,7 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 		class: `gl-row${commit.uncommitted ? ' gl-row-uncommitted' : ''}${commit.stash ? ' gl-row-stash' : ''}${commit.parents.length > 1 ? ' gl-row-merge' : ''}${state.selected === commit.hash ? ' gl-row-selected' : ''}`,
 		'data-hash': commit.hash, role: 'row'
 	},
-		h('div', { class: 'gl-cell-graph' }, graph, headArrow && !state.results && commit.hash === data.head.hash ? headArrowSvg(laneColor(laneIndex)) as unknown as Node : null),
+		h('div', { class: 'gl-cell-graph' }, graph, headArrow && !state.results && commit.hash === data.head.hash ? headArrowSvg(laneColor(headLane(graphTheme, laneIndex))) as unknown as Node : null),
 		messageCell(commit, ciPlace === 'inline' ? [...pills, checkMark(commit)].filter((el): el is HTMLElement => el !== null) : pills),
 		h('div', { class: 'gl-cell-ci' }, ciPlace === 'column' ? checkMark(commit) : null),
 		h('div', { class: 'gl-cell-author', title: commit.email }, commit.uncommitted ? '' : commit.author),

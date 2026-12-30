@@ -62,3 +62,8 @@ export function themeColor(theme: GraphTheme, index: number): string {
 	const colors = GRAPH_THEMES[theme]
 	return colors[index < colors.length ? index : 1 + ((index - 1) % (colors.length - 1))]
 }
+
+/** The lane whose colour marks the checked-out branch: its own, but in mono the main line's, because a grey one looks like every other label. */
+export function headLane(theme: GraphTheme, index: number): number {
+	return theme === 'mono' || theme === 'mono-light' ? 0 : index
+}

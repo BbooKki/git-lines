@@ -179,9 +179,9 @@ html ${MONO}[data-theme][data-scheme="light"] { --orca-primary: #26272a; --orca-
 html ${MONO}[data-theme] .gl-group-label, html ${MONO}[data-theme] .gl-row .gl-cell-date, html ${MONO}[data-theme] .gl-row .gl-cell-hash { color: var(--orca-muted-foreground); }
 ${MONO} .gl { --wip: #a1a1a1; } ${MONO}[data-scheme="light"] .gl { --wip: #6c6c6c; }
 ${MONO} .gl-badge-wip { color: var(--fg-strong); }
-/* A light tint of black is a muddy grey, so in light the checked-out branch is solid. */
-${MONO}[data-scheme="light"] .gl-pill-current { background: var(--orca-primary); color: var(--orca-primary-foreground); box-shadow: none; }
-${MONO}[data-scheme="light"] .gl-pill-current::before { background: var(--orca-primary-foreground); }
+/* Tints of grey all look alike, so the checked-out branch is solid. */
+${MONO} .gl-pill.gl-pill-current { background: var(--orca-primary); color: var(--orca-primary-foreground); box-shadow: none; }
+${MONO} .gl-pill-current::before { background: var(--orca-primary-foreground); }
 ${MONO}[data-scheme="light"] .gl-badge:not(.gl-badge-wip) { background: color-mix(in srgb, var(--orca-foreground) 10%, transparent); }
 ${MONO} .gl-mark-success { --mark: var(--orca-muted-foreground); }
 ${MONO} .gl-mark-failure { --mark: var(--fg-strong); } ${MONO} .gl-mark-pending { --mark: var(--wip); }

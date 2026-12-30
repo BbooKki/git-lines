@@ -2,7 +2,7 @@
 import { CHECK_GLYPH, CHECK_WORD, duration, rowChecks, type CheckState, type CiPlace, type Run, type ChecksByCommit, type CommitChecks } from '../src/core/checks.ts'
 import { SETTINGS, settingWord, type Settings } from './settings.ts'
 import { DEFAULT_HEAD_DOT, type HeadDot } from '../src/core/head_dot.ts'
-import { themeColor, type GraphTheme } from '../src/core/themes.ts'
+import { headLane, themeColor, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_PROTECTED, isProtected } from '../src/core/actions.ts'
 import { PULL_SHORT, PULL_WORD, pullBy, pullsAt, type Pull, type PullList, type PullState } from '../src/core/prs.ts'
 import { buildFileTree, dateGroup, landedInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from '../src/core/format.ts'
@@ -58,6 +58,8 @@ export function laneHex(colorIndex: number): string {
 	if (colorIndex === SIDE) return STASH_HEX
 	return themeColor(graphTheme === 'mono' && isLightBackground() ? 'mono-light' : graphTheme, colorIndex)
 }
+
+export const headHex = (colorIndex: number) => laneHex(headLane(graphTheme, colorIndex))
 
 /** Uncommitted changes: amber, or grey in mono. Warnings stay amber in every theme. */
 export const wipHex = () => (graphTheme === 'mono' ? MUTED_HEX : UNCOMMITTED_HEX)
@@ -121,7 +123,7 @@ export function renderGraphNode(
 	const marked = opts.isHead && headDot !== 'none'
 	const headGlyph = headDot === 'diamond' ? (opts.isMerge ? '◇' : '◆') : '◉'
 	const glyph = marked ? headGlyph : opts.isSide ? '■' : opts.isMerge ? '○' : '●'
-	if (at(row.col) < n) cells[at(row.col)] = { ch: glyph, hex: laneHex(row.color), bold: marked }
+	if (at(row.col) < n) cells[at(row.col)] = { ch: glyph, hex: marked ? headHex(row.color) : laneHex(row.color), bold: marked }
 
 	return cells.map((c) => (c.ch === ' ' ? ' ' : style(c.ch, mode, fg(c.hex, mode), c.bold ? BOLD : ''))).join('')
 }
@@ -190,6 +192,7 @@ function renderRefPills(
 	headBranch: string | null,
 	stash: StashEntry | undefined,
 	laneColor: string,
+	headColor: string,
 	showRemotes: boolean,
 	mode: ColorMode,
 	important: readonly string[] = DEFAULT_PROTECTED
@@ -204,7 +207,7 @@ function renderRefPills(
 		...locals.map((b) => {
 			const name = shortName(b, max)
 			// The checked-out branch is the only filled label, so HEAD stands out in a busy graph.
-			if (b === headBranch && mode !== 'none') return style(` ${name} `, mode, bg(laneColor, mode), onFill(laneColor, mode), BOLD)
+			if (b === headBranch && mode !== 'none') return style(` ${name} `, mode, bg(headColor, mode), onFill(headColor, mode), BOLD)
 			return style(`[${name}]`, mode, fg(laneColor, mode), isProtected(b, important) ? BOLD : '')
 		}),
 		...remotes.map((r) => {
@@ -354,7 +357,7 @@ export function renderGraphView(
 			? ' '.repeat(graphCols)
 			: padRight(renderGraphNode(row, graphWidth, { isHead, isMerge, isSide, headDot: opts.headDot }, mode), graphCols)
 		// Detached HEAD has no branch label to show where you are.
-		const headBadge = isHead && !page.head.branch ? (mode === 'none' ? 'HEAD' : style(' HEAD ', mode, bg(hex, mode), onFill(hex, mode), BOLD)) : ''
+		const headBadge = isHead && !page.head.branch ? (mode === 'none' ? 'HEAD' : style(' HEAD ', mode, bg(headHex(row.color), mode), onFill(headHex(row.color), mode), BOLD)) : ''
 		const ci = place !== 'off' && !item.stash && opts.checks ? rowChecks(c, opts.checks) : null
 		// Calm: a pass is dim, so only a failure or a running check stands out.
 		const ciMark = ci ? style(CHECK_GLYPH[ci.state], mode, fg(checkHex(ci.state), mode), ci.state === 'success' ? DIM : BOLD) : ''
@@ -370,7 +373,7 @@ export function renderGraphView(
 		// The state in words only when the branch name keeps its place; the list (v) always has them.
 		const prs = badges(room - widthOf(badges(true)) >= 22)
 		const labelRoom = room - widthOf(prs)
-		const refPills = renderRefPills(labelRoom, c.hash, refIdx, page.head.branch, item.stash, hex, showRemotes, mode, opts.important)
+		const refPills = renderRefPills(labelRoom, c.hash, refIdx, page.head.branch, item.stash, hex, headHex(row.color), showRemotes, mode, opts.important)
 		const pills = [headBadge, refPills, ...prs, column ? '' : ciMark].filter(Boolean).join(' ')
 
 		const metaParts = [

@@ -4,7 +4,7 @@ import { parseGraphTheme, type GraphTheme } from '../src/core/themes.ts'
 import { DEFAULT_HEAD_DOT, parseHeadDot, type HeadDot } from '../src/core/head_dot.ts'
 import { STASH_HEX, TEXT_HEX, textHex } from './ansi.ts'
 import { Canvas } from './raster.ts'
-import { WIP, laneHex, wipHex } from './render.ts'
+import { WIP, headHex, laneHex, wipHex } from './render.ts'
 
 /** Lane spacing in panel pixels (src/panel.ts LANE_W); the picture is drawn at the panel's proportions. */
 const LANE_W = 16
@@ -199,7 +199,7 @@ export function renderGraphStripPng(
 		if (isSide) {
 			canvas.strokeRoundedSquare(cx, mid, 6 * u, 3 * u, lineW, STASH_HEX)
 		} else if (marked) {
-			drawHeadDot(canvas, headDot, cx, mid, u, lineW, color, isMerge)
+			drawHeadDot(canvas, headDot, cx, mid, u, lineW, headHex(row.color), isMerge)
 		} else if (isMerge) {
 			canvas.strokeCircle(cx, mid, 5.8 * u, lineW, color)
 		} else {

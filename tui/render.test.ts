@@ -654,3 +654,24 @@ test('mono: the graph has no colour at all, and a failed check is the brightest 
 		assert.ok(view().includes('\x1b[48;2;22;22;22m\x1b[38;2;255;255;255m'), 'the current branch is white on black')
 	} finally { setLightBackground(false); setGraphTheme('vivid') }
 })
+
+test('mono: a merged branch you are still on keeps the main line\'s colour, so it stands out from the grey ones', () => {
+	const commit = (hash: string, parents: string[]) => ({ hash, parents, author: 'A', email: 'a@b.c', date: NOW_SEC, committed: NOW_SEC, subject: 'work' })
+	const page = {
+		commits: [commit('m1', ['b1', 'h1']), commit('h1', ['b1']), commit('b1', [])],
+		refs: { heads: [{ name: 'fix/login', hash: 'h1' }], remotes: [{ name: 'origin/dev', hash: 'm1' }], tags: [] },
+		head: { hash: 'h1', branch: 'fix/login', upstream: null, ahead: 0, behind: 0 },
+		stashes: [],
+		uncommitted: 0
+	}
+	const view = () => renderGraphView(page, { width: 120, selectedIndex: -1, mode: 'truecolor', now: NOW_MS }).lines.join('\n')
+	const marks = (hex: string) => [view().includes(`${fg(hex, 'truecolor')}\x1b[1m◆`), view().includes(bg(hex, 'truecolor'))]
+	assert.deepEqual(marks(laneHex(1)), [true, true], 'with colours the branch keeps its own')
+	setGraphTheme('mono')
+	try {
+		for (const light of [false, true]) {
+			setLightBackground(light)
+			assert.deepEqual(marks(laneHex(0)), [true, true], `light: ${light}`)
+		}
+	} finally { setLightBackground(false); setGraphTheme('vivid') }
+})
