@@ -162,7 +162,6 @@ html.light .gl { --fg-strong: color-mix(in srgb, var(--orca-foreground) 65%, #00
 .gl-list .gl-group:has(+ .gl-row-selected) { background: none; }
 .gl-group:has(+ .gl-row-selected)::before { content: ''; position: absolute; inset: 0 0 3px; z-index: -1; background: var(--orca-background); }
 .gl-x-sliding .gl-x-cols { height: 100%; min-height: 0; padding-bottom: 0; overflow: hidden; } .gl-x-sliding { pointer-events: none; }
-.gl-x-folding { height: 0; margin: 0 !important; overflow: hidden; pointer-events: none; } .gl-x-folding > :not(.gl-cell-graph) { display: none; }
 /* A little higher than its row and closer on the left, so labels sit evenly in its corner without the row moving. */
 .gl-x-body::before { inset: -29px var(--card-right) 0 -8px; border-radius: var(--card-r); }
 .gl-row-cursor::after { content: ''; position: absolute; inset: 0 var(--card-right) 0 calc(var(--graph-w) - 8px); border: 1.5px solid var(--orca-ring); border-radius: min(13px, var(--card-r)); pointer-events: none; }

@@ -889,29 +889,82 @@ const openDiffs = new Set<string>()
 /** The last diff shown per open file, so a refresh redraws it at once instead of after a fetch. */
 const diffCache = new Map<string, { diff: string; truncated: boolean } | { error: string }>()
 
-const OPEN_MS = 180
+const SLIDE_MS = 220
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
-/** The card grows out of its row, or folds back into it. */
-function slide(box: HTMLElement, open: boolean): Animation {
-	const full = { height: `${box.offsetHeight}px`, marginBottom: getComputedStyle(box).marginBottom, opacity: 1 }
-	const none = { height: '0px', marginBottom: '0px', opacity: 0 }
-	box.classList.add('gl-x-sliding')
-	const a = box.animate(open ? [none, full] : [full, none], { duration: open ? OPEN_MS : 130, easing: 'cubic-bezier(.2, .7, .2, 1)', fill: open ? 'none' : 'forwards' })
-	a.onfinish = () => box.classList.remove('gl-x-sliding')
-	return a
+let slideFrame = 0
+/** Closed cards still folding away count too. */
+const cards = () => [...list.querySelectorAll<HTMLElement>(':scope > .gl-expand')]
+function removeCard(box: HTMLElement): void {
+	const row = box.previousElementSibling as HTMLElement | null
+	box.remove()
+	if (row?.dataset.hash !== state.selected) row?.classList.remove('gl-row-selected')
+}
+/**
+ * Opens one card and folds the others in the same frames, so the rows around them move once, in one direction.
+ * Whole pixels only: fractions make the text shake. `still` is the row to keep under the mouse.
+ */
+function slideCards(open: HTMLElement | null, still: HTMLElement | null, startHeight = 0): void {
+	cancelAnimationFrame(slideFrame)
+	const moves = cards().map((box) => {
+		const opening = box === open
+		const exact = box.getBoundingClientRect().height
+		const height = Math.ceil(exact)
+		const style = getComputedStyle(box)
+		const above = !!still && !!(box.compareDocumentPosition(still) & Node.DOCUMENT_POSITION_FOLLOWING)
+		return {
+			box, above,
+			height: opening ? [startHeight, height] : [height, 0],
+			margin: opening ? [startHeight ? 10 : 0, 10] : [Math.round(exact + parseFloat(style.marginBottom)) - height, 0],
+			opacity: opening ? [startHeight ? 1 : 0, 1] : [Number(style.opacity), 0]
+		}
+	})
+	const gap = moves.reduce((sum, m) => sum + (m.above ? m.height[0] + m.margin[0] : 0), 0)
+	// Near the top there may be too little to scroll back: the row then glides the rest of the way.
+	const scrollBack = Math.min(gap, Math.floor(list.scrollTop))
+	let scrolled = 0
+	const draw = (p: number) => {
+		const at = ([from, to]: number[]) => from + (to - from) * p
+		for (const m of moves) {
+			m.box.style.height = `${Math.round(at(m.height))}px`
+			m.box.style.marginBottom = `${Math.round(at(m.margin))}px`
+			m.box.style.opacity = String(at(m.opacity))
+		}
+		if (!gap) return
+		const left = moves.reduce((sum, m) => sum + (m.above ? Math.round(at(m.height)) + Math.round(at(m.margin)) : 0), 0)
+		const target = Math.round((gap - left) * scrollBack / gap)
+		if (target !== scrolled) list.scrollTop -= target - scrolled
+		scrolled = target
+	}
+	for (const m of moves) m.box.classList.add('gl-x-sliding')
+	if (gap) list.style.overflowAnchor = 'none'
+	draw(0)
+	let start = 0
+	const step = (now: number) => {
+		start ||= now
+		const t = Math.min(1, (now - start) / SLIDE_MS)
+		draw(1 - (1 - t) ** 3)
+		if (t < 1) { slideFrame = requestAnimationFrame(step); return }
+		for (const { box } of moves) {
+			if (box !== open) { removeCard(box); continue }
+			box.classList.remove('gl-x-sliding')
+			box.style.height = box.style.marginBottom = box.style.opacity = ''
+			if (box.isConnected) wholePixels.observe(box, { box: 'border-box' })
+		}
+		list.style.overflowAnchor = ''
+	}
+	slideFrame = requestAnimationFrame(step)
 }
 function closeDetails(smooth = false): void {
-	const box = expansion
-	const rows = [...list.querySelectorAll('.gl-row-selected')]
-	const gone = () => { box?.remove(); for (const r of rows) if ((r as HTMLElement).dataset.hash !== state.selected) r.classList.remove('gl-row-selected') }
 	expansion = null
 	innerScroll = { hash: '', tops: {} }
 	state.selected = null
 	state.details = null
 	openDiffs.clear()
 	diffCache.clear()
-	if (smooth && box?.isConnected && !calm.matches) slide(box, false).finished.then(gone, gone)
-	else gone()
+	wholePixels.disconnect()
+	if (smooth && !calm.matches && cards().length) { slideCards(null, null); return }
+	cards().forEach(removeCard)
+	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
 }
 
 async function showDetails(hash: string, refresh = false, smooth = false): Promise<void> {
@@ -919,7 +972,8 @@ async function showDetails(hash: string, refresh = false, smooth = false): Promi
 	if (!refresh && state.selected === hash && expansion) { closeDetails(smooth); return }
 	if (!refresh) { openDiffs.clear(); diffCache.clear() }
 	state.selected = hash
-	list.querySelectorAll('.gl-row-selected').forEach((r) => r.classList.remove('gl-row-selected'))
+	// A row whose card is still open keeps its look until the card is gone.
+	list.querySelectorAll('.gl-row-selected').forEach((r) => { if (!r.nextElementSibling?.classList.contains('gl-expand')) r.classList.remove('gl-row-selected') })
 	list.querySelector(`.gl-row[data-hash="${CSS.escape(hash)}"]`)?.classList.add('gl-row-selected')
 	const r = await call(orca.plugin.request('lanes.details', { repo: state.repo, hash }))
 	if (composing) await composing
@@ -1090,23 +1144,21 @@ function renderDetails(hash: string, d: DetailsOutput, smooth = false): void {
 	const caret = keepCaret()
 	const rowTop = rowEl.getBoundingClientRect().top
 	const opening = expansion?.dataset.for !== hash
-	const old = smooth && opening && expansion?.isConnected ? { box: expansion, after: expansion.previousElementSibling } : null
-	list.querySelectorAll('.gl-expand').forEach((x) => x.remove())
+	const slides = smooth && opening
+	let startHeight = 0
+	for (const card of cards()) {
+		if (slides && card.dataset.for !== hash) continue
+		if (slides) startHeight = card.offsetHeight
+		removeCard(card)
+	}
 	expansion = box
 	rowEl.after(box)
 	wholePixels.disconnect()
-	const settle = () => { if (box.isConnected) wholePixels.observe(box, { box: 'border-box' }) }
-	if (smooth && opening) slide(box, true).finished.then(settle, settle); else settle()
+	if (slides) slideCards(box, rowEl, startHeight); else wholePixels.observe(box, { box: 'border-box' })
 	for (const [cls, top] of Object.entries(innerScroll.tops)) (box.querySelector(`.${cls}`) as HTMLElement).scrollTop = top
 	// The row that was clicked stays under the mouse, even when a commit above it closes.
-	if (opening) list.scrollTop += rowEl.getBoundingClientRect().top - rowTop; else restoreScroll(anchor)
-	const jump = rowTop - rowEl.getBoundingClientRect().top
-	if (old && jump > 1) {
-		// Not enough list above to scroll back: fold the old card away instead of letting the row jump.
-		old.box.classList.add('gl-x-folding')
-		old.after?.after(old.box)
-		old.box.animate([{ height: `${jump}px` }, { height: '0px' }], { duration: OPEN_MS, easing: 'cubic-bezier(.2, .7, .2, 1)' }).finished.then(() => old.box.remove(), () => old.box.remove())
-	}
+	if (!opening) restoreScroll(anchor)
+	else if (!slides) list.scrollTop += rowEl.getBoundingClientRect().top - rowTop
 	caret()
 }
 
@@ -1937,7 +1989,15 @@ function toast(text: string, error = false): void {
 }
 
 // ---------- events ----------
+/** The branch label under the mouse, when double-clicking it checks the branch out. */
+function switchablePill(e: Event): HTMLElement | null {
+	const pill = (e.target as HTMLElement).closest<HTMLElement>('.gl-pill')
+	return pill && pill.dataset.kind !== 'tag' && !pill.classList.contains('gl-pill-current') ? pill : null
+}
+const DOUBLE_CLICK_MS = 300
+let pillTimer: ReturnType<typeof setTimeout> | undefined
 list.addEventListener('click', (e) => {
+	clearTimeout(pillTimer)
 	const mark = (e.target as HTMLElement).closest<HTMLElement>('.gl-mark')
 	if (mark) {
 		e.stopPropagation() // the document listener would close the menu again
@@ -1948,12 +2008,15 @@ list.addEventListener('click', (e) => {
 	}
 	const row = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')
 	if (!row?.dataset.hash) return
-	cursor = row.dataset.hash
-	void showDetails(row.dataset.hash, false, true)
+	const hash = row.dataset.hash
+	cursor = hash
+	if (!switchablePill(e)) { void showDetails(hash, false, true); return }
+	// Wait for a possible second click: a double-click checks out and must not open the details.
+	if (e.detail < 2) pillTimer = setTimeout(() => void showDetails(hash, false, true), DOUBLE_CLICK_MS)
 })
 list.addEventListener('dblclick', (e) => {
-	const pill = (e.target as HTMLElement).closest<HTMLElement>('.gl-pill')
-	if (pill && pill.dataset.kind !== 'tag' && !pill.classList.contains('gl-pill-current')) void checkout(pill.dataset.ref as string, pill.dataset.kind === 'remote')
+	const pill = switchablePill(e)
+	if (pill) void checkout(pill.dataset.ref as string, pill.dataset.kind === 'remote')
 })
 list.addEventListener('contextmenu', (e) => {
 	const row = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')
@@ -1964,6 +2027,13 @@ list.addEventListener('contextmenu', (e) => {
 	if (commit) rowMenu(commit, e.clientX, e.clientY, pill ? { name: pill.dataset.ref as string, kind: pill.dataset.kind as string } : null)
 })
 document.addEventListener('click', (e) => { if (menu && !menu.contains(e.target as Node)) closeMenu() })
+// Capturing, because many buttons keep their click to themselves. A button that opens a menu closes it itself, else its click would open it again.
+document.addEventListener('pointerdown', (e) => {
+	const at = e.target as HTMLElement
+	if (menu && !menu.contains(at) && !at.closest('[aria-haspopup], .gl-picker')) closeMenu()
+}, true)
+// Orca shows the panel in a frame of its own, which is not always told by a blur event that a click landed elsewhere.
+setInterval(() => { if (menu && !document.hasFocus()) closeMenu() }, 200)
 
 // ---------- keyboard ----------
 let stepTimer: ReturnType<typeof setTimeout> | undefined
