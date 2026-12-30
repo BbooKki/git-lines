@@ -150,10 +150,10 @@ test('every head dot style draws its own picture, and merges differ except with 
 
 /** Drawn width in pixels of one lone commit, at ten times the usual cell size. */
 function dotWidth(style: HeadDot, isMerge: boolean, isHead = true): number {
-	const png = renderGraphStripPng(
-		[{ kind: 'commit', row: { col: 0, color: 0, segments: [] }, isHead, isMerge, isSide: false }],
-		1, 4, { width: 90, height: 180 }, 1, style
-	)
+	return drawnWidth({ kind: 'commit', row: { col: 0, color: 0, segments: [] }, isHead, isMerge, isSide: false }, style)
+}
+function drawnWidth(row: Parameters<typeof renderGraphStripPng>[0][number], style?: HeadDot): number {
+	const png = renderGraphStripPng([row], 1, 4, { width: 90, height: 180 }, 1, style)
 	const w = png.readUInt32BE(16), h = png.readUInt32BE(20)
 	const raw = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)))
 	let min = w, max = -1
@@ -215,4 +215,9 @@ test('kitty protocol: reads the reply, and splits a picture into chunks that joi
 	assert.ok(parts.length > 1 && parts.every((p) => p[2].length <= 4096))
 	assert.ok(parts[0][1].includes('c=6,r=20') && parts[0][1].endsWith('m=1') && parts.at(-1)?.[1].endsWith('m=0'))
 	assert.equal(parts.map((p) => p[2]).join(''), png.toString('base64'))
+})
+
+test('the uncommitted ring is as wide as a merge ring', () => {
+	const gap = Math.abs(drawnWidth({ kind: 'uncommitted', linked: false }) - dotWidth('none', true))
+	assert.ok(gap <= 2, `${gap}px apart`)
 })

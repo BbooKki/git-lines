@@ -571,7 +571,7 @@ function graphSvg(row: Row, commit: DisplayCommit, isHead: boolean, belowWip = f
 	const marked = isHead && headDot !== 'none'
 	svg.append(s('circle', { cx, cy, r: marked ? 8.5 : 7.5, fill: 'var(--row-bg)' }))
 	if (commit.uncommitted) {
-		svg.append(s('circle', { cx, cy, r: 5.5, fill: 'var(--row-bg)', stroke: WIP, 'stroke-width': 2 }))
+		svg.append(s('circle', { cx, cy, r: 4.8, fill: 'var(--row-bg)', stroke: WIP, 'stroke-width': LINE_W }))
 	} else if (commit.stash) {
 		// Stash: a small rounded square, so it never reads as a commit.
 		svg.append(s('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, rx: 2.5, fill: 'var(--row-bg)', stroke: STASH, 'stroke-width': LINE_W }))
@@ -1539,7 +1539,7 @@ function settingRow(st: Setting): HTMLElement {
 	if (!st.options) {
 		const toggle = h('button', { class: 'gl-switch', type: 'button', role: 'switch', 'aria-checked': String(now), 'aria-labelledby': id, 'data-choice': st.key })
 		toggle.addEventListener('click', change(!now, st.key))
-		return h('label', { class: 'gl-set-row' }, h('span', { id, class: 'gl-set-label' }, st.label), toggle)
+		return h('div', { class: 'gl-set-row' }, h('span', { id, class: 'gl-set-label' }, st.label), toggle)
 	}
 	const known = st.options.some(([v]) => v === now)
 	const options = known ? st.options : [...st.options, [now as string | number, `${now}`] as [string | number, string]]

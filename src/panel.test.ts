@@ -66,3 +66,10 @@ test('the settings menu only offers settings and values that Orca knows', () => 
 		if (list) assert.deepEqual(list[1].split(',').map((v) => v.trim().replace(/'/g, '')), known.get(key), key)
 	}
 })
+
+test('a settings row is not a label, so clicking its text or empty space changes nothing', () => {
+	const src = fs.readFileSync('src/panel.ts', 'utf8')
+	const row = src.slice(src.indexOf('function settingRow'), src.indexOf('function fillSettings'))
+	assert.equal(row.match(/class: ['`]gl-set-row/g)?.length, 2)
+	assert.ok(!row.includes("h('label'"))
+})

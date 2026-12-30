@@ -168,7 +168,7 @@ export function renderGraphStripPng(
 			const cx = xAt(0)
 			if (d.linked) canvas.drawLine(cx, mid, cx, bottom, lineW, wipHex(), wipDash)
 			canvas.clearCircle(cx, mid, 8.5 * u)
-			canvas.strokeCircle(cx, mid, 6.5 * u, Math.max(2.5, 2.5 * u), wipHex(), wipDash)
+			canvas.strokeCircle(cx, mid, 5.8 * u, lineW, wipHex(), wipDash)
 			continue
 		}
 
