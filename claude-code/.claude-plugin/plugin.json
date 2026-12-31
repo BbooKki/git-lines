@@ -1,7 +1,7 @@
 {
   "name": "git-lines",
   "displayName": "Git Lines",
-  "version": "0.27.0",
+  "version": "0.27.1",
   "description": "See your git branches as coloured lines beside the chat, with the commits made in this session marked.",
   "author": {
     "name": "BbooKki",

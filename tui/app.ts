@@ -1,11 +1,11 @@
 // Interactive terminal controller for Git Lines (TUI v2: browser + actions).
 import { DEFAULT_HEAD_DOT, type HeadDot } from '../src/core/head_dot.ts'
 import path from 'node:path'
-import { DEFAULT_PROTECTED, describe, isDestructive, isProtected, protectionProblem, quickPull, quickPush, validate, type Action } from '../src/core/actions.ts'
+import { DEFAULT_PROTECTED, describe, isDestructive, isProtected, protectionProblem, quickPush, validate, type Action } from '../src/core/actions.ts'
 import type { CommitRisk } from '../src/core/commit_check.ts'
 import type { CommitInfo, FileChange } from '../src/core/git.ts'
 import {
-	RepoWatcher, checkAction, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, listBranches, loadChecks, loadPulls, loadRepo, loadRuns, openUrl, runAction, searchCommits, uncommittedFiles,
+	RepoWatcher, checkAction, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, listBranches, loadChecks, loadPulls, loadRepo, loadRuns, openUrl, pullLatest, runAction, searchCommits, uncommittedFiles,
 	type RepoPage
 } from '../src/core/runner.ts'
 import { buildActionMenu, buildQuickButtons, type MenuEntry, type QuickButton } from './actions_menu.ts'
@@ -703,15 +703,19 @@ export async function runTui(
 		if (!head) return
 		if (!head.branch) { state.notice = 'You are not on a branch, so there is nothing to pull'; render(); return }
 		if (!head.upstream) { state.notice = `${head.branch} does not follow a remote branch yet · P pushes it`; render(); return }
-		const action = quickPull(head)
-		if (!action) {
+		busy = 'pulling…'
+		state.loading = true
+		watcher.quietUntil = Date.now() + 120_000
+		render()
+		const r = await pullLatest(state.repo, head.branch, false).finally(() => { busy = 'loading…'; state.loading = false; watcher.quietUntil = Date.now() + 1200 })
+		await reload()
+		if (r.error) state.error = r.error
+		else if (r.ask) {
+			const mine = state.page?.head.ahead ?? head.ahead
 			openActionsMenu('graph', 'Pull (merge)')
-			state.notice = `You have ${head.ahead} commit${head.ahead === 1 ? '' : 's'} of your own: choose how to combine them`
-			render()
-			return
-		}
-		const before = head.hash
-		await runNow(action, 'pulling…', () => (state.page?.head.hash === before ? 'Already up to date' : `✓ Pulled ${head.branch} from ${head.upstream}`))
+			state.notice = `You have ${mine} commit${mine === 1 ? '' : 's'} of your own: choose how to combine them`
+		} else state.notice = r.pulled ? `✓ Pulled ${r.pulled} commit${r.pulled === 1 ? '' : 's'} from ${head.upstream}` : 'Already up to date'
+		render()
 	}
 
 	const push = async () => {

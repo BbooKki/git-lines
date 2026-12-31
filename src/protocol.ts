@@ -63,6 +63,7 @@ declare module 'orca' {
 		'lanes.checkout': { input: { repo: string; ref: string; remote: boolean }; output: ActionResult }
 		'lanes.createBranch': { input: { repo: string; name: string; at: string; checkout: boolean }; output: ActionResult }
 		'lanes.fetch': { input: { repo: string }; output: ActionResult }
+		'lanes.pull': { input: { repo: string; branch: string | null; confirm: boolean }; output: ActionResult & { pulled?: number; ask?: true } }
 		/** The person switched to the panel: fetch now if auto fetch is on and the last fetch is not too recent. */
 		'lanes.focused': { input: { repo: string }; output: ActionResult }
 		'lanes.run': { input: { repo: string; action: Action }; output: ActionResult & { invalid?: boolean } }

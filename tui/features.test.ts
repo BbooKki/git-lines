@@ -114,7 +114,7 @@ test('p and P pull and push at once when safe, and explain or ask otherwise', as
 		await ui.press('P', 'Nothing to push')
 		b('commit', '-q', '--allow-empty', '-m', 'from a teammate')
 		b('push', '-q')
-		await ui.press('p', 'Pulled topic from origin/topic')
+		await ui.press('p', 'Pulled 1 commit from origin/topic')
 		assert.equal(a('log', '-1', '--format=%s'), 'from a teammate')
 		a('commit', '-q', '--allow-empty', '-m', 'mine')
 		await ui.press('r', 'Refreshed')

@@ -1,7 +1,7 @@
 import { actCommands, actDone, actRefusal, explainAct, losesFiles } from './acts'
 import type { Ask, View } from '../types'
 import { countFiles, discardArgs, explainDiscard, explainDiscardAll, fingerprint, commitProblem, inProgress } from './changes'
-import { commands, protectionProblem, quickPull, quickPush, validate, type Action } from './core/actions'
+import { commands, firstPullMode, protectionProblem, quickPull, quickPush, validate, type Action } from './core/actions'
 import { UNCOMMITTED } from './core/git'
 import { loadDetails } from './details'
 import type { Git } from './repo'
@@ -24,13 +24,13 @@ export function propose(kind: 'pull' | 'push', v: Repo): Ask | string {
   const remote = remoteOf(v)
   if (!v.branch) return `Check out a branch to ${kind}.`
   if (!remote) return 'This repository has no remote.'
-  if (kind === 'pull') return v.upstream ? { kind, repo: v.repo, branch: v.branch, mode: 'ff-only' } : `${v.branch} has no upstream yet: push it first.`
-  return { kind, repo: v.repo, branch: v.branch, remote, setUpstream: v.upstream !== `${remote}/${v.branch}`, force: false }
+  if (kind === 'pull') return v.upstream ? { kind, repo: v.repo, branch: v.branch, mode: firstPullMode(v) } : `${v.branch} has no upstream yet: push it first.`
+  return { kind, repo: v.repo, branch: v.branch, remote, setUpstream: v.upstream !== `${remote}/${v.branch}`, force: false, seenOn: v.seenOn }
 }
 
 type Remote = Extract<Ask, { kind: 'pull' | 'push' }>
 const actionOf = (a: Remote): Action => a.kind === 'pull' ? { kind: 'pull', mode: a.mode }
-  : { kind: 'push', remote: a.remote, branch: a.branch ?? '', setUpstream: a.setUpstream, force: a.force }
+  : { kind: 'push', remote: a.remote, branch: a.branch ?? '', setUpstream: a.setUpstream, force: a.force, ...(a.force && a.seenOn ? { seen: a.seenOn[a.remote] ?? '' } : {}) }
 
 /** The git argument lists a yes runs, in order. The question shows these same lists. */
 export function commandsOf(a: Ask): string[][] {
@@ -78,7 +78,7 @@ const quote = (arg: string) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.rep
 export const shellCommand = (a: Ask): string => commandsOf(a).map((args) => ['git', '-C', a.repo, ...args].map(quote).join(' ')).join(' && ')
 
 /** The same as the person would type it in the repository, with short hashes. */
-export const shownCommand = (a: Ask): string => commandsOf(a).map((args) => ['git', ...args].map((x) => quote(/^[0-9a-f]{40,64}$/.test(x) ? x.slice(0, 7) : x)).join(' ')).join(' && ')
+export const shownCommand = (a: Ask): string => commandsOf(a).map((args) => ['git', ...args].map((x) => quote(/^[0-9a-f]{40,64}$/.test(x) ? x.slice(0, 7) : x.replace(/^(--force-with-lease=.*:[0-9a-f]{7})[0-9a-f]+$/, '$1'))).join(' ')).join(' && ')
 
 /** Why the confirmed action must not run (any more), or null. */
 export async function refusal(git: Git, a: Ask): Promise<string | null> {

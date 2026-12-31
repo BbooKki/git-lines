@@ -77,7 +77,8 @@ export type Act =
 /** Something waiting for a yes. `branch` was checked out when it was asked (null: none), and `seen` says how the files were. */
 export type Ask = { repo: string; branch: string | null; seen?: string } & (
   | { kind: 'pull'; mode: 'ff-only' | 'merge' | 'rebase' }
-  | { kind: 'push'; remote: string; setUpstream: boolean; force: boolean }
+  /** `seen`: where each remote had the branch when the question opened, which is all a force push may replace. */
+  | { kind: 'push'; remote: string; setUpstream: boolean; force: boolean; seenOn?: Record<string, string> }
   | { kind: 'discard'; path: string; oldPath?: string; status: string }
   | { kind: 'discardAll'; clean: boolean; tracked: number; added: number; untracked: number }
   | { kind: 'act'; act: Act; at: string; problem?: string }
@@ -97,6 +98,8 @@ export type View =
       /** `origin/main`, or null when the branch follows none. */
       upstream: string | null
       remotes: string[]
+      /** Where each remote had the checked-out branch when this was read: all that a force push may replace. */
+      seenOn: Record<string, string>
       ahead: number
       behind: number
       uncommitted: number

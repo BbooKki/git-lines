@@ -22,6 +22,7 @@ import { DIALOG_IN, DIALOG_W, ITEM_H, SEP_H, commandBoxSvg, commandHeight, comma
 import { CHIP_GAP, CHIP_H, LIST_W, MENU_W, cardSvg, chipLines, chipSvg, chipWidth, dotSvg, findSvg, labelSvg, sectionSvg, switchSvg } from './setting_art'
 import { DEFAULTS, SETTINGS, applySettings, isGuarded, parseSettings, patternsOf } from './settings'
 import { PULL_MODES, doneText, errorText, explain, isSafe, propose, refusal, shellCommand, shownCommand, stoppedOn } from './sync'
+import { isLocked } from './core/actions'
 import { findRepos, remember } from './repos'
 import { commitsSince, stampOf, loadView, repoRoot, type Git } from './repo'
 
@@ -79,6 +80,7 @@ const LOOK_EVERY = 10_000
 const MIN_SPIN = 600
 // As long as a Mac waits for the second half of a double-click.
 const DOUBLE_PRESS = 500
+const FETCH_WAIT = 5000
 // As long as the Git Lines panel shows a message.
 const MESSAGE_FOR = 2500
 const MINUTE = 60_000
@@ -91,7 +93,7 @@ const GH_PLACES = ['gh', '/opt/homebrew/bin/gh', '/usr/local/bin/gh', '/usr/bin/
 const CHECK_COLOR: Record<CheckState, string | undefined> = { success: 'success', failure: 'error', pending: 'warning', skipped: undefined }
 const PULL_COLOR: Record<Pull['state'], string> = { draft: '#8f9bb3', open: '#6ea8fe', approved: '#3fb950', changes: '#d29922' }
 
-const view = atom({ plugin: 'git-lines', key: 'view' } as const, null as View | null, { shape: 'view-5' })
+const view = atom({ plugin: 'git-lines', key: 'view' } as const, null as View | null, { shape: 'view-6' })
 const tools = atom({ plugin: 'git-lines', key: 'tools' } as const, { open: null, filters: NO_FILTERS, seed: NO_FILTERS, round: 0, branchQuery: '', branches: [], repos: [], from: null, only: null } as Tools, { shape: 'tools-4' })
 const found = atom({ plugin: 'git-lines', key: 'found' } as const, null as Found | null, { shape: 'found-2' })
 const hub = atom({ plugin: 'git-lines', key: 'hub' } as const, null as Hub | null, { shape: 'hub-3' })
@@ -187,21 +189,42 @@ function fadeJob($: EngineInterface): void {
   if (isOnDesktop) $.clock.after(MESSAGE_FOR, () => { void update($, job, (j) => (j?.state === 'done' ? null : j)).catch(() => undefined) })
 }
 
+/** git fetch, once more a little later when another app is fetching at the same moment and holds its locks. */
+async function runFetch($: EngineInterface, repo: string, args: string[]): Promise<string | null> {
+  for (let wait = 300; ; wait *= 2) {
+    const r = await $.process.run(['git', 'fetch', ...args], { cwd: repo, timeoutMs: SYNC_TIMEOUT, env: { GIT_TERMINAL_PROMPT: '0' } })
+    if (r.exitCode === 0) return null
+    if (wait > 1200 || !isLocked(r.stderr)) return `Fetch failed:\n${errorText(r.stderr)}`
+    await new Promise<void>((done) => { $.clock.after(wait, done) })
+  }
+}
+
+const FETCHING = 'Fetching…'
+let fetching: Promise<void> | null = null
+/** Lets a running fetch finish, since two at once fail on each other's locks, but not for long: a remote that is down must not hold up the rest. */
+const letFetchFinish = async ($: EngineInterface) => {
+  if (fetching) await Promise.race([fetching.catch(() => undefined), new Promise<void>((done) => { $.clock.after(FETCH_WAIT, done) })])
+}
 /** Downloads what is new on every remote. On its own it stays quiet, even when it fails. */
-async function fetchAll($: EngineInterface, isQuiet: boolean): Promise<void> {
+function fetchAll($: EngineInterface, isQuiet: boolean): Promise<void> {
+  if (fetching) return fetching
+  const mine = fetchNow($, isQuiet).finally(() => { if (fetching === mine) fetching = null })
+  fetching = mine
+  return mine
+}
+
+async function fetchNow($: EngineInterface, isQuiet: boolean): Promise<void> {
   const now = await read($, view)
   if (isBusy || !now || 'error' in now || now.remotes.length === 0) return
-  isBusy = true
   const { repo } = now
-  const say = (state: Job['state'], text: string) => isQuiet ? Promise.resolve() : update($, job, () => ({ repo, state, text }))
+  // Something else may have run, and failed, while this fetched: its message stays.
+  const say = (state: Job['state'], text: string) => isQuiet ? Promise.resolve() : update($, job, (j) => (state === 'running' || !j || j.text === FETCHING ? { repo, state, text } : j))
   try {
-    await say('running', 'Fetching…')
-    const r = await $.process.run(['git', 'fetch', '--all', '--prune'], { cwd: repo, timeoutMs: SYNC_TIMEOUT, env: { GIT_TERMINAL_PROMPT: '0' } })
-    await (r.exitCode === 0 ? say('done', 'Fetched.').then(() => { if (!isQuiet) fadeJob($) }) : say('failed', `Fetch failed:\n${errorText(r.stderr)}`))
+    await say('running', FETCHING)
+    const failed = await runFetch($, repo, ['--all', '--prune'])
+    await (failed === null ? say('done', 'Fetched.').then(() => { if (!isQuiet) fadeJob($) }) : say('failed', failed))
   } catch (error) {
     await say('failed', `Fetch failed:\n${errorText(String(error))}`)
-  } finally {
-    isBusy = false
   }
   await (isQuiet ? refresh($) : refreshShown($))
 }
@@ -291,10 +314,48 @@ function keepUpToDate($: EngineInterface): void {
   void wait().catch(() => undefined)
 }
 
-async function openAsk($: EngineInterface, kind: 'pull' | 'push'): Promise<void> {
+/** Fetches before a pull, so that what happens next follows from what is on the remote now. False when there is nothing to pull. */
+async function fetchForPull($: EngineInterface, repo: string): Promise<boolean> {
+  await letFetchFinish($)
+  if (isBusy) { await $.ui.toast('Wait for the running git command to finish'); return false }
+  isBusy = true
+  const say = (state: Job['state'], text: string) => update($, job, () => ({ repo, state, text }))
+  try {
+    await say('running', 'Pulling…')
+    const failed = await runFetch($, repo, ['--prune'])
+    if (failed !== null) { await say('failed', failed); return false }
+  } catch (error) {
+    await say('failed', `Fetch failed:\n${errorText(String(error))}`)
+    return false
+  } finally {
+    isBusy = false
+  }
+  await refresh($)
   const now = await read($, view)
+  if (!now || 'error' in now || now.repo !== repo) return false
+  if (now.upstream && now.behind === 0) { await say('done', 'Already up to date.'); fadeJob($); return false }
+  await update($, job, () => null)
+  return true
+}
+
+/** A pull waits for the network first, longer than a press may take. */
+const openAsk = ($: EngineInterface, kind: 'pull' | 'push') => kind === 'push' ? askSync($, kind) : void $.clock.after(1, () => { void askSync($, kind).catch(() => undefined) })
+
+async function askSync($: EngineInterface, kind: 'pull' | 'push'): Promise<void> {
+  let now = await read($, view)
   if (!now || 'error' in now) return
-  if ((await read($, ask))?.kind === kind) return void (await update($, ask, () => null))
+  const before = await read($, ask)
+  if (before?.kind === kind) return void (await update($, ask, () => null))
+  if (kind === 'pull' && typeof propose(kind, now) !== 'string') {
+    if (!(await fetchForPull($, now.repo))) return
+    // Another question may have been opened while it fetched: what is typed there stays.
+    const asked = await read($, ask)
+    if (asked && JSON.stringify(asked) !== JSON.stringify(before)) return void (await $.ui.toast('There is something to pull: press Pull again when you are done here'))
+    const { branch } = now
+    now = await read($, view)
+    if (!now || 'error' in now) return
+    if (now.branch !== branch) return void (await $.ui.toast(`${branch ?? 'No branch'} is no longer checked out. Nothing was pulled`))
+  }
   const next = propose(kind, now)
   if (typeof next === 'string') return void (await $.ui.toast(next))
   if (!(await readSettings($)).confirm && isSafe(next, now)) return runAsk($, next)
@@ -344,6 +405,7 @@ async function runAsk($: EngineInterface, shown: Ask, isQuiet = false): Promise<
     const no = await refusal(git, shown)
     if (no) return void (await say('failed', no))
     await say('running', shown.kind === 'act' ? `${actTitle(shown.act)}…` : SAY[shown.kind].running)
+    if (shown.kind === 'pull' || shown.kind === 'push') await letFetchFinish($)
     const before = await git(['rev-parse', '--verify', '-q', 'HEAD'], repo)
     // Through the Bash tool: $.process.run turns git hooks off, and a commit or push must not skip its checks.
     const r = await $.tool.call({ tool: 'Bash', command: shellCommand(shown), description: `${titleOf(shown)} from Git Lines`, timeout: SYNC_TIMEOUT })

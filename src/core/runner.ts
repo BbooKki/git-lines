@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import fs, { type FSWatcher } from 'node:fs'
 import path from 'node:path'
 import { BRANCHES_ARGS, parseBranches, type Branch } from './branches.ts'
-import { DEFAULT_PROTECTED, commands, onPaths, protectionProblem, validate, type Action, type InProgress } from './actions.ts'
+import { isLocked, DEFAULT_PROTECTED, commands, onPaths, protectionProblem, validate, type Action, type InProgress } from './actions.ts'
 import { parsePulls, pullsQuery, type PullList } from './prs.ts'
 import { checksQuery, githubRepo, parseChecks, parseRuns, CHECK_BATCH, MAX_CHECKED, MAX_RUNS, type ChecksByCommit, type CommitChecks, type Run } from './checks.ts'
 import { BIG_FILE, addedLines, isSecretFile, secretInText, type CommitRisk } from './commit_check.ts'
@@ -321,17 +321,86 @@ export async function runAction(
 	const problem = await checkAction(repo, a, protectedPatterns)
 	// invalid: nothing ran, so the dialog/prompt stays open for the person to fix their input.
 	if (problem) return { error: problem, invalid: true }
-	onStep?.()
-	for (const args of commands(a)) {
-		const r = await git(args, repo)
+	const run = async (): Promise<{ error: string | null }> => {
 		onStep?.()
-		if (!r.ok) return { error: r.err || `git ${args[0]} failed` }
+		for (const args of commands(a)) {
+			const r = await (a.kind === 'pull' ? gitFetching(args, repo) : git(args, repo))
+			onStep?.()
+			if (!r.ok) return { error: r.err || `git ${args[0]} failed` }
+		}
+		return { error: null }
 	}
-	return { error: null }
+	return ON_REMOTE.has(a.kind) ? inTurn(repo, run) : run()
 }
 
-export async function fetchAll(repo: string): Promise<{ error: string | null }> {
-	return toActionResult(await git(['fetch', '--all', '--prune'], repo))
+const ON_REMOTE: ReadonlySet<Action['kind']> = new Set(['pull', 'push', 'pushTag', 'deleteRemoteBranch'])
+const turns = new Map<string, Promise<unknown>>()
+const fetches = new Map<string, Promise<{ error: string | null }>>()
+/** The fetches that have really started: one that still waits for a pull must not be waited for by the next pull. */
+const fetching = new Map<string, Promise<unknown>>()
+// A fetch of all remotes can hang on one that is down, which must not hold up work with another.
+const FETCH_WAIT_MS = 5000
+const pause = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms) })
+
+/** Pulls and pushes of a repo run one by one, and give a running fetch a moment to finish: two at once fail on each other's locks. */
+function inTurn<T>(repo: string, run: () => Promise<T>): Promise<T> {
+	const start = async () => {
+		const running = fetching.get(repo)
+		if (running) await Promise.race([running, pause(FETCH_WAIT_MS)])
+		return run()
+	}
+	const mine = (turns.get(repo) ?? Promise.resolve()).then(start, start)
+	turns.set(repo, mine)
+	const done = () => { if (turns.get(repo) === mine) turns.delete(repo) }
+	mine.then(done, done)
+	return mine
+}
+
+/** Fetches again a little later when something else, like an IDE, held git's locks. */
+async function gitFetching(args: string[], repo: string): Promise<RunResult> {
+	for (let wait = 300; ; wait *= 2) {
+		const r = await git(args, repo)
+		if (r.ok || wait > 1200 || !isLocked(r.err)) return r
+		await pause(wait)
+	}
+}
+
+/** One at a time: asked again while it runs, it gives the same answer. */
+export function fetchAll(repo: string): Promise<{ error: string | null }> {
+	const same = fetches.get(repo)
+	if (same) return same
+	const start = async () => {
+		while (turns.has(repo)) await turns.get(repo)?.catch(() => undefined)
+		const run = gitFetching(['fetch', '--all', '--prune'], repo)
+		fetching.set(repo, run)
+		return toActionResult(await run)
+	}
+	const mine = start()
+	fetches.set(repo, mine)
+	const done = () => { fetches.delete(repo); fetching.delete(repo) }
+	mine.then(done, done)
+	return mine
+}
+
+export interface PullResult { error: string | null; pulled?: number; /** Someone has to choose how, or wants to be asked. */ ask?: true }
+
+/** Fetches first, so what happens next follows from what is on the remote now. `branch` is the one that was checked out when it was asked for. */
+export function pullLatest(repo: string, branch: string | null, confirm: boolean): Promise<PullResult> {
+	return inTurn(repo, async () => {
+		const name = await git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], repo)
+		// Without a name this is the branch's own remote: another one that is down does not matter.
+		const fetched = await gitFetching(['fetch', '--prune'], repo)
+		if (!fetched.ok) return { error: fetched.err || 'git fetch failed' }
+		const head = await git(['symbolic-ref', '-q', '--short', 'HEAD'], repo)
+		if (branch === null || head.out.trim() !== branch) return { error: `${branch ?? 'No branch'} is no longer checked out. Nothing was pulled.` }
+		const counts = await git(['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], repo)
+		if (!counts.ok) return { error: name.ok ? `${name.out.trim()} no longer exists on the remote.` : 'This branch has no upstream yet: push it first.' }
+		const [ahead, behind] = counts.out.trim().split(/\s+/).map(Number)
+		if (behind === 0) return { error: null, pulled: 0 }
+		if (ahead > 0 || confirm) return { error: null, ask: true }
+		const merged = await git(['merge', '--ff-only', '@{upstream}'], repo)
+		return merged.ok ? { error: null, pulled: behind } : { error: merged.err || 'git merge failed' }
+	})
 }
 
 const GIT_FILES = /^(HEAD|index|packed-refs|FETCH_HEAD|ORIG_HEAD|MERGE_HEAD|config|refs\/.*)$/

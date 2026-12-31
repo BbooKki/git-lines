@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_PROTECTED, onPaths } from './core/actions'
 import {
-	RepoWatcher, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, fileDiff, git, loadChecks, loadPulls, loadRepo, loadRuns, openUrl, repoRoot, run, runAction, searchCommits, toActionResult
+	RepoWatcher, checkoutRef, commitChanges, commitDetails, commitRisks, createBranch, fetchAll, pullLatest, fileDiff, git, loadChecks, loadPulls, loadRepo, loadRuns, openUrl, repoRoot, run, runAction, searchCommits, toActionResult
 } from './core/runner'
 import { UNCOMMITTED, type ActionResult, type RepoEntry } from './protocol'
 
@@ -221,6 +221,12 @@ export default function activate(orca: OrcaWorkerApi): void {
 	orca.panels.handle('lanes.fetch', ({ repo }) => {
 		lastFetch = Date.now()
 		return fetchAll(repo)
+	})
+
+	orca.panels.handle('lanes.pull', async ({ repo, branch, confirm }) => {
+		lastFetch = Date.now()
+		watcher.quietUntil = Date.now() + 120_000
+		try { return await pullLatest(repo, branch, confirm) } finally { quiet() }
 	})
 
 	orca.panels.handle('lanes.focused', ({ repo }) => {

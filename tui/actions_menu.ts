@@ -1,5 +1,5 @@
 // Context-aware action menu items for the Git Lines TUI.
-import {
+import { seenOn,
 	DEFAULT_PROTECTED, describe, isDestructive, protectionProblem,
 	type Action, type InProgress
 } from '../src/core/actions.ts'
@@ -259,7 +259,7 @@ export function buildActionMenu(ctx: ActionMenuContext): MenuEntry[] {
 	entries.push(actionEntry('Repository', 'Pull (fast-forward only)', { kind: 'pull', mode: 'ff-only' }, patterns))
 	if (ctx.headBranch) {
 		entries.push(actionEntry('Repository', `Push ${ctx.headBranch} to ${primaryRemote}`, { kind: 'push', remote: primaryRemote, branch: ctx.headBranch, setUpstream: true, force: false }, patterns))
-		entries.push(actionEntry('Repository', `Force push ${ctx.headBranch} (--force-with-lease)`, { kind: 'push', remote: primaryRemote, branch: ctx.headBranch, setUpstream: false, force: true }, patterns))
+		entries.push(actionEntry('Repository', `Force push ${ctx.headBranch} (--force-with-lease)`, { kind: 'push', remote: primaryRemote, branch: ctx.headBranch, setUpstream: false, force: true, seen: seenOn(ctx.refs.remotes, primaryRemote, ctx.headBranch) }, patterns))
 	}
 
 	return entries

@@ -7,7 +7,7 @@ import { UNCOMMITTED, type DetailsOutput, type LoadOutput, type RepoEntry } from
 import { LANE_W, dragGraph, graphWidth, naturalGraphWidth, type GraphChoice } from './columns'
 import { STYLES } from './styles'
 import { authorSuggestions, buildFileTree, dateGroup, landedInfo, nameParts, repeatsLocalBranch, shortTime, type FileTree } from './core/format'
-import { describe, isDestructive, isProtected, quickPull, quickPush, type Action, type PullMode, type ResetMode } from './core/actions'
+import { describe, isDestructive, isProtected, firstPullMode, quickPush, seenOn, type Action, type PullMode, type ResetMode } from './core/actions'
 import { DEFAULT_HEAD_DOT, HEAD_DOTS, parseHeadDot, type HeadDot } from './core/head_dot'
 import { APPEARANCES, DEFAULT_PANEL_THEME, GRAPH_CHOICES, headLane, moveOldMono, hasLight, isLight, PANEL_THEMES, parseAppearance, parsePanelTheme, resolveGraphTheme, themeColor, type Appearance, type GraphTheme, type PanelTheme } from './core/themes'
 import { SKINS } from './skins'
@@ -1819,7 +1819,7 @@ function pushDialog(branch: string): void {
 			{ kind: 'checkbox', label: 'Set as upstream (-u)', checked: !hasUpstream },
 			...(locked ? [] : [{ kind: 'checkbox' as const, label: 'Force with lease (only if nobody else pushed)', checked: false }])
 		],
-		build: ([remote, upstream, force]) => ({ kind: 'push', remote: String(remote), branch, setUpstream: !!upstream, force: !!force })
+		build: ([remote, upstream, force]) => ({ kind: 'push', remote: String(remote), branch, setUpstream: !!upstream, force: !!force, ...(force ? { seen: seenOn(data.refs.remotes, String(remote), branch) } : {}) })
 	})
 }
 
@@ -1830,7 +1830,7 @@ function pullDialog(): void {
 	confirmAction({
 		title: 'Pull', ok: 'Pull',
 		text: `Brings ${data.head.behind || 'the new'} commit${data.head.behind === 1 ? '' : 's'} from ${data.head.upstream} into ${data.head.branch}.`,
-		fields: [{ kind: 'select', label: 'How', value: 'ff-only', options: [
+		fields: [{ kind: 'select', label: 'How', value: firstPullMode(data.head), options: [
 			['ff-only', 'Fast-forward only (safest: stops if histories differ)'],
 			['merge', 'Merge (adds a merge commit if needed)'],
 			['rebase', 'Rebase (replays your commits on top)']
@@ -1881,17 +1881,28 @@ function stashDropDialog(st: StashEntry): void {
 	confirmAction({ title: 'Drop stash', ok: 'Drop', text: `Deletes ${st.ref} (${st.message}). This cannot be undone.`, build: () => ({ kind: 'stashDrop', ref: st.ref }) })
 }
 
-/** Pull / Push in one click when nothing can go wrong (see quickPull / quickPush), else the dialog. */
+/** Pulls what is on the remote now; asks only when there is something to choose. */
+async function pullNow(): Promise<void> {
+	const repo = state.repo as string
+	const r = await call(orca.plugin.request('lanes.pull', { repo, branch: state.data?.head.branch ?? null, confirm: confirmSync }, { timeoutMs: 120000 }))
+	if (repo !== state.repo) return
+	if (r?.error) toast(r.error, true)
+	else if (r?.pulled !== undefined) toast(r.pulled ? `Pulled ${r.pulled} commit${r.pulled === 1 ? '' : 's'}` : 'Already up to date')
+	await reload()
+	// Another dialog may have been opened while it fetched.
+	if (r?.ask) { if (root.querySelector('.gl-backdrop')) toast('There is something to pull: press Pull again when you are done here.'); else pullDialog() }
+}
+
+/** Pull / Push in one click when nothing can go wrong (see pullLatest / quickPush), else the dialog. */
 async function quickSync(which: 'pull' | 'push'): Promise<void> {
 	const data = state.data
-	const action = !data || confirmSync ? null : which === 'pull' ? quickPull(data.head) : quickPush(data.head, data.protected)
-	if (!action || !data) { if (which === 'pull') pullDialog(); else pushDialog(data?.head.branch ?? ''); return }
+	const action = !data || confirmSync || which === 'pull' ? null : quickPush(data.head, data.protected)
+	if (which === 'push' && (!action || !data)) { pushDialog(data?.head.branch ?? ''); return }
 	const b = which === 'pull' ? pullBtn : pushBtn
 	b.setAttribute('disabled', '')
 	b.classList.add('gl-busy')
-	const n = which === 'pull' ? data.head.behind : data.head.ahead
-	const done = which === 'pull' ? (n ? `Pulled ${n} commit${n === 1 ? '' : 's'}` : 'Already up to date') : `Pushed ${n} commit${n === 1 ? '' : 's'} to ${data.head.upstream}`
-	try { await runAndReload(action, done) } finally {
+	const n = data?.head.ahead
+	try { await (action ? runAndReload(action, `Pushed ${n} commit${n === 1 ? '' : 's'} to ${data?.head.upstream}`) : pullNow()) } finally {
 		b.classList.remove('gl-busy')
 		updateSyncButtons()
 	}

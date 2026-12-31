@@ -384,7 +384,7 @@ test('protected branches cannot be force-pushed, deleted or renamed, even by a d
 	const { repo, worker } = await setup()
 	withRemote(repo)
 	const run = (action: Record<string, unknown>) => worker.request('lanes.run', { repo, action: action as never })
-	const force = await run({ kind: 'push', remote: 'origin', branch: 'main', setUpstream: false, force: true })
+	const force = await run({ kind: 'push', remote: 'origin', branch: 'main', setUpstream: false, force: true, seen: '' })
 	assert.ok(force.error && force.error.includes('protected') && force.invalid)
 	assert.ok((await run({ kind: 'deleteBranch', name: 'main', force: true })).error?.includes('protected'))
 	assert.ok((await run({ kind: 'renameBranch', from: 'main', to: 'x' })).error?.includes('protected'))

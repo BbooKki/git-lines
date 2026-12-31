@@ -1,3 +1,4 @@
+import { seenOn } from './core/actions'
 import type { Commit, Label, View } from '../types'
 import { inProgress } from './changes'
 import { FIELD, REFS_ARGS, STASH_ARGS, logArgs, parseLog, parseRefs, parseStashes, parseStatus, type RefInfo } from './core/git'
@@ -49,10 +50,12 @@ export async function loadView(git: Git, dir: string, max: number, now: number, 
   for (const hash of Object.keys(labels)) if (!shown.has(hash)) delete labels[hash]
   const changed = status.ok ? parseStatus(status.out) : []
   const [ahead, behind] = counts.ok ? counts.out.trim().split(/\s+/).map(Number) : [0, 0]
+  const names = remoteNames.out.split('\n').filter(Boolean)
   return {
     repo: root, branch, labels, commits,
     head: head.ok ? head.out.trim() : null,
-    upstream: upstream.ok ? upstream.out.trim() : null, remotes: remoteNames.out.split('\n').filter(Boolean),
+    upstream: upstream.ok ? upstream.out.trim() : null, remotes: names,
+    seenOn: Object.fromEntries(names.map((r) => [r, seenOn(refs.remotes, r, branch ?? '')])),
     ahead: ahead || 0, behind: behind || 0,
     uncommitted: changed.length, untracked: changed.filter((f) => f.status === 'U').length,
     stashes: stashes.ok ? parseStashes(stashes.out).filter((s) => !only && shown.has(s.base)) : [], inProgress: operation,

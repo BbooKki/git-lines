@@ -25,7 +25,7 @@ const PANE = {
 
 /** A small repository: D merges B into main, on top of A. `commit()` adds one commit, as Claude would. */
 function fakeRepo(on: On, clock: { now: () => number }) {
-  const s = { commits: [line(D, [C, B], 400, 'Merge topic'), line(C, [A], 300, 'on main'), line(B, [A], 200, 'on topic'), line(A, [], 100, 'first')], head: D, status: '', isRepo: true, searches: [] as string[], remote: '', gh: 'ok' as 'ok' | 'signedOut' | 'homebrew' | 'missing', topicState: 'FAILURE', asked: [] as string[], opens: 0, fetches: 0, fetchError: '', logs: [] as string[], counts: '1\t2', stash: '', midway: '', taken: '', staging: [] as string[], dirs: [] as string[], upstream: 'origin/main', hold: null as ((argv: readonly string[]) => Promise<void> | undefined) | null }
+  const s = { commits: [line(D, [C, B], 400, 'Merge topic'), line(C, [A], 300, 'on main'), line(B, [A], 200, 'on topic'), line(A, [], 100, 'first')], head: D, status: '', isRepo: true, searches: [] as string[], remote: '', gh: 'ok' as 'ok' | 'signedOut' | 'homebrew' | 'missing', topicState: 'FAILURE', asked: [] as string[], opens: 0, fetches: 0, fetchError: '', logs: [] as string[], counts: '1\t2', stash: '', midway: '', taken: '', staging: [] as string[], dirs: [] as string[], upstream: 'origin/main', onFetch: null as (() => string | void | Promise<string | void>) | null, hold: null as ((argv: readonly string[]) => Promise<void> | undefined) | null }
   on('process.run', async (_, e) => {
     await s.hold?.(e.argv)
     s.dirs.push(String(e.init?.cwd))
@@ -42,6 +42,7 @@ function fakeRepo(on: On, clock: { now: () => number }) {
       return ok(JSON.stringify({ data: { repository: alias ? { [alias]: { statusCheckRollup: { state: s.topicState, contexts: { nodes: [{ name: 'unit tests', status: s.topicState === 'PENDING' ? 'IN_PROGRESS' : 'COMPLETED', conclusion: s.topicState, detailsUrl: 'https://github.com/o/r/runs/9' }] } } } } : {} } }))
     }
     if (!s.isRepo) return no
+    if (args.includes('fetch --prune')) { const problem = await s.onFetch?.(); return problem ? { value: { ...no.value, stderr: problem } } : ok('') }
     if (args.includes('fetch --all')) { s.fetches++; return s.fetchError ? { value: { ...no.value, stderr: s.fetchError } } : ok('') }
     if (args.includes('--abbrev-ref')) return s.remote && s.upstream ? ok(s.upstream) : no
     if (/ add | restore --staged /.test(args)) { s.staging.push(args); return ok('') }
@@ -477,7 +478,7 @@ test('a graph kept from before an update asks GitHub by itself', async ($, on) =
   repo.set({ remote: 'git@github.com:o/fourth.git' })
   const commit = (hash: string, parents: string[]) => ({ hash, parents, author: 'dylan', committed: 200, subject: 'on topic' })
   const kept = { repo: '/work/kept', branch: 'main', head: B, upstream: null, remotes: [], ahead: 0, behind: 0, uncommitted: 0, untracked: 0, stashes: [], inProgress: null, commits: [commit(B, [])], labels: {}, hasMore: false, loadedAt: clock.now() }
-  on('state.get', (_, e, next) => (JSON.stringify(e).includes('"view"') ? { value: { value: { shape: 'view-5', value: kept }, version: 1 } } as never : next(e)))
+  on('state.get', (_, e, next) => (JSON.stringify(e).includes('"view"') ? { value: { value: { shape: 'view-6', value: kept }, version: 1 } } as never : next(e)))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Button', key: 'pulls' })).toBeUndefined()
   await clock.advance(5)
@@ -498,7 +499,9 @@ test('pull and push show their exact command and run only once confirmed', async
     expect((await ui.find({ type: 'Button', key: 'pull' }))?.props['label']).toBe('Pull 2')
     expect((await ui.find({ type: 'Button', key: 'push' }))?.props['label']).toBe('Push 1')
     await ui.press({ key: 'pull' })
-    expect(await ui.find({ type: 'Text', text: /^git pull --ff-only --no-edit$/ })).toBeDefined()
+    await clock.advance(5)
+    // Both sides have commits, so a fast-forward could only fail.
+    expect(await ui.find({ type: 'Text', text: /^git pull --no-rebase --no-edit$/ })).toBeDefined()
     await ui.press({ key: 'push' })
     expect(await ui.find({ type: 'Text', text: /^git push origin main:main$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /main is a protected branch/ })).toBeDefined()
@@ -531,6 +534,7 @@ test('a push that a hook or a rule stops says why, and pull needs an upstream', 
   await clock.advance(5)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'pull' })
+  await clock.advance(5)
   expect(await ui.find({ type: 'Button', key: 'ask-run' })).toBeUndefined()
   expect(toasts.join()).toContain('no upstream yet')
   for (const [next, text] of [[answer, /^secret found$/], [{ deny: 'blocked by a rule' }, /^blocked by a rule$/]] as const) {
@@ -814,6 +818,134 @@ test('without the question only a safe push runs at once', async ($, on) => {
   await ui.unmount()
 })
 
+test('pull fetches first: new commits come in at once, and nothing new needs no question', async ($, on) => {
+  const clock = mock.clock(on, { now: 2_450_000_000 })
+  const repo = fakeRepo(on, clock)
+  repo.set({ remote: 'git@gitlab.com:o/r.git', counts: '0\t0' })
+  repo.kept.set('settings', { confirm: false })
+  const ran: string[] = []
+  on('tool.call', (_, e) => { ran.push((e as { command?: string }).command ?? ''); return { result: { stdout: '', stderr: '' }, text: '' } as never })
+  await $.command.run(open)
+  await clock.advance(5)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const pull = async (ms = 5) => { await ui.press({ key: 'pull' }); await clock.advance(ms) }
+  await pull()
+  expect(ran).toEqual([])
+  expect(await ui.find({ type: 'Text', text: /^Already up to date\.$/ })).toBeDefined()
+  // Not known before the press: a teammate's two commits.
+  repo.set({ onFetch: () => { repo.set({ counts: '0\t2' }) } })
+  await pull()
+  expect(ran.splice(0)).toEqual(['git -C /work/demo pull --ff-only --no-edit'])
+  // Another app fetches at the same moment: tried again, not reported.
+  let tries = 0
+  repo.set({ onFetch: () => (++tries < 3 ? "error: cannot lock ref 'refs/remotes/origin/main': is at 1 but expected 2" : undefined) })
+  await pull(2000)
+  expect(tries).toBe(3)
+  expect(ran.splice(0)).toHaveLength(1)
+  repo.set({ onFetch: () => 'fatal: unable to access the remote' })
+  await pull()
+  expect(ran).toEqual([])
+  expect(await ui.find({ type: 'Text', text: /unable to access the remote/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a pull pressed while the pane fetches on its own waits for it', async ($, on) => {
+  const clock = mock.clock(on, { now: 2_460_000_000 })
+  const repo = fakeRepo(on, clock)
+  let finish = () => {}
+  repo.set({ remote: 'git@gitlab.com:o/r.git', counts: '0\t2', hold: (argv) => argv.includes('--all') ? new Promise<void>((done) => { finish = done }) : undefined })
+  repo.kept.set('settings', { confirm: false })
+  const toasts: string[] = [], ran: string[] = []
+  on('ui.toast', (_, e) => { toasts.push(JSON.stringify(e)); return { value: undefined } as never })
+  on('tool.call', (_, e) => { ran.push((e as { command?: string }).command ?? ''); return { result: { stdout: '', stderr: '' }, text: '' } as never })
+  await $.command.run(open)
+  await clock.advance(5)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'pull' })
+  await clock.advance(5)
+  expect(ran).toEqual([])
+  finish()
+  await clock.advance(5)
+  expect(toasts).toEqual([])
+  expect(ran).toEqual(['git -C /work/demo pull --ff-only --no-edit'])
+  await ui.unmount()
+})
+
+test('a question opened while a pull fetches stays, and a fetch that hangs holds nothing up for long', async ($, on) => {
+  const clock = mock.clock(on, { now: 2_470_000_000 })
+  const repo = fakeRepo(on, clock)
+  let finish = () => {}
+  repo.set({ remote: 'git@gitlab.com:o/r.git', counts: '0\t2', onFetch: () => new Promise<void>((done) => { finish = done }) })
+  repo.kept.set('settings', { confirm: false })
+  const ran: string[] = [], toasts: string[] = []
+  on('ui.toast', (_, e) => { toasts.push(JSON.stringify(e)); return { value: undefined } as never })
+  on('ui.focus', () => ({ value: {} }) as never)
+  on('tool.call', (_, e) => { ran.push((e as { command?: string }).command ?? ''); return { result: { stdout: '', stderr: '' }, text: '' } as never })
+  await $.command.run(open)
+  await clock.advance(5)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: `commit:${B}` })
+  await ui.press({ key: 'pull' })
+  await clock.advance(5)
+  await ui.press({ key: `act:${B.slice(0, 7)}:New branch` })
+  finish()
+  await clock.advance(50)
+  expect(await ui.find({ key: 'act-name' })).toBeDefined()
+  expect(toasts.join()).toContain('press Pull again')
+  expect(ran).toEqual([])
+  await ui.press({ key: 'ask-cancel' })
+  // The pane's own fetch never comes back.
+  repo.set({ onFetch: null, hold: (argv) => argv.includes('--all') ? new Promise<void>(() => {}) : undefined })
+  await ui.press({ key: 'fetch' })
+  await clock.advance(5)
+  await ui.press({ key: 'pull' })
+  await clock.advance(12_000)
+  expect(ran).toEqual(['git -C /work/demo pull --ff-only --no-edit'])
+  await ui.unmount()
+})
+
+test('a fetch that ends does not replace the message of what failed meanwhile, and Pull takes the place of an open Push', async ($, on) => {
+  const clock = mock.clock(on, { now: 2_475_000_000 })
+  const repo = fakeRepo(on, clock)
+  repo.set({ remote: 'git@gitlab.com:o/r.git' })
+  on('tool.call', () => ({ deny: 'blocked by a rule' }) as never)
+  await $.command.run(open)
+  await clock.advance(5)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  let finish = () => {}
+  repo.set({ hold: (argv) => argv.includes('--all') ? new Promise<void>((done) => { finish = done }) : undefined })
+  await ui.press({ key: 'fetch' })
+  await clock.advance(5)
+  await ui.press({ key: `commit:${B}` })
+  await ui.press({ key: `act:${B.slice(0, 7)}:Revert` })
+  await ui.press({ key: 'ask-run' })
+  await clock.advance(5)
+  expect(await ui.find({ type: 'Text', text: /^Revert failed:$/ })).toBeDefined()
+  finish()
+  await clock.advance(5000)
+  expect(await ui.find({ type: 'Text', text: /^Revert failed:$/ })).toBeDefined()
+  await ui.press({ key: 'job-close' })
+  await ui.press({ key: 'push' })
+  await ui.press({ key: 'pull' })
+  await clock.advance(5)
+  expect(await ui.find({ type: 'Text', text: /^git pull --no-rebase --no-edit$/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a force push names the commit it may replace', async ($, on) => {
+  const clock = mock.clock(on, { now: 2_480_000_000 })
+  const repo = fakeRepo(on, clock)
+  repo.set({ remote: 'git@gitlab.com:o/r.git' })
+  repo.kept.set('settings', { protect: '' })
+  await $.command.run(open)
+  await clock.advance(5)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'push' })
+  await ui.press({ key: 'push-force' })
+  expect(await ui.find({ type: 'Text', text: /^git push --force-with-lease=main:ddddddd origin$|^git push --force-with-lease=main:ddddddd origin main:main$/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('one branch alone, changed files in folders, and auto fetch off', async ($, on) => {
   const clock = mock.clock(on, { now: 2_500_000_000 })
   const repo = fakeRepo(on, clock)
@@ -874,7 +1006,7 @@ test('an open pane that still holds settings from before a new one was added kee
   const kept = { repo: '/work/kept', branch: 'main', head: B, upstream: null, remotes: [], ahead: 0, behind: 0, uncommitted: 0, untracked: 0, stashes: [], inProgress: null,
     commits: [{ hash: B, parents: [], author: 'dylan', committed: 200, subject: 'on topic' }], labels: {}, hasMore: false, loadedAt: clock.now() }
   const held = (shape: string, value: unknown) => ({ value: { value: { shape, value }, version: 1 } }) as never
-  on('state.get', (_e, e, next) => { const at = JSON.stringify(e); return at.includes('"settings"') ? held('settings-1', old) : at.includes('"view"') ? held('view-5', kept) : next(e) })
+  on('state.get', (_e, e, next) => { const at = JSON.stringify(e); return at.includes('"settings"') ? held('settings-1', old) : at.includes('"view"') ? held('view-6', kept) : next(e) })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /on topic/ })).toBeDefined()
   await ui.unmount()

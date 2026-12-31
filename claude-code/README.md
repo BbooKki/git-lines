@@ -30,7 +30,7 @@ The desktop app's **New session** screen does not suggest `/gitlines`: type it i
 - **Actions on a commit:** branch, tag, cherry-pick, revert, reset; merge, rebase, push, rename and delete too. Anything that
   changes your history or could lose work asks first and shows the exact command.
 - **Uncommitted changes:** stage, unstage, discard and commit. It warns about secrets and very large files first.
-- **Fetch / Pull / Push**, open pull requests, CI marks and the latest workflow runs.
+- **Fetch / Pull / Push** (Pull always fetches first), open pull requests, CI marks and the latest workflow runs.
 - **Search and filters:** message, author, hash, file and date.
 - **Settings:** themes, graph colours, protected branches and more.
 

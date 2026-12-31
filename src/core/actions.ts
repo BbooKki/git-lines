@@ -24,6 +24,15 @@ export function quickPull(head: Head): Action | null {
 	return head.branch && head.upstream && head.ahead === 0 ? { kind: 'pull', mode: 'ff-only' } : null
 }
 
+/** What a force push may replace: only the commit someone has seen, not one that a fetch brought in since. */
+export const seenOn = (remotes: readonly { name: string; hash: string }[], remote: string, branch: string): string => remotes.find((r) => r.name === `${remote}/${branch}`)?.hash ?? ''
+
+/** Where a question about a pull starts: with commits on both sides a fast-forward can only fail. */
+export const firstPullMode = (head: { ahead: number; behind: number }): PullMode => (head.ahead > 0 && head.behind > 0 ? 'merge' : 'ff-only')
+
+/** Whether git failed only because something else held its lock at that moment. */
+export const isLocked = (err: string): boolean => /cannot lock ref|unable to create '.*\.lock'|another git process/i.test(err)
+
 /** The push a single click may run without asking: new commits to a same-named upstream, never a protected branch. */
 export function quickPush(head: Head, patterns: readonly string[]): Action | null {
 	const { branch, upstream } = head
@@ -64,7 +73,8 @@ export type Action =
 	| { kind: 'renameBranch'; from: string; to: string }
 	| { kind: 'deleteBranch'; name: string; force: boolean }
 	| { kind: 'deleteRemoteBranch'; remote: string; name: string }
-	| { kind: 'push'; remote: string; branch: string; setUpstream: boolean; force: boolean }
+	/** `seen`: where the remote branch was when a force push was chosen, or '' without one. */
+	| { kind: 'push'; remote: string; branch: string; setUpstream: boolean; force: boolean; seen?: string }
 	| { kind: 'pull'; mode: PullMode }
 	| { kind: 'pushTag'; remote: string; name: string }
 	| { kind: 'deleteTag'; name: string; remote: string | null }
@@ -100,6 +110,7 @@ export function validate(a: Action): string | null {
 	if (names.some((n) => !n || n.startsWith('-') || /\s/.test(n))) return 'Enter a valid name.'
 	const remote = 'remote' in a ? a.remote : null
 	if (remote !== null && remote !== undefined && (!remote || remote.startsWith('-') || /\s/.test(remote))) return 'Choose a remote.'
+	if (a.kind === 'push' && a.force && (a.seen === undefined || (a.seen !== '' && !HASH.test(a.seen)))) return 'Open the force push again: what it may replace is not known.'
 	if ('ref' in a && a.kind.startsWith('stash') && !/^stash@\{\d+\}$/.test(a.ref)) return 'Invalid stash.'
 	return null
 }
@@ -130,7 +141,7 @@ export function commands(a: Action): string[][] {
 		case 'renameBranch': return [['branch', '-m', a.from, a.to]]
 		case 'deleteBranch': return [['branch', a.force ? '-D' : '-d', a.name]]
 		case 'deleteRemoteBranch': return [['push', a.remote, '--delete', a.name]]
-		case 'push': return [['push', ...(a.setUpstream ? ['-u'] : []), ...(a.force ? ['--force-with-lease'] : []), a.remote, `${a.branch}:${a.branch}`]]
+		case 'push': return [['push', ...(a.setUpstream ? ['-u'] : []), ...(a.force ? [`--force-with-lease=${a.branch}:${a.seen ?? ''}`] : []), a.remote, `${a.branch}:${a.branch}`]]
 		case 'pull': return [['pull', a.mode === 'rebase' ? '--rebase' : a.mode === 'ff-only' ? '--ff-only' : '--no-rebase', '--no-edit']]
 		case 'pushTag': return [['push', a.remote, `refs/tags/${a.name}`]]
 		case 'deleteTag': return [['tag', '-d', a.name], ...(a.remote ? [['push', a.remote, '--delete', `refs/tags/${a.name}`]] : [])]
@@ -145,5 +156,5 @@ const quote = (arg: string) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.rep
 
 /** The commands as the person would type them, e.g. `git reset --hard 5e18545`. */
 export function describe(a: Action): string {
-	return commands(a).map((args) => ['git', ...args.map((x) => (HASH.test(x) && x.length > 12 ? x.slice(0, 7) : x)).map(quote)].join(' ')).join(' && ')
+	return commands(a).map((args) => ['git', ...args.map((x) => (HASH.test(x) && x.length > 12 ? x.slice(0, 7) : x.replace(/^(--force-with-lease=.*:[0-9a-f]{7})[0-9a-f]+$/, '$1'))).map(quote)].join(' ')).join(' && ')
 }
