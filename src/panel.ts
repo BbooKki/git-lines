@@ -648,7 +648,7 @@ function commitRow(commit: DisplayCommit, graph: Node, laneIndex: number): HTMLE
 		return h('span', {
 			class: `gl-pill gl-pill-${ref.kind}${current ? ' gl-pill-current' : ''}${ref.name.length <= 8 ? ' gl-pill-short' : ''}${ref.kind === 'remote' && repeatsLocalBranch(ref.name, refs) ? ' gl-pill-repeat' : ''}`,
 			style: `--lane:${laneColor(current ? headLane(graphTheme, laneIndex) : laneIndex)};--chars:${nameLength(ref.name)}`,
-			title: ref.kind === 'tag' ? `Tag ${ref.name}` : ref.kind === 'remote' ? `Remote branch ${ref.name}` : current ? `${ref.name} (checked out)` : `Branch ${ref.name}`,
+			title: ref.kind === 'tag' ? `Tag ${ref.name}` : current ? `${ref.name} (checked out)` : `${ref.kind === 'remote' ? 'Remote branch' : 'Branch'} ${ref.name}\nDouble-click to check out`,
 			'data-ref': ref.name, 'data-kind': ref.kind
 		},
 		// Small line icons tell the kinds apart at a glance; the checked-out branch keeps its dot instead.
@@ -2006,28 +2006,24 @@ function toast(text: string, error = false): void {
 }
 
 // ---------- events ----------
-/** The branch label under the mouse, when double-clicking it checks the branch out. */
+/** The branch label that a double-click checks out. One click on it does nothing: an opening card would move it away. */
 function switchablePill(e: Event): HTMLElement | null {
 	const pill = (e.target as HTMLElement).closest<HTMLElement>('.gl-pill')
 	return pill && pill.dataset.kind !== 'tag' && !pill.classList.contains('gl-pill-current') ? pill : null
 }
-/**
- * The branch label clicked last, and whether that click opened its commit. A second press checks it out wherever the mouse
- * is by then: a card folding away above can slide the label from under it.
- */
-let pressed: { ref: string; remote: boolean; opened: string | null } | null = null
+/** The branch label a series of clicks began on, so a label that slides under the mouse in between is never checked out. */
+let pressed: string | null = null
 list.addEventListener('mousedown', (e) => {
-	if (e.button !== 0) return
-	if (e.detail > 1) {
-		if (e.detail > 2 || !pressed) return
-		if (pressed.opened && state.selected === pressed.opened) closeDetails(true)
-		void checkout(pressed.ref, pressed.remote)
-		return
-	}
-	pressed = null
+	if (e.button !== 0 || e.detail > 1) return
+	pressed = switchablePill(e)?.dataset.ref ?? null
+	if (pressed) return
 	// Reading starts with the press, so the details are often there when the button comes up.
 	const hash = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')?.dataset.hash
 	if (hash && hash !== UNCOMMITTED && hash !== state.selected) void loadDetails(hash)
+})
+list.addEventListener('dblclick', (e) => {
+	const pill = switchablePill(e)
+	if (pill && pill.dataset.ref === pressed) void checkout(pressed, pill.dataset.kind === 'remote')
 })
 list.addEventListener('click', (e) => {
 	const mark = (e.target as HTMLElement).closest<HTMLElement>('.gl-mark')
@@ -2040,12 +2036,9 @@ list.addEventListener('click', (e) => {
 	}
 	const row = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')
 	if (!row?.dataset.hash) return
-	const hash = row.dataset.hash
-	cursor = hash
-	if (pressed && e.detail > 1) return
-	const pill = switchablePill(e)
-	if (pill) pressed = { ref: pill.dataset.ref as string, remote: pill.dataset.kind === 'remote', opened: state.selected === hash ? null : hash }
-	void showDetails(hash, false, true)
+	if (switchablePill(e) || (pressed && e.detail > 1)) return
+	cursor = row.dataset.hash
+	void showDetails(cursor, false, true)
 })
 list.addEventListener('contextmenu', (e) => {
 	const row = (e.target as HTMLElement).closest<HTMLElement>('.gl-row')
