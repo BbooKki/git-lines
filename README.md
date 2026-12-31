@@ -1,6 +1,6 @@
 # Git Lines
 
-A git commit graph in two places: a panel in Orca's right sidebar, and a terminal app. Every branch is a
+A git commit graph in three places: a panel in Orca's right sidebar, a terminal app, and a pane in Claude Code. Every branch is a
 coloured line; commits, branches, tags, pull requests and stashes are easy to tell apart, and every git action
 shows the exact command before it runs.
 
@@ -157,6 +157,15 @@ When a new version is out, the bottom bar says so. For this the app asks npm for
 and sends nothing about you or your project. Set `GIT_LINES_NO_UPDATE_CHECK=1` to turn it off. To update:
 `npm i -g git-lines@latest`.
 
+## Claude Code
+
+The graph beside the chat, in the Code tab of the desktop app and in the terminal. It updates after Claude runs a command, and
+commits made in the session get a ✦. At the prompt of a terminal session:
+
+    /plugin install git-lines --marketplace BbooKki/git-lines
+
+Then type `/gitlines`. More in [claude-code/README.md](claude-code/README.md).
+
 ## Open pull requests
 
 For repos on GitHub, the **PR** button in the panel (`v` in the terminal) lists the open pull requests: title, author, branch
@@ -187,7 +196,7 @@ in the terminal) puts them in their own `column` (default), `inline` next to the
 
 ## Using another tool?
 
-The terminal app works next to OpenCode, Pi, Codex, Claude Code and others: run `git-lines` in a second tab.
+The terminal app works next to OpenCode, Pi, Codex and others: run `git-lines` in a second tab.
 Want it built in? [Vote for your tool or suggest one](https://github.com/BbooKki/git-lines/issues/1).
 
 ## Develop
@@ -196,9 +205,11 @@ Want it built in? [Vote for your tool or suggest one](https://github.com/BbooKki
     orca plugin test .
     node --test tui/*.test.ts
     node tools/npm.mjs               # build the npm package into npm-dist/
+    node tools/claude-code.mjs --test  # the Claude Code plugin's tests
 
 `src/core/` holds the shared modules (`graph.ts`, `git.ts`, `actions.ts`, `format.ts`, `runner.ts`) used by both the
-Orca plugin (`src/worker.ts`, `src/panel.ts`) and the terminal app (`tui/`).
+Orca plugin (`src/worker.ts`, `src/panel.ts`) and the terminal app (`tui/`). `claude-code/` carries copies of them:
+run `node tools/claude-code.mjs` after changing one.
 
 ## License
 

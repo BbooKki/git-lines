@@ -1,0 +1,14 @@
+{
+  "name": "git-lines",
+  "owner": { "name": "BbooKki" },
+  "description": "Git Lines for Claude Code: your git branches as coloured lines beside the chat.",
+  "plugins": [
+    {
+      "name": "git-lines",
+      "displayName": "Git Lines",
+      "source": "./claude-code",
+      "description": "See your git branches as coloured lines beside the chat, with the commits made in this session marked.",
+      "author": { "name": "BbooKki" }
+    }
+  ]
+}

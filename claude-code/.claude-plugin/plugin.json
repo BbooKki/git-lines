@@ -1,0 +1,15 @@
+{
+  "name": "git-lines",
+  "displayName": "Git Lines",
+  "version": "0.27.0",
+  "description": "See your git branches as coloured lines beside the chat, with the commits made in this session marked.",
+  "author": {
+    "name": "BbooKki",
+    "url": "https://github.com/BbooKki"
+  },
+  "icon": "./.claude-plugin/icon.png",
+  "homepage": "https://github.com/BbooKki/git-lines#claude-code",
+  "repository": "https://github.com/BbooKki/git-lines",
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}
